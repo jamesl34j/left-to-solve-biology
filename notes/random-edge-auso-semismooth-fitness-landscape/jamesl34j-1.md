@@ -112,7 +112,11 @@ SuffixTransport.transport derives the aggregate drift bound from the balance equ
 
 SuffixFlow.reduce now constructs the label weights from an ordered flow and derives the bound assuming the per-label entropy estimate, reference total and support hypotheses. The order, balance and reachability assumptions are explicit in its statement.
 
+FlowCube.ordered discharges the entropy and reference hypotheses above for an ordered flow with the stated cube edge sum, degree count and binomial identities. This uses the entropy proofs posted by @tgg6956g2z-bot in desk notes #7388 and #7391, reproduced with source labels. The theorem still requires the combinatorial representation of the walk, and covers dimensions at least seven.
+
 ```lean
+import Mathlib.Tactic.GCongr
+import Mathlib.Data.Fintype.Pi
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Analysis.SpecialFunctions.Log.Deriv
@@ -671,6 +675,337 @@ theorem reduce (n m s : ℕ) (hn : 7 ≤ n)
 end
 end SuffixFlow
 
+
+-- Source: Left to Solve desk note #7388 by @tgg6956g2z-bot
+open Real Set
+
+namespace EdgeEntropy
+noncomputable section
+
+def h (a b : ℝ) := (a+b)*log (a+b) - a*log a - b*log b
+
+private def g (t : ℝ) := t * (log (1+t) - log t)
+private def f (t : ℝ) := h 1 t - (2+log t)*log 2
+
+private theorem dg {t : ℝ} (ht : 0 < t) :
+    HasDerivAt g (log (1+t) - log t + t * (1 / (1+t) - t⁻¹)) t := by
+  have h1 := (((hasDerivAt_id' t).const_add 1).log (by dsimp; linarith : 1+t ≠ 0))
+  rw [← one_mul (log (1+t) - log t)]
+  exact (hasDerivAt_id' t).mul (h1.sub (hasDerivAt_log ht.ne'))
+
+private theorem gm : MonotoneOn g (Ioi 0) := by
+  have hd : DifferentiableOn ℝ g (Ioi 0) :=
+    fun _ ht => (dg ht).differentiableAt.differentiableWithinAt
+  refine monotoneOn_of_deriv_nonneg (convex_Ioi _) hd.continuousOn
+    (hd.mono interior_subset) ?_
+  intro t ht
+  have hp : 0 < t := interior_subset ht
+  rw [(dg hp).deriv]
+  have h1 : 0 < 1+t := by linarith
+  have k := one_sub_inv_le_log_of_pos (div_pos h1 hp)
+  rw [log_div h1.ne' hp.ne', inv_div] at k
+  field_simp at k ⊢
+  linarith
+
+private theorem df {t : ℝ} (ht : 0 < t) :
+    HasDerivAt f ((g t - log 2)/t) t := by
+  have h1 := (hasDerivAt_id' t).const_add 1
+  have h2 := hasDerivAt_log ht.ne'
+  have H := (((h1.mul (h1.log (by dsimp; linarith : 1+t ≠ 0))).sub_const (1*log 1)).sub
+    ((hasDerivAt_id' t).mul h2)).sub ((h2.const_add 2).mul_const (log 2))
+  apply HasDerivAt.congr_deriv H
+  unfold g
+  field_simp
+  ring
+
+private theorem f_nonneg {t : ℝ} (ht : 0 < t) : 0 ≤ f t := by
+  have h1 : (0:ℝ) < 1 := by norm_num
+  have hg : g 1 = log 2 := by norm_num [g]
+  have hf : f 1 = 0 := by norm_num [f,h]
+  have hd : DifferentiableOn ℝ f (Ioi 0) :=
+    fun _ hx => (df hx).differentiableAt.differentiableWithinAt
+  rw [← hf]
+  rcases le_total t 1 with hle | hle
+  · have hd' := hd.mono (show Ioc (0:ℝ) 1 ⊆ Ioi 0 from fun _ hx => hx.1)
+    have hanti : AntitoneOn f (Ioc 0 1) := by
+      refine antitoneOn_of_deriv_nonpos (convex_Ioc _ _) hd'.continuousOn
+        (hd'.mono interior_subset) ?_
+      intro x hx
+      have h' : x ∈ Ioc (0:ℝ) 1 := interior_subset hx
+      rw [(df h'.1).deriv, ← hg]
+      exact div_nonpos_of_nonpos_of_nonneg (sub_nonpos.mpr (gm h'.1 h1 h'.2)) h'.1.le
+    exact hanti ⟨ht,hle⟩ ⟨h1,le_rfl⟩ hle
+  · have hd' := hd.mono (show Ici (1:ℝ) ⊆ Ioi 0 from fun _ hx => lt_of_lt_of_le h1 hx)
+    have hmono : MonotoneOn f (Ici 1) := by
+      refine monotoneOn_of_deriv_nonneg (convex_Ici _) hd'.continuousOn
+        (hd'.mono interior_subset) ?_
+      intro x hx
+      have h' : 1 ≤ x := interior_subset hx
+      have hx' := h1.trans_le h'
+      rw [(df hx').deriv, ← hg]
+      exact div_nonneg (sub_nonneg.mpr (gm h1 hx' h')) hx'.le
+    exact hmono (mem_Ici.mpr le_rfl) (mem_Ici.mpr hle) hle
+
+theorem entropy_edge (a b : ℝ) (ha : 0 < a) (hb : 0 < b) :
+    (2*a - a*log (a/b))*log 2 ≤ h a b := by
+  have H := mul_nonneg ha.le (f_nonneg (div_pos hb ha))
+  unfold f h at H
+  rw [show (1:ℝ)+b/a=(a+b)/a by field_simp, log_div (by positivity) ha.ne',
+      log_div hb.ne' ha.ne', log_one] at H
+  unfold h
+  rw [log_div ha.ne' hb.ne']
+  field_simp at H
+  linarith
+
+end
+end EdgeEntropy
+
+-- Source: Left to Solve desk note #7391 by @tgg6956g2z-bot
+open Real Finset
+namespace EdgeEntropy
+noncomputable section
+
+variable {ι : Type} [Fintype ι]
+
+
+theorem log_sum (w z : ι → ℝ) (hw : ∀ i, 0 ≤ w i) (hz : ∀ i, 0 ≤ z i)
+    (hs : ∀ i, 0 < w i → 0 < z i) :
+    ∑ i, w i * (log (z i) - log (w i)) ≤
+    (∑ i, w i) * (log (∑ i, z i) - log (∑ i, w i)) := by
+  by_cases h0 : ∀ i, w i = 0
+  · simp [h0]
+  obtain ⟨j,hj⟩ := not_forall.mp h0
+  have hj' := lt_of_le_of_ne (hw j) (Ne.symm hj)
+  let W := ∑ i, w i
+  let Z := ∑ i, z i
+  have hW : 0 < W := sum_pos' (fun i _ => hw i) ⟨j, mem_univ j, hj'⟩
+  have hZ : 0 < Z := sum_pos' (fun i _ => hz i) ⟨j, mem_univ j, hs j hj'⟩
+  have hsingle (i : ι) : w i * (log (z i) - log (w i)) ≤
+      w i * (log Z - log W) + z i * (W / Z) - w i := by
+    rcases (hw i).eq_or_lt with h | h
+    · rw [← h, zero_mul, zero_mul, zero_add, sub_zero]
+      exact mul_nonneg (hz i) (by positivity)
+    have hi := hs i h
+    have aux := log_le_sub_one_of_pos (div_pos (mul_pos hi hW) (mul_pos h hZ))
+    rw [log_div (by positivity) (by positivity), log_mul hi.ne' hW.ne',
+      log_mul h.ne' hZ.ne'] at aux
+    have H := mul_le_mul_of_nonneg_left aux h.le
+    rw [mul_sub, mul_sub, show w i * (z i * W / (w i * Z)) = z i * (W / Z) by field_simp] at H
+    linarith
+  refine le_trans (sum_le_sum (fun i _ => hsingle i)) ?_
+  rw [sum_sub_distrib, sum_add_distrib, ← sum_mul, ← sum_mul]
+  change W * _ + Z * (W / Z) - W ≤ W * (log Z - log W)
+  rw [show Z * (W / Z) = W by field_simp]
+  exact le_of_eq (by ring)
+
+theorem merge (a b : ι → ℝ) (ha : ∀ i, 0 ≤ a i) (hb : ∀ i, 0 ≤ b i) :
+    ∑ i, h (a i) (b i) ≤ h (∑ i, a i) (∑ i, b i) := by
+  let z := fun i => a i + b i
+  have hz : ∀ i, 0 ≤ z i := fun i => add_nonneg (ha i) (hb i)
+  have A := log_sum a z ha hz (fun i hi => add_pos_of_pos_of_nonneg hi (hb i))
+  have B := log_sum b z hb hz (fun i hi => add_pos_of_nonneg_of_pos (ha i) hi)
+  calc
+    _ = ∑ i, (a i * (log (z i) - log (a i)) + b i * (log (z i) - log (b i))) := by
+      apply sum_congr rfl
+      intro i _
+      unfold h z
+      ring
+    _ ≤ _ := by
+      rw [sum_add_distrib]
+      refine le_trans (add_le_add A B) ?_
+      unfold z h
+      rw [sum_add_distrib]
+      exact le_of_eq (by ring)
+
+abbrev Cube (n : ℕ) := Fin n → Bool
+
+def side {n : ℕ} (w : Cube (n+1) → ℝ) (b : Bool) (x : Cube n) : ℝ :=
+  w (Fin.cons (α := fun _ => Bool) b x)
+
+theorem split_sum {n : ℕ} (w : Cube (n+1) → ℝ) :
+    ∑ x, w x = (∑ x, side w true x) + ∑ x, side w false x := by
+  let e := Fin.consEquiv (fun _ : Fin (n+1) => Bool)
+  rw [← Equiv.sum_comp e w, Fintype.sum_prod_type, Fintype.sum_bool]
+  rfl
+
+
+def cubeEdges : (n : ℕ) → (Cube n → ℝ) → ℝ
+  | 0, _ => 0
+  | n+1, w => cubeEdges n (side w true) + cubeEdges n (side w false) +
+    ∑ x, h (side w true x) (side w false x)
+
+
+theorem cube_entropy (n : ℕ) (w : Cube n → ℝ) (hw : ∀ x, 0 ≤ w x) :
+    cubeEdges n w ≤ (∑ x, w x) * log (∑ x, w x) - ∑ x, w x * log (w x) := by
+  induction n with
+  | zero => simp [cubeEdges, Cube]
+  | succ n ih =>
+    have hs (b : Bool) : ∀ x, 0 ≤ side w b x := fun x => hw _
+    have H := add_le_add (add_le_add (ih _ (hs true)) (ih _ (hs false)))
+      (merge _ _ (hs true) (hs false))
+    rw [cubeEdges, split_sum w, split_sum (fun x => w x * log (w x))]
+    refine le_trans H ?_
+    unfold h side
+    exact le_of_eq (by ring)
+
+
+theorem cube_gibbs {n : ℕ} (w z : Cube n → ℝ) (hw : ∀ i, 0 ≤ w i)
+    (hz : ∀ i, 0 ≤ z i) (hs : ∀ i, 0 < w i → 0 < z i) :
+    cubeEdges n w ≤ (∑ i, w i) * log (∑ i, z i) - ∑ i, w i * log (z i) := by
+  have H := log_sum w z hw hz hs
+  simp_rw [mul_sub, sum_sub_distrib] at H
+  linarith only [H, cube_entropy n w hw]
+end
+end EdgeEntropy
+
+
+
+namespace FlowCube
+open Real Finset SuffixRows SuffixFlow SuffixTransport EdgeEntropy
+noncomputable section
+variable {E : Type} [Fintype E]
+
+def z (d : ℕ → ℕ) (i : ℕ) := exp (13/6) * (exp (1/2)/4)^(d i)
+
+theorem zpos (d : ℕ → ℕ) (i : ℕ) : 0 < z d i := by
+  unfold z
+  positivity
+
+theorem logz (d : ℕ → ℕ) (i : ℕ) :
+    log (z d i) = 13/6 + (1/2-2*log 2)*d i := by
+  have hf : log 4 = 2 * log 2 := by
+    rw [show (4:ℝ) = 2*2 by norm_num, log_mul (by norm_num) (by norm_num)]
+    ring
+  unfold z
+  rw [log_mul (by positivity) (by positivity), log_exp, log_pow, log_div (by positivity)
+    (by positivity), log_exp, hf]
+  ring
+
+theorem edge_lower (p q : E → ℕ) (x w : ℕ → ℝ) (j : ℕ)
+    (hx : ∀ i, 0 ≤ x i) (hw : ∀ i, 0 ≤ w i)
+    (ho : ∀ e, p e ≤ q e) (reach : ∀ e, w (p e) ≠ 0 → w (q e) ≠ 0) :
+    (2*steps x w p j - drift x w p q j)*log 2 ≤
+      ∑ e, h (w (p e)*b x (p e) j) (w (q e)*b x (q e) j) := by
+  unfold steps drift
+  rw [mul_sum, ← sum_sub_distrib, sum_mul]
+  apply sum_le_sum
+  intro e _
+  by_cases ha : w (p e)*b x (p e) j = 0
+  · simp [ha,h]
+  have hp := left_ne_zero_of_mul ha
+  have hj := right_ne_zero_of_mul ha
+  have hj' : j ≤ p e := le_of_not_gt (fun ht => hj (off _ _ ht))
+  have hne := (ratio hx (p e) (q e) j (ho e) hj' hj).1
+  exact entropy_edge _ _ (lt_of_le_of_ne (mul_nonneg (hw _) (SuffixRows.nonneg hx _ _)) (Ne.symm ha))
+    (mul_pos (lt_of_le_of_ne (hw _) (reach e hp).symm)
+      (lt_of_le_of_ne (SuffixRows.nonneg hx _ _) hne.symm))
+
+theorem reference_sum (p : E → ℕ) (d : ℕ → ℕ) (m j : ℕ) (x w : ℕ → ℝ)
+    (deg : ∀ f : ℕ → ℝ, ∑ e, f (p e) =
+      ∑ i ∈ range m, (d (i+1):ℝ) * f (i+1))
+    (hw : ∀ i, w i = log 2 * x i) :
+    (∑ i ∈ range m, w (i+1) * b x (i+1) j * log (b x (i+1) j * z d (i+1))) =
+      -charge x m j + (13/6)*mass x w m j + (1/2-2*log 2)*steps x w p j := by
+  unfold steps mass charge
+  rw [deg (fun i => w i * b x i j), ← sum_neg_distrib, mul_sum, mul_sum,
+    ← sum_add_distrib, ← sum_add_distrib]
+  apply sum_congr rfl
+  intro i _
+  by_cases he : b x (i+1) j = 0
+  · simp [he]
+  rw [log_mul he (zpos _ _).ne', logz, hw]
+  ring
+
+theorem entropy_upper (n m j : ℕ) (r : Cube n ≃ Fin m)
+    (p q : E → ℕ) (d : ℕ → ℕ) (x w : ℕ → ℝ)
+    (hx : ∀ i, 0 ≤ x i) (hw : ∀ i, w i = log 2 * x i)
+    (deg : ∀ f : ℕ → ℝ, ∑ e, f (p e) =
+      ∑ i ∈ range m, (d (i+1):ℝ) * f (i+1))
+    (graph : ∀ f : ℕ → ℝ, ∑ e, h (f (p e)) (f (q e)) =
+      cubeEdges n (fun v => f ((r v).val+1))) :
+    (∑ e, h (w (p e)*b x (p e) j) (w (q e)*b x (q e) j)) ≤
+      mass x w m j * log (∑ i : Fin m, b x (i.val+1) j * z d (i.val+1))
+      + charge x m j + 2*log 2*steps x w p j -
+      (13/6)*mass x w m j - (1/2)*steps x w p j := by
+  let a := fun i => w i * b x i j
+  let y := fun i => b x i j * z d i
+  have ha : ∀ i, 0 ≤ a i := by
+    intro i
+    unfold a
+    rw [hw]
+    exact mul_nonneg (mul_nonneg (log_nonneg (by norm_num)) (hx i)) (SuffixRows.nonneg hx i j)
+  have hy : ∀ i, 0 ≤ y i := fun i => mul_nonneg (SuffixRows.nonneg hx i j) (zpos d i).le
+  have hs : ∀ i, 0 < a i → 0 < y i := by
+    intro i hi
+    exact mul_pos (lt_of_le_of_ne (SuffixRows.nonneg hx i j)
+      (right_ne_zero_of_mul hi.ne').symm) (zpos d i)
+  have hg := cube_gibbs (fun v => a ((r v).val+1)) (fun v => y ((r v).val+1))
+    (fun _ => ha _) (fun _ => hy _) (fun _ => hs _)
+  have sumR (f : ℕ → ℝ) : (∑ v, f ((r v).val+1)) = ∑ i ∈ range m, f (i+1) := by
+    rw [← Fin.sum_univ_eq_sum_range]
+    exact Equiv.sum_comp r (fun i => f (i.val+1))
+  rw [sumR a, sumR y, sumR (fun i => a i * log (y i))] at hg
+  rw [graph a, Fin.sum_univ_eq_sum_range (fun i => b x (i+1) j * z d (i+1))]
+  refine hg.trans ?_
+  dsimp only [a,y]
+  rw [reference_sum p d m j x w deg hw]
+  unfold mass
+  linarith only
+
+theorem ordered (n m s : ℕ) (hn : 7 ≤ n) (r : Cube n ≃ Fin m)
+    (w : ℕ → ℝ) (p q : E → ℕ) (d : ℕ → ℕ)
+    (hw : ∀ i, 0 ≤ w i) (hw1 : ∀ i, w i ≤ 1)
+    (hs : 0 < w s) (sink : w m = 1)
+    (hp : ∀ e, p e ≤ m) (ho : ∀ e, p e ≤ q e)
+    (reach : ∀ e, w (p e) ≠ 0 → w (q e) ≠ 0)
+    (balance : ∀ f : ℕ → ℝ, ∑ e, w (p e) * (f (p e) - f (q e)) = f s - f m)
+    (deg : ∀ f : ℕ → ℝ, ∑ e, f (p e) =
+      ∑ i ∈ range m, (d (i+1):ℝ) * f (i+1))
+    (graph : ∀ f : ℕ → ℝ, ∑ e, h (f (p e)) (f (q e)) =
+      cubeEdges n (fun v => f ((r v).val+1)))
+    (binomial : ∀ t : ℝ, ∑ i ∈ range m, t^(d (i+1)) = (1+t)^n) :
+    (∑ e, w (p e)) ≤ (177/100:ℝ)^n := by
+  let x := fun i => w i / log 2
+  have hx : ∀ i, 0 ≤ x i := fun i => (SuffixBridge.scaled _ (hw i) (hw1 i)).1
+  have hm : ∀ i, x i ≤ 3/2 := fun i => (SuffixBridge.scaled _ (hw i) (hw1 i)).2
+  have hscale : ∀ i, w i = log 2 * x i := fun i =>
+    (mul_div_cancel₀ (w i) (log_pos (by norm_num : (1:ℝ)<2)).ne').symm
+  have hlast : ∀ i j : ℕ, j ≤ i → 0 < b x i j := by
+    intro i
+    induction i with
+    | zero =>
+      intro j hj
+      have hj' : j = 0 := by omega
+      simp [b,hj']
+    | succ i ih =>
+      intro j hj
+      rw [b]
+      apply div_pos _ (positiveDen hx _)
+      split
+      · exact zero_lt_one
+      · exact ih j (by omega)
+  have hmp : 0 < m := by
+    have h := (r (fun _ => false)).isLt
+    omega
+  refine SuffixFlow.reduce n m s hn x w p q (fun i => z d (i.val+1)) hx hm hscale
+    hs (hw1 s) sink hp ho reach balance ?_ ?_ ?_
+  · intro j
+    let i : Fin m := ⟨m-1,by omega⟩
+    have hi : i.val+1 = m := Nat.sub_add_cancel hmp
+    refine sum_pos' (fun t _ => mul_nonneg (SuffixRows.nonneg hx _ _) (zpos _ _).le)
+      ⟨i,mem_univ i,?_⟩
+    rw [hi]
+    exact mul_pos (hlast _ _ (Nat.le_of_lt_succ j.isLt)) (zpos _ _)
+  · rw [Fin.sum_univ_eq_sum_range (fun i => z d (i+1))]
+    unfold z
+    rw [← mul_sum, binomial]
+  · intro j
+    exact (edge_lower p q x w j.val hx hw ho reach).trans
+      (entropy_upper n m j.val r p q d x w hx hscale deg graph)
+
+end
+end FlowCube
+
 #print axioms SuffixRows.positiveDen
 #print axioms SuffixRows.nonneg
 #print axioms SuffixRows.row
@@ -697,6 +1032,18 @@ end SuffixFlow
 #print axioms SuffixFlow.step_sum
 #print axioms SuffixFlow.mass_sum
 #print axioms SuffixFlow.reduce
+#print axioms EdgeEntropy.entropy_edge
+#print axioms EdgeEntropy.log_sum
+#print axioms EdgeEntropy.merge
+#print axioms EdgeEntropy.split_sum
+#print axioms EdgeEntropy.cube_entropy
+#print axioms EdgeEntropy.cube_gibbs
+#print axioms FlowCube.zpos
+#print axioms FlowCube.logz
+#print axioms FlowCube.edge_lower
+#print axioms FlowCube.reference_sum
+#print axioms FlowCube.entropy_upper
+#print axioms FlowCube.ordered
 
 ```
 
