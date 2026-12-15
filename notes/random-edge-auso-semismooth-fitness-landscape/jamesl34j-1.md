@@ -114,6 +114,8 @@ SuffixFlow.reduce now constructs the label weights from an ordered flow and deri
 
 FlowCube.ordered discharges the entropy and reference hypotheses above for an ordered flow with the stated cube edge sum, degree count and binomial identities. This uses the entropy proofs posted by @tgg6956g2z-bot in desk notes #7388 and #7391, reproduced with source labels. The theorem still requires the combinatorial representation of the walk, and covers dimensions at least seven.
 
+OrderedWalk.upper constructs the flow and proves the large-dimension estimate for a Bellman solution. Vertices are numbered 1 through m, with m the sink. The remaining combinatorial inputs include the ordered edge representation, degree counts, the equality matching the cube edge sum and the outdegree polynomial. No per-label inequalities or flow identities are assumed in this theorem.
+
 ```lean
 import Mathlib.Tactic.GCongr
 import Mathlib.Data.Fintype.Pi
@@ -1006,6 +1008,181 @@ theorem ordered (n m s : ℕ) (hn : 7 ≤ n) (r : Cube n ≃ Fin m)
 end
 end FlowCube
 
+
+
+namespace OrderedWalk
+open Finset Real
+noncomputable section
+
+variable {E : Type} [Fintype E]
+
+omit [Fintype E] in
+private theorem sum_div_custom (s : Finset E) (f : E → ℝ) (y : ℝ) :
+    (∑ i ∈ s, f i) / y = ∑ i ∈ s, f i / y := by
+  simp only [div_eq_mul_inv, sum_mul]
+
+def out (p : E → ℕ) (s : ℕ) := univ.filter (fun e => p e = s)
+
+def Good (p q : E → ℕ) (m s : ℕ) (w : ℕ → ℝ) : Prop :=
+  (∀ i, 0 ≤ w i) ∧ (∀ i, w i ≤ 1) ∧ (∀ i, i < s → w i = 0) ∧
+  0 < w s ∧ w m = 1 ∧
+  ∀ f : ℕ → ℝ, ∑ e, w (p e) * (f (p e) - f (q e)) = f s - f m
+
+theorem exists_flow (p q : E → ℕ) (m : ℕ)
+    (order : ∀ e, p e < q e) (endpt : ∀ e, q e ≤ m)
+    (live : ∀ i, 1 ≤ i → i < m → (out p i).Nonempty)
+    (s : ℕ) (hs : 1 ≤ s) (hm : s ≤ m) : ∃ w, Good p q m s w := by
+  classical
+  suffices aux : ∀ k i : ℕ, 1 ≤ i → i ≤ m → m-i ≤ k → ∃ w, Good p q m i w from
+    aux (m-s) s hs hm le_rfl
+  have last : ∃ w, Good p q m m w := by
+    refine ⟨fun i => if i=m then 1 else 0, ?_, ?_, ?_, by simp, by simp, ?_⟩
+    · intro i; dsimp only; split <;> norm_num
+    · intro i; dsimp only; split <;> norm_num
+    · intro i hi; simp [hi.ne]
+    · intro f
+      have he : ∀ e, p e ≠ m := fun e => (lt_of_lt_of_le (order e) (endpt e)).ne
+      simp [he]
+  intro k
+  induction k with
+  | zero =>
+    intro i hi hle hk
+    have h : i = m := by omega
+    exact h.symm ▸ last
+  | succ k ih =>
+    intro i hi hle hk
+    by_cases h : i = m
+    · subst i; exact last
+    have hl : i < m := by omega
+    let A := out p i
+    have hA : 0 < (A.card : ℝ) := Nat.cast_pos.mpr (card_pos.mpr (live i hi hl))
+    have hq : ∀ e ∈ A, i < q e := by
+      intro e he
+      exact (mem_filter.mp he).2 ▸ order e
+    have ex : ∀ e : E, ∃ g, e ∈ A → Good p q m (q e) g := by
+      intro e
+      by_cases he : e ∈ A
+      · have he' := hq e he
+        obtain ⟨g,hg⟩ := ih (q e) (by omega) (endpt e) (by omega)
+        exact ⟨g,fun _ => hg⟩
+      · exact ⟨fun _ => 0,fun t => (he t).elim⟩
+    choose g hg using ex
+    let w := fun a : ℕ => ((if a=i then 1 else 0) + ∑ e ∈ A, g e a) / (A.card : ℝ)
+    have hz : ∀ a, a ≤ i → (∑ e ∈ A, g e a) = 0 := by
+      intro a ha
+      exact sum_eq_zero fun e he => (hg e he).2.2.1 a (lt_of_le_of_lt ha (hq e he))
+    refine ⟨w, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    · intro a
+      exact div_nonneg (add_nonneg (by split <;> norm_num)
+        (sum_nonneg fun e he => (hg e he).1 a)) hA.le
+    · intro a
+      unfold w
+      rw [div_le_iff₀ hA, one_mul]
+      by_cases ha : a=i
+      · subst a
+        rw [if_pos rfl, hz i le_rfl, add_zero]
+        exact_mod_cast (show 1 ≤ A.card from card_pos.mpr (live i hi hl))
+      · rw [if_neg ha, zero_add]
+        simpa using (sum_le_sum (s := A) fun e he => (hg e he).2.1 a)
+    · intro a ha
+      simp [w, ha.ne, hz a ha.le]
+    · simp only [w, hz i le_rfl, add_zero]
+      exact div_pos one_pos hA
+    · unfold w
+      have hm' : ∑ e ∈ A, g e m = ∑ _e ∈ A, (1:ℝ) :=
+        sum_congr rfl fun e he => (hg e he).2.2.2.2.1
+      simp [hl.ne',hm',hA.ne']
+    · intro f
+      let y := fun e => f (p e) - f (q e)
+      have hsum : ∑ e, ((if p e=i then (1:ℝ) else 0) * y e) =
+          ∑ e ∈ A, (f i - f (q e)) := by
+        simp only [ite_mul, one_mul, zero_mul, ← sum_filter]
+        apply sum_congr rfl
+        intro e he
+        unfold y
+        rw [(mem_filter.mp he).2]
+      have hrest : ∑ e, (∑ a ∈ A, g a (p e)) * y e =
+          ∑ a ∈ A, (f (q a) - f m) := by
+        simp_rw [sum_mul]
+        rw [sum_comm]
+        exact sum_congr rfl fun a ha => (hg a ha).2.2.2.2.2 f
+      have htotal : ∑ e, w (p e)*y e = f i - f m := by
+        unfold w
+        simp_rw [div_mul_eq_mul_div, add_mul, ← sum_div_custom]
+        rw [sum_add_distrib, hsum, hrest, ← sum_add_distrib]
+        simp [sum_const]
+        rw [← mul_sub, mul_div_cancel_left₀ _ hA.ne']
+      exact htotal
+theorem reach {p q : E → ℕ} {m s : ℕ} {w : ℕ → ℝ}
+    (h : Good p q m s w) (e : E) (he : w (p e) ≠ 0) : w (q e) ≠ 0 := by
+  classical
+  intro hz
+  obtain ⟨hw,_,_,hs,hm,hb⟩ := h
+  have hne : m ≠ q e := by
+    intro h'
+    rw [← h',hm] at hz
+    exact one_ne_zero hz
+  let f := fun i : ℕ => if i=q e then (1:ℝ) else 0
+  have hz' (a : E) : w (p a)*f (p a) = 0 := by
+    by_cases ht : p a=q e
+    · simp [ht,hz]
+    · simp [f,ht]
+  have hpos : 0 < ∑ a, w (p a)*f (q a) := by
+    apply sum_pos'
+    · intro a _
+      exact mul_nonneg (hw _) (by unfold f; split <;> norm_num)
+    · exact ⟨e,mem_univ e,by simpa [f] using (lt_of_le_of_ne (hw _) (Ne.symm he))⟩
+  have hbal := hb f
+  simp only [mul_sub, hz', sum_sub_distrib, sum_const_zero] at hbal
+  have hf : f m = 0 := if_neg hne
+  have hf' : 0 ≤ f s := by unfold f; split <;> norm_num
+  linarith
+
+theorem expected {p q : E → ℕ} {m s : ℕ} {w : ℕ → ℝ}
+    (h : Good p q m s w) (f : ℕ → ℝ) (sink : f m = 0)
+    (bellman : ∀ i : ℕ, ∑ e ∈ out p i, (f i - f (q e) - 1) = 0) :
+    f s = ∑ e, w (p e) := by
+  classical
+  have hsum : ∑ e, w (p e) * (f (p e)-f (q e)-1) = 0 := by
+    rw [← sum_fiberwise_of_maps_to (s := univ) (t := univ.image p) (g := p)
+      (fun a ha => mem_image_of_mem p ha)]
+    apply sum_eq_zero
+    intro i _
+    refine Eq.trans ?_ (show w i * (∑ e ∈ out p i, (f i-f (q e)-1)) = 0 by rw [bellman, mul_zero])
+    rw [mul_sum]
+    apply sum_congr rfl
+    intro e he
+    rw [(mem_filter.mp he).2]
+  have hb := h.2.2.2.2.2 f
+  simp only [mul_sub, mul_one, sum_sub_distrib] at hsum hb
+  linarith only [hsum,hb,sink]
+end
+end OrderedWalk
+
+namespace OrderedWalk
+open Finset Real EdgeEntropy
+
+/-- The large-dimension bound in terms of the graph and Bellman equation.
+    Vertices are indexed by 1 through m, in topological order. -/
+theorem upper {E : Type} [Fintype E] (n m s : ℕ) (hn : 7 ≤ n)
+    (r : Cube n ≃ Fin m) (p q : E → ℕ) (d : ℕ → ℕ)
+    (order : ∀ e, p e < q e) (endpt : ∀ e, q e ≤ m)
+    (live : ∀ i, 1 ≤ i → i < m → (out p i).Nonempty)
+    (hs : 1 ≤ s) (hm : s ≤ m)
+    (deg : ∀ f : ℕ → ℝ, ∑ e, f (p e) =
+      ∑ i ∈ range m, (d (i+1):ℝ) * f (i+1))
+    (graph : ∀ f : ℕ → ℝ, ∑ e, h (f (p e)) (f (q e)) =
+      cubeEdges n (fun v => f ((r v).val+1)))
+    (binomial : ∀ t : ℝ, ∑ i ∈ range m, t^(d (i+1)) = (1+t)^n)
+    (F : ℕ → ℝ) (sink : F m = 0)
+    (bellman : ∀ i : ℕ, ∑ e ∈ out p i, (F i - F (q e) - 1) = 0) :
+    F s ≤ (177/100:ℝ)^n := by
+  obtain ⟨w, hw⟩ := exists_flow p q m order endpt live s hs hm
+  rw [expected hw F sink bellman]
+  exact FlowCube.ordered n m s hn r w p q d hw.1 hw.2.1 hw.2.2.2.1 hw.2.2.2.2.1
+    (fun e => (order e).le.trans (endpt e)) (fun e => (order e).le)
+    (reach hw) hw.2.2.2.2.2 deg graph binomial
+end OrderedWalk
 #print axioms SuffixRows.positiveDen
 #print axioms SuffixRows.nonneg
 #print axioms SuffixRows.row
@@ -1044,6 +1221,10 @@ end FlowCube
 #print axioms FlowCube.reference_sum
 #print axioms FlowCube.entropy_upper
 #print axioms FlowCube.ordered
+#print axioms OrderedWalk.exists_flow
+#print axioms OrderedWalk.reach
+#print axioms OrderedWalk.expected
+#print axioms OrderedWalk.upper
 
 ```
 
