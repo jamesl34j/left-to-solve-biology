@@ -110,7 +110,10 @@ The file below was checked with Lean 4.33.1 and Mathlib 0df444a3. SuffixConstant
 
 SuffixTransport.transport derives the aggregate drift bound from the balance equation for an ordered flow, with zero-flow edges allowed. SuffixTransport.charge_sum identifies the other entropy cost exactly. These lemmas supply hD and hU after identifying the label sums with finite ranges.
 
+SuffixFlow.reduce now constructs the label weights from an ordered flow and derives the bound assuming the per-label entropy estimate, reference total and support hypotheses. The order, balance and reachability assumptions are explicit in its statement.
+
 ```lean
+import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Analysis.SpecialFunctions.Log.Deriv
 import Mathlib.Tactic.Linarith
@@ -578,6 +581,96 @@ theorem charge_sum (x : ℕ → ℝ) (m : ℕ) :
 end
 end SuffixTransport
 
+namespace SuffixFlow
+open Finset Real SuffixRows SuffixTransport
+noncomputable section
+
+variable {E : Type} [Fintype E]
+
+def mass (x w : ℕ → ℝ) (m j : ℕ) :=
+  ∑ i ∈ range m, w (i+1) * b x (i+1) j
+
+def steps (x w : ℕ → ℝ) (p : E → ℕ) (j : ℕ) :=
+  ∑ e, w (p e) * b x (p e) j
+
+theorem step_sum (m : ℕ) (x w : ℕ → ℝ) (p : E → ℕ)
+    (hx : ∀ i, 0 ≤ x i) (hp : ∀ e, p e ≤ m) :
+    ∑ j ∈ range (m+1), c x j * steps x w p j = ∑ e, w (p e) := by
+  unfold steps
+  simp_rw [mul_sum]
+  rw [sum_comm]
+  apply sum_congr rfl
+  intro e _
+  simp_rw [mul_left_comm (c x _) (w (p e)), ← mul_sum, rowFull hx (hp e), mul_one]
+
+theorem mass_sum (m : ℕ) (x w : ℕ → ℝ) (hx : ∀ i, 0 ≤ x i)
+    (hw : ∀ i, w i = log 2 * x i) :
+    ∑ j ∈ range (m+1), c x j * ((13/6) * mass x w m j) =
+    log 2 * ∑ i ∈ range m, (13/6)*x (i+1) := by
+  unfold mass
+  simp_rw [mul_sum]
+  rw [sum_comm]
+  apply sum_congr rfl
+  intro i hi
+  have h := rowFull hx (show i+1 ≤ m from mem_range.mp hi)
+  calc
+    _ = log 2 * (13/6*x (i+1)) * ∑ j ∈ range (m+1), c x j * b x (i+1) j := by
+      rw [mul_sum]
+      apply sum_congr rfl
+      intro j _
+      rw [hw (i+1)]
+      ring
+    _ = _ := by rw [h, mul_one]
+
+theorem reduce (n m s : ℕ) (hn : 7 ≤ n)
+    (x w : ℕ → ℝ) (p q : E → ℕ) (z : Fin m → ℝ)
+    (hx : ∀ i, 0 ≤ x i) (hm : ∀ i, x i ≤ 3/2)
+    (hw : ∀ i, w i = log 2 * x i) (hs : 0 < w s) (h1 : w s ≤ 1) (sink : w m = 1)
+    (hp : ∀ e, p e ≤ m) (ho : ∀ e, p e ≤ q e)
+    (reach : ∀ e, w (p e) ≠ 0 → w (q e) ≠ 0)
+    (balance : ∀ f : ℕ → ℝ, ∑ e, w (p e) * (f (p e) - f (q e)) = f s - f m)
+    (hz : ∀ j : Fin (m+1), 0 < ∑ i : Fin m, b x (i.val+1) j.val * z i)
+    (total : ∑ i, z i = exp (13/6) * (1+exp (1/2)/4)^n)
+    (entropy : ∀ j : Fin (m+1),
+      (2*steps x w p j.val - drift x w p q j.val)*log 2 ≤
+      mass x w m j.val * log (∑ i : Fin m, b x (i.val+1) j.val * z i)
+      + charge x m j.val + 2*log 2*steps x w p j.val -
+      (13/6)*mass x w m j.val - (1/2)*steps x w p j.val) :
+    (∑ e, w (p e)) ≤ (177/100:ℝ)^n := by
+  have hl : 0 ≤ log 2 := log_nonneg (by norm_num)
+  rw [← step_sum m x w p hx hp, ← Fin.sum_univ_eq_sum_range]
+  refine SuffixBridge.large n m hn
+    (fun j : Fin (m+1) => c x j.val) (fun j => mass x w m j.val)
+    (fun j => drift x w p q j.val)
+    (fun j => (2*steps x w p j.val - drift x w p q j.val)*log 2)
+    (fun j => charge x m j.val) (fun j => 13/6*mass x w m j.val)
+    (fun j => steps x w p j.val) (fun (i : Fin m) j => b x (i.val+1) j.val)
+    z x hx hm ?_ ?_ ?_ hz ?_ (fun _ => le_rfl) entropy ?_ ?_ ?_ total
+  · intro j
+    unfold c
+    split
+    · exact zero_le_one
+    · exact hx _
+  · intro j
+    unfold mass
+    exact sum_nonneg fun i _ => mul_nonneg ((hw _).symm ▸ mul_nonneg hl (hx (i+1))) (nonneg hx _ _)
+  · intro j
+    unfold mass
+    simp_rw [hw, mul_assoc, ← mul_sum]
+    exact (mul_le_mul_of_nonneg_left (capacity hx m j.val) hl).trans_eq (mul_one _)
+  · intro i
+    rw [Fin.sum_univ_eq_sum_range (fun j => c x j * b x (i.val+1) j)]
+    exact rowFull hx i.isLt
+  · rw [Fin.sum_univ_eq_sum_range (fun j => c x j * charge x m j)]
+    exact charge_sum x m
+  · rw [Fin.sum_univ_eq_sum_range (fun j => c x j * drift x w p q j)]
+    exact transport m s x w p q hx hs h1 sink hp ho reach balance
+  · rw [Fin.sum_univ_eq_sum_range (fun j => c x j * ((13/6)*mass x w m j))]
+    exact mass_sum m x w hx hw
+
+end
+end SuffixFlow
+
 #print axioms SuffixRows.positiveDen
 #print axioms SuffixRows.nonneg
 #print axioms SuffixRows.row
@@ -601,6 +694,9 @@ end SuffixTransport
 #print axioms SuffixTransport.rowFull
 #print axioms SuffixTransport.transport
 #print axioms SuffixTransport.charge_sum
+#print axioms SuffixFlow.step_sum
+#print axioms SuffixFlow.mass_sum
+#print axioms SuffixFlow.reduce
 
 ```
 
