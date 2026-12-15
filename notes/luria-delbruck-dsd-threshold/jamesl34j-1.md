@@ -227,6 +227,7 @@ This separate Lean proof formalizes the argument of @dhirabhishek in [PR #392](h
 
 If the exponent g in (0,1) were rational, dividing the adjacent equality by the appropriate positive scale would give two positive radicals with rational sum and rational powers. Every automorphism of the algebraic closure of the rationals in the complex numbers preserves both moduli. Equality of the sum of their real parts to the sum of their moduli forces each radical to be fixed. The first is therefore rational. Bézout then gives a rational root of the ratio of consecutive integers, impossible by reduction to lowest terms.
 
+For g at least one, the product form in psi_product is strictly decreasing in x. Thus rational_no_tie excludes adjacent ties for every positive rational exponent.
 
 ```lean
 import Mathlib
@@ -409,7 +410,44 @@ theorem tie_irrational (m : ℕ) (hm : 1 ≤ m) (g : ℝ) (hg : 0 < g) (h1 : g <
   field_simp at he ⊢
   linarith only [he]
 
+theorem psi_product (g x : ℝ) (hx : 0 < x) :
+    psi g x = x^(1-g) * (1-(x/(x+1))^g) := by
+  have ht : 0 < x+1 := by positivity
+  have ha := Real.rpow_pos_of_pos hx g
+  have hb := Real.rpow_pos_of_pos ht g
+  unfold psi
+  rw [Real.rpow_sub hx, Real.rpow_one, Real.div_rpow hx.le ht.le, Real.rpow_neg hx.le,
+      Real.rpow_neg ht.le]
+  field_simp
+
+theorem decreasing (g x y : ℝ) (hg : 1 ≤ g) (hx : 0 < x) (h : x < y) :
+    psi g y < psi g x := by
+  have hy := hx.trans h
+  have ht : x/(x+1) < y/(y+1) := by
+    rw [div_lt_div_iff₀ (by positivity) (by positivity)]
+    linarith
+  have hp : x/(x+1) < 1 := (div_lt_one (by positivity)).mpr (by linarith)
+  have hg' : 0 < g := by linarith
+  have hr := Real.rpow_lt_rpow (by positivity) ht hg'
+  have hs := Real.rpow_lt_rpow (by positivity) hp hg'
+  rw [Real.one_rpow] at hs
+  rw [psi_product g y hy, psi_product g x hx]
+  exact lt_of_lt_of_le
+    (mul_lt_mul_of_pos_left (sub_lt_sub_left hr 1) (Real.rpow_pos_of_pos hy _))
+    (mul_le_mul_of_nonneg_right (Real.rpow_le_rpow_of_nonpos hx h.le (by linarith))
+      (sub_nonneg.mpr hs.le))
+
+theorem rational_no_tie (m : ℕ) (hm : 1 ≤ m) (r : ℚ) (hr : 0 < r) :
+    psi r m ≠ psi r (m+1) := by
+  have hp : 0 < (r:ℝ) := by exact_mod_cast hr
+  rcases lt_or_ge (r:ℝ) 1 with h|h
+  · intro e
+    exact tie_irrational m hm _ hp h e ⟨r,rfl⟩
+  · exact (decreasing _ _ _ h (by positivity : (0:ℝ) < m) (lt_add_one _)).ne'
+
 end ThresholdArithmetic
 #print axioms ThresholdArithmetic.tie_irrational
+
+#print axioms ThresholdArithmetic.rational_no_tie
 
 ```
