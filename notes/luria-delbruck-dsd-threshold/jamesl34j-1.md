@@ -221,3 +221,195 @@ For fixed b and a log k tending to a finite positive number lambda, mu is asympt
 
 At exactly a=0, F(mu) is the survival probability of g beyond mu/b, asymptotic to ln(2)/log log k. Thus substituting a shrinking a in a fixed-positive-a equivalent without uniform error control can give a different answer. The general formula covers both regimes.
 
+## Arithmetic of adjacent ties
+
+This separate Lean proof formalizes the argument of @dhirabhishek in [PR #392](https://github.com/lefttosolve-bio/left-to-solve-biology/pull/392). It uses the original adjacent equality directly and requires no assumption on the series coefficients.
+
+If the exponent g in (0,1) were rational, dividing the adjacent equality by the appropriate positive scale would give two positive radicals with rational sum and rational powers. Every automorphism of the algebraic closure of the rationals in the complex numbers preserves both moduli. Equality of the sum of their real parts to the sum of their moduli forces each radical to be fixed. The first is therefore rational. Bézout then gives a rational root of the ratio of consecutive integers, impossible by reduction to lowest terms.
+
+
+```lean
+import Mathlib
+namespace ThresholdArithmetic
+
+theorem radical_pair (a b : ℝ) (ha : 0 < a) (hb : 0 < b)
+    (n : ℕ) (hn : 0 < n) (u v t : ℚ)
+    (h1 : a^n = u) (h2 : b^n = v) (h3 : a+b = t) :
+    ∃ q : ℚ, (q:ℝ) = a := by
+  let K := algebraicClosure ℚ ℂ
+  have : IsAlgClosure ℚ K := algebraicClosure.isAlgClosure ℚ ℂ
+  have : IsGalois ℚ K := { to_isSeparable := inferInstance, to_normal := inferInstance }
+  have hu : (a:ℂ)^n = (u:ℂ) := by exact_mod_cast h1
+  have hv : (b:ℂ)^n = (v:ℂ) := by exact_mod_cast h2
+  have ht : (a:ℂ)+(b:ℂ) = (t:ℂ) := by exact_mod_cast h3
+  have aa : (a:ℂ) ∈ K := by
+    apply mem_algebraicClosure_iff.mpr
+    apply IsAlgebraic.of_pow hn
+    rw [hu]
+    exact isAlgebraic_algebraMap u
+  have bb : (b:ℂ) ∈ K := by
+    apply mem_algebraicClosure_iff.mpr
+    apply IsAlgebraic.of_pow hn
+    rw [hv]
+    exact isAlgebraic_algebraMap v
+  let A : K := ⟨a,aa⟩
+  let B : K := ⟨b,bb⟩
+  have hA : A^n = algebraMap ℚ K u := by
+    apply Subtype.ext
+    simpa [A] using hu
+  have hB : B^n = algebraMap ℚ K v := by
+    apply Subtype.ext
+    simpa [B] using hv
+  have hT : A+B = algebraMap ℚ K t := by
+    apply Subtype.ext
+    simpa [A,B] using ht
+  have fixed : A ∈ Set.range (algebraMap ℚ K) := by
+    apply (InfiniteGalois.mem_range_algebraMap_iff_fixed A).mpr
+    intro σ
+    let z : ℂ := (σ A).val
+    let w : ℂ := (σ B).val
+    have ez : z^n = (a:ℂ)^n := by
+      have hp : (σ A)^n = A^n := by rw [← map_pow, hA, σ.commutes]
+      exact congrArg Subtype.val hp
+    have ew : w^n = (b:ℂ)^n := by
+      have hp : (σ B)^n = B^n := by rw [← map_pow, hB, σ.commutes]
+      exact congrArg Subtype.val hp
+    have et : z+w = (a:ℂ)+(b:ℂ) := by
+      have hp : σ A + σ B = A+B := by rw [← map_add, hT, σ.commutes]
+      exact congrArg Subtype.val hp
+    have nz : ‖z‖ = a := by
+      apply (pow_left_inj₀ (norm_nonneg z) ha.le hn.ne').mp
+      rw [← norm_pow, ez, norm_pow,Complex.norm_real,Real.norm_eq_abs,abs_of_pos ha]
+    have nw : ‖w‖ = b := by
+      apply (pow_left_inj₀ (norm_nonneg w) hb.le hn.ne').mp
+      rw [← norm_pow, ew, norm_pow,Complex.norm_real,Real.norm_eq_abs,abs_of_pos hb]
+    have er := congrArg Complex.re et
+    simp only [Complex.add_re,Complex.ofReal_re] at er
+    have rz : z.re = a := by linarith only [nz,nw,er,Complex.re_le_norm z,Complex.re_le_norm w]
+    have iz : z.im = 0 := by
+      have e := Complex.sq_norm z
+      rw [Complex.normSq_apply,nz,rz] at e
+      nlinarith
+    apply Subtype.ext
+    change z = (a:ℂ)
+    exact Complex.ext rz iz
+  obtain ⟨q,hq⟩ := fixed
+  refine ⟨q,?_⟩
+  have e : (q:ℂ) = (a:ℂ) := by simpa [A] using congrArg Subtype.val hq
+  exact_mod_cast e
+
+theorem coprime_radical (p q : ℕ) (hc : p.Coprime q) (r z : ℚ)
+    (hr : r ≠ 0) (he : z ^ q = r ^ p) :
+    ∃ y : ℚ, y^q = r := by
+  have h := Nat.gcd_eq_gcd_ab p q
+  rw [hc.gcd_eq_one, Nat.cast_one] at h
+  refine ⟨z^(Nat.gcdA p q) * r^(Nat.gcdB p q),?_⟩
+  rw [mul_pow, ← zpow_natCast, ← zpow_mul, mul_comm (Nat.gcdA p q) (q:ℤ), zpow_mul, zpow_natCast, he]
+  rw [← zpow_natCast, ← zpow_mul]
+  have h2 : (r^(Nat.gcdB p q))^q = r^((q:ℤ)*Nat.gcdB p q) := by
+    rw [mul_comm, zpow_mul, zpow_natCast]
+  rw [h2, ← zpow_add₀ hr, ← h, zpow_one]
+
+theorem no_consecutive (m q a b : ℕ) (hm : 1 ≤ m) (hq : 2 ≤ q)
+    (ha : a^q = m) (hb : b^q = m+1) : False := by
+  have hab : a < b := by
+    by_contra! hh
+    have := Nat.pow_le_pow_left hh q
+    omega
+  have hp : 0 < a := by
+    by_contra! h
+    have h0 : a=0 := by omega
+    rw [h0,zero_pow (by omega)] at ha
+    omega
+  have hgap : ∀ k : ℕ, 2 ≤ k → a^k + 2 ≤ b^k := by
+    intro k hk
+    induction k, hk using Nat.le_induction with
+    | base => nlinarith
+    | succ k hk ih =>
+      rw [pow_succ,pow_succ]
+      nlinarith [Nat.mul_le_mul_right b ih,Nat.mul_le_mul_left (a^k) hab.le]
+  have := hgap q hq
+  omega
+
+theorem consecutive (m q : ℕ) (hm : 1 ≤ m) (hq : 2 ≤ q) (y : ℚ) :
+    y^q ≠ (m:ℚ)/(m+1) := by
+  intro he
+  have hc : m.Coprime (m+1) := by simp
+  have hn := Rat.num_div_eq_of_coprime (a := (m:ℤ)) (b := ((m+1:ℕ):ℤ))
+    (by omega) (by simpa only [Int.natAbs_natCast] using hc)
+  have hd := Rat.den_div_eq_of_coprime (a := (m:ℤ)) (b := ((m+1:ℕ):ℤ))
+    (by omega) (by simpa only [Int.natAbs_natCast] using hc)
+  push_cast at hn hd
+  rw [← he, Rat.num_pow] at hn
+  rw [← he, Rat.den_pow] at hd
+  apply no_consecutive m q y.num.natAbs y.den hm hq
+  · simpa using congrArg Int.natAbs hn
+  · exact_mod_cast hd
+
+theorem threshold_irrational (m : ℕ) (hm : 1 ≤ m) (g : ℝ) (hg : 0 < g) (h1 : g < 1)
+    (he : ((m:ℝ)/(m+1))^(1-g) + (((m:ℝ)+1)/(m+2))^g = (2*(m:ℝ)+1)/(m+1)) :
+    Irrational g := by
+  rintro ⟨r,hr⟩
+  let t : ℚ := 1-r
+  have ht : (t:ℝ) = 1-g := by simp [t,hr]
+  have ht0 : 0 < t := Rat.cast_pos.mp (show 0 < (t:ℝ) by linarith)
+  let p := t.num.natAbs
+  let q := t.den
+  have hq := t.den_pos
+  have hp : (p:ℤ) = t.num := by
+    have hn := Rat.num_nonneg.mpr ht0.le
+    unfold p
+    omega
+  have hmul : (1-g)*(q:ℝ) = p := by
+    rw [← ht, Rat.cast_def]
+    unfold q
+    rw [div_mul_cancel₀ _ (by positivity)]
+    exact_mod_cast hp.symm
+  have hq0 : (0:ℝ) < q := by exact_mod_cast hq
+  have hlt : p < q := by exact_mod_cast (show (p:ℝ) < q by nlinarith)
+  have hpos : 0 < p := by exact_mod_cast (show (0:ℝ) < p by nlinarith)
+  have hq2 : 2 ≤ q := by omega
+  let u : ℚ := (m:ℚ)/(m+1)
+  let v : ℚ := ((m:ℚ)+1)/(m+2)
+  have hu : 0 < (u:ℝ) := by unfold u; push_cast; positivity
+  have hv : 0 < (v:ℝ) := by unfold v; push_cast; positivity
+  have hA : ((u:ℝ)^(1-g))^q = ((u^p:ℚ):ℝ) := by
+    rw [← Real.rpow_mul_natCast hu.le, hmul, Real.rpow_natCast, Rat.cast_pow]
+  have hB : ((v:ℝ)^g)^q = ((v^(q-p):ℚ):ℝ) := by
+    have h' : g*(q:ℝ) = ((q-p:ℕ):ℝ) := by rw [Nat.cast_sub hlt.le]; linarith
+    rw [← Real.rpow_mul_natCast hv.le, h', Real.rpow_natCast, Rat.cast_pow]
+  have hT : (u:ℝ)^(1-g)+(v:ℝ)^g = (((2*(m:ℚ)+1)/(m+1):ℚ):ℝ) := by
+    unfold u v
+    push_cast
+    exact he
+  obtain ⟨z,hz⟩ := radical_pair _ _ (Real.rpow_pos_of_pos hu _) (Real.rpow_pos_of_pos hv _)
+    q (by omega) _ _ _ hA hB hT
+  have hpow : z^q = u^p := by
+    apply Rat.cast_injective (α := ℝ)
+    rw [Rat.cast_pow, hz, hA]
+  obtain ⟨y,hy⟩ := coprime_radical p q t.reduced u z (by unfold u; positivity) hpow
+  exact consecutive m q hm hq2 y hy
+
+noncomputable def psi (g x : ℝ) := x * (x^(-g) - (x+1)^(-g))
+
+theorem tie_irrational (m : ℕ) (hm : 1 ≤ m) (g : ℝ) (hg : 0 < g) (h1 : g < 1)
+    (he : psi g m = psi g (m+1)) : Irrational g := by
+  have hp : (0:ℝ) < m := by positivity
+  have ht : 0 < (m:ℝ)+1 := by positivity
+  have hu : 0 < (m:ℝ)+2 := by positivity
+  have ha := Real.rpow_pos_of_pos hp g
+  have hb := Real.rpow_pos_of_pos ht g
+  have hc := Real.rpow_pos_of_pos hu g
+  unfold psi at he
+  rw [show (m:ℝ)+1+1 = m+2 by ring, Real.rpow_neg hp.le, Real.rpow_neg ht.le,
+    Real.rpow_neg hu.le] at he
+  apply threshold_irrational m hm g hg h1
+  rw [Real.rpow_one_sub' (div_pos hp ht).le (by linarith), Real.div_rpow hp.le ht.le,
+      Real.div_rpow ht.le hu.le]
+  field_simp at he ⊢
+  linarith only [he]
+
+end ThresholdArithmetic
+#print axioms ThresholdArithmetic.tie_irrational
+
+```
