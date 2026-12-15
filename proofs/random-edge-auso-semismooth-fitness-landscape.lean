@@ -1356,7 +1356,7 @@ theorem scaled (w : ℝ) (hw : 0 ≤ w) (h1 : w ≤ 1) :
 
 /-- Conditional large-dimension bound. The edge and cube hypotheses are
 per-label entropy inequalities. hD, hU and hA specify the cost accounting. -/
-theorem large {I J : Type} [Fintype I] [Fintype J] (n m : ℕ) (hn : 7 ≤ n)
+theorem large {I J : Type} [Fintype I] [Fintype J] (n m : ℕ) (θ : ℝ)
     (c R D H U A T : J → ℝ) (b : I → J → ℝ) (z : I → ℝ)
     (x : ℕ → ℝ) (hx : ∀ i, 0 ≤ x i) (hm : ∀ i, x i ≤ 3/2)
     (hc : ∀ j, 0 ≤ c j) (hr : ∀ j, 0 ≤ R j) (hcap : ∀ j, R j ≤ log 2)
@@ -1364,18 +1364,17 @@ theorem large {I J : Type} [Fintype I] [Fintype J] (n m : ℕ) (hn : 7 ≤ n)
     (rows : ∀ i, ∑ j, c j * b i j = 1)
     (edge : ∀ j, (2*T j - D j)*log 2 ≤ H j)
     (cube : ∀ j, H j ≤ R j * log (∑ i, b i j * z i) + U j +
-        2*log 2*T j - A j - (1/2)*T j)
+        2*log 2*T j - A j - θ*T j)
     (hU : ∑ j, c j * U j = log 2 * ∑ i ∈ range m, x (i+1) * u x (i+1))
     (hD : ∑ j, c j * D j ≤ prefixCost x m)
     (hA : ∑ j, c j * A j = log 2 * ∑ i ∈ range m, (13/6)*x (i+1))
-    (total : ∑ i, z i = exp (13/6) * (1+exp (1/2)/4)^n) :
-    ∑ j, c j * T j ≤ (177/100:ℝ)^n := by
+    (total : ∑ i, z i = exp (13/6) * (1+exp θ/4)^n) :
+    θ * (∑ j, c j * T j) ≤ (log 2 / exp 1) * (exp (13/6) * (1+exp θ/4)^n) := by
   have hU' := hU.trans_le (mul_le_mul_of_nonneg_left (entropy_sum hx m)
     (log_nonneg (by norm_num : (1:ℝ) ≤ 2)))
   have hcost := aggregate_cost x m hx hm _ _ _ hU' hD hA
-  apply tail n hn
   rw [← total]
-  apply combine c R D H U A T b z (log 2) (1/2) hc hr hcap hz rows edge cube
+  apply combine c R D H U A T b z (log 2) θ hc hr hcap hz rows edge cube
   simp only [mul_sub, mul_add, sum_sub_distrib, sum_add_distrib]
   have hh : ∑ j, c j * (log 2 * D j) = log 2 * ∑ j, c j * D j := by
     rw [mul_sum]
@@ -1510,7 +1509,7 @@ theorem mass_sum (m : ℕ) (x w : ℕ → ℝ) (hx : ∀ i, 0 ≤ x i)
       ring
     _ = _ := by rw [h, mul_one]
 
-theorem reduce {E : Type} [Fintype E] (n m s : ℕ) (hn : 7 ≤ n)
+theorem reduce {E : Type} [Fintype E] (n m s : ℕ) (θ : ℝ)
     (x w : ℕ → ℝ) (p q : E → ℕ) (z : Fin m → ℝ)
     (hx : ∀ i, 0 ≤ x i) (hm : ∀ i, x i ≤ 3/2)
     (hw : ∀ i, w i = log 2 * x i) (hs : 0 < w s) (h1 : w s ≤ 1) (sink : w m = 1)
@@ -1518,16 +1517,16 @@ theorem reduce {E : Type} [Fintype E] (n m s : ℕ) (hn : 7 ≤ n)
     (reach : ∀ e, w (p e) ≠ 0 → w (q e) ≠ 0)
     (balance : ∀ f : ℕ → ℝ, ∑ e, w (p e) * (f (p e) - f (q e)) = f s - f m)
     (hz : ∀ j : Fin (m+1), 0 < ∑ i : Fin m, b x (i.val+1) j.val * z i)
-    (total : ∑ i, z i = exp (13/6) * (1+exp (1/2)/4)^n)
+    (total : ∑ i, z i = exp (13/6) * (1+exp θ/4)^n)
     (entropy : ∀ j : Fin (m+1),
       (2*steps x w p j.val - drift x w p q j.val)*log 2 ≤
       mass x w m j.val * log (∑ i : Fin m, b x (i.val+1) j.val * z i)
       + charge x m j.val + 2*log 2*steps x w p j.val -
-      (13/6)*mass x w m j.val - (1/2)*steps x w p j.val) :
-    (∑ e, w (p e)) ≤ (177/100:ℝ)^n := by
+      (13/6)*mass x w m j.val - θ*steps x w p j.val) :
+    θ * ((∑ e, w (p e))) ≤ (log 2 / exp 1) * (exp (13/6) * (1+exp θ/4)^n) := by
   have hl : 0 ≤ log 2 := log_nonneg (by norm_num)
   rw [← step_sum m x w p hx hp, ← Fin.sum_univ_eq_sum_range]
-  refine SuffixBridge.large n m hn
+  refine SuffixBridge.large n m θ
     (fun j : Fin (m+1) => c x j.val) (fun j => mass x w m j.val)
     (fun j => drift x w p q j.val)
     (fun j => (2*steps x w p j.val - drift x w p q j.val)*log 2)
@@ -1747,14 +1746,14 @@ namespace FlowCube
 open Real Finset SuffixRows SuffixFlow SuffixTransport EdgeEntropy
 noncomputable section
 
-def z (d : ℕ → ℕ) (i : ℕ) := exp (13/6) * (exp (1/2)/4)^(d i)
+def z (θ : ℝ) (d : ℕ → ℕ) (i : ℕ) := exp (13/6) * (exp θ/4)^(d i)
 
-theorem zpos (d : ℕ → ℕ) (i : ℕ) : 0 < z d i := by
+theorem zpos (θ : ℝ) (d : ℕ → ℕ) (i : ℕ) : 0 < z θ d i := by
   unfold z
   positivity
 
-theorem logz (d : ℕ → ℕ) (i : ℕ) :
-    log (z d i) = 13/6 + (1/2-2*log 2)*d i := by
+theorem logz (θ : ℝ) (d : ℕ → ℕ) (i : ℕ) :
+    log (z θ d i) = 13/6 + (θ-2*log 2)*d i := by
   have hf : log 4 = 2 * log 2 := by
     rw [show (4:ℝ) = 2*2 by norm_num, log_mul (by norm_num) (by norm_num)]
     ring
@@ -1782,12 +1781,12 @@ theorem edge_lower {E : Type} [Fintype E] (p q : E → ℕ) (x w : ℕ → ℝ) 
     (mul_pos (lt_of_le_of_ne (hw _) (reach e hp).symm)
       (lt_of_le_of_ne (SuffixRows.nonneg hx _ _) hne.symm))
 
-theorem reference_sum {E : Type} [Fintype E] (p : E → ℕ) (d : ℕ → ℕ) (m j : ℕ) (x w : ℕ → ℝ)
+theorem reference_sum (θ : ℝ) {E : Type} [Fintype E] (p : E → ℕ) (d : ℕ → ℕ) (m j : ℕ) (x w : ℕ → ℝ)
     (deg : ∀ f : ℕ → ℝ, ∑ e, f (p e) =
       ∑ i ∈ range m, (d (i+1):ℝ) * f (i+1))
     (hw : ∀ i, w i = log 2 * x i) :
-    (∑ i ∈ range m, w (i+1) * b x (i+1) j * log (b x (i+1) j * z d (i+1))) =
-      -charge x m j + (13/6)*mass x w m j + (1/2-2*log 2)*steps x w p j := by
+    (∑ i ∈ range m, w (i+1) * b x (i+1) j * log (b x (i+1) j * z θ d (i+1))) =
+      -charge x m j + (13/6)*mass x w m j + (θ-2*log 2)*steps x w p j := by
   unfold steps mass charge
   rw [deg (fun i => w i * b x i j), ← sum_neg_distrib, mul_sum, mul_sum,
     ← sum_add_distrib, ← sum_add_distrib]
@@ -1795,10 +1794,10 @@ theorem reference_sum {E : Type} [Fintype E] (p : E → ℕ) (d : ℕ → ℕ) (
   intro i _
   by_cases he : b x (i+1) j = 0
   · simp [he]
-  rw [log_mul he (zpos _ _).ne', logz, hw]
+  rw [log_mul he (zpos θ _ _).ne', logz, hw]
   ring
 
-theorem entropy_upper {E : Type} [Fintype E] (n m j : ℕ) (r : Cube n ≃ Fin m)
+theorem entropy_upper (θ : ℝ) {E : Type} [Fintype E] (n m j : ℕ) (r : Cube n ≃ Fin m)
     (p q : E → ℕ) (d : ℕ → ℕ) (x w : ℕ → ℝ)
     (hx : ∀ i, 0 ≤ x i) (hw : ∀ i, w i = log 2 * x i)
     (deg : ∀ f : ℕ → ℝ, ∑ e, f (p e) =
@@ -1806,35 +1805,35 @@ theorem entropy_upper {E : Type} [Fintype E] (n m j : ℕ) (r : Cube n ≃ Fin m
     (graph : ∀ f : ℕ → ℝ, ∑ e, h (f (p e)) (f (q e)) =
       cubeEdges n (fun v => f ((r v).val+1))) :
     (∑ e, h (w (p e)*b x (p e) j) (w (q e)*b x (q e) j)) ≤
-      mass x w m j * log (∑ i : Fin m, b x (i.val+1) j * z d (i.val+1))
+      mass x w m j * log (∑ i : Fin m, b x (i.val+1) j * z θ d (i.val+1))
       + charge x m j + 2*log 2*steps x w p j -
-      (13/6)*mass x w m j - (1/2)*steps x w p j := by
+      (13/6)*mass x w m j - θ*steps x w p j := by
   let a := fun i => w i * b x i j
-  let y := fun i => b x i j * z d i
+  let y := fun i => b x i j * z θ d i
   have ha : ∀ i, 0 ≤ a i := by
     intro i
     unfold a
     rw [hw]
     exact mul_nonneg (mul_nonneg (log_nonneg (by norm_num)) (hx i)) (SuffixRows.nonneg hx i j)
-  have hy : ∀ i, 0 ≤ y i := fun i => mul_nonneg (SuffixRows.nonneg hx i j) (zpos d i).le
+  have hy : ∀ i, 0 ≤ y i := fun i => mul_nonneg (SuffixRows.nonneg hx i j) (zpos θ d i).le
   have hs : ∀ i, 0 < a i → 0 < y i := by
     intro i hi
     exact mul_pos (lt_of_le_of_ne (SuffixRows.nonneg hx i j)
-      (right_ne_zero_of_mul hi.ne').symm) (zpos d i)
+      (right_ne_zero_of_mul hi.ne').symm) (zpos θ d i)
   have hg := cube_gibbs (fun v => a ((r v).val+1)) (fun v => y ((r v).val+1))
     (fun _ => ha _) (fun _ => hy _) (fun _ => hs _)
   have sumR (f : ℕ → ℝ) : (∑ v, f ((r v).val+1)) = ∑ i ∈ range m, f (i+1) := by
     rw [← Fin.sum_univ_eq_sum_range]
     exact Equiv.sum_comp r (fun i => f (i.val+1))
   rw [sumR a, sumR y, sumR (fun i => a i * log (y i))] at hg
-  rw [graph a, Fin.sum_univ_eq_sum_range (fun i => b x (i+1) j * z d (i+1))]
+  rw [graph a, Fin.sum_univ_eq_sum_range (fun i => b x (i+1) j * z θ d (i+1))]
   refine hg.trans ?_
   dsimp only [a,y]
-  rw [reference_sum p d m j x w deg hw]
+  rw [reference_sum θ p d m j x w deg hw]
   unfold mass
   linarith only
 
-theorem ordered {E : Type} [Fintype E] (n m s : ℕ) (hn : 7 ≤ n) (r : Cube n ≃ Fin m)
+theorem ordered {E : Type} [Fintype E] (n m s : ℕ) (θ : ℝ) (r : Cube n ≃ Fin m)
     (w : ℕ → ℝ) (p q : E → ℕ) (d : ℕ → ℕ)
     (hw : ∀ i, 0 ≤ w i) (hw1 : ∀ i, w i ≤ 1)
     (hs : 0 < w s) (sink : w m = 1)
@@ -1846,7 +1845,7 @@ theorem ordered {E : Type} [Fintype E] (n m s : ℕ) (hn : 7 ≤ n) (r : Cube n 
     (graph : ∀ f : ℕ → ℝ, ∑ e, h (f (p e)) (f (q e)) =
       cubeEdges n (fun v => f ((r v).val+1)))
     (binomial : ∀ t : ℝ, ∑ i ∈ range m, t^(d (i+1)) = (1+t)^n) :
-    (∑ e, w (p e)) ≤ (177/100:ℝ)^n := by
+    θ * ((∑ e, w (p e))) ≤ (log 2 / exp 1) * (exp (13/6) * (1+exp θ/4)^n) := by
   let x := fun i => w i / log 2
   have hx : ∀ i, 0 ≤ x i := fun i => (SuffixBridge.scaled _ (hw i) (hw1 i)).1
   have hm : ∀ i, x i ≤ 3/2 := fun i => (SuffixBridge.scaled _ (hw i) (hw1 i)).2
@@ -1869,21 +1868,21 @@ theorem ordered {E : Type} [Fintype E] (n m s : ℕ) (hn : 7 ≤ n) (r : Cube n 
   have hmp : 0 < m := by
     have h := (r (fun _ => false)).isLt
     omega
-  refine SuffixFlow.reduce n m s hn x w p q (fun i => z d (i.val+1)) hx hm hscale
+  refine SuffixFlow.reduce n m s θ x w p q (fun i => z θ d (i.val+1)) hx hm hscale
     hs (hw1 s) sink hp ho reach balance ?_ ?_ ?_
   · intro j
     let i : Fin m := ⟨m-1,by omega⟩
     have hi : i.val+1 = m := Nat.sub_add_cancel hmp
-    refine sum_pos' (fun t _ => mul_nonneg (SuffixRows.nonneg hx _ _) (zpos _ _).le)
+    refine sum_pos' (fun t _ => mul_nonneg (SuffixRows.nonneg hx _ _) (zpos θ _ _).le)
       ⟨i,mem_univ i,?_⟩
     rw [hi]
-    exact mul_pos (hlast _ _ (Nat.le_of_lt_succ j.isLt)) (zpos _ _)
-  · rw [Fin.sum_univ_eq_sum_range (fun i => z d (i+1))]
+    exact mul_pos (hlast _ _ (Nat.le_of_lt_succ j.isLt)) (zpos θ _ _)
+  · rw [Fin.sum_univ_eq_sum_range (fun i => z θ d (i+1))]
     unfold z
     rw [← mul_sum, binomial]
   · intro j
     exact (edge_lower p q x w j.val hx hw ho reach).trans
-      (entropy_upper n m j.val r p q d x w hx hscale deg graph)
+      (entropy_upper θ n m j.val r p q d x w hx hscale deg graph)
 
 end
 end FlowCube
@@ -2042,7 +2041,7 @@ open Finset Real EdgeEntropy
 
 /-- The large-dimension bound in terms of the graph and Bellman equation.
     Vertices are indexed by 1 through m, in topological order. -/
-theorem upper {E : Type} [Fintype E] (n m s : ℕ) (hn : 7 ≤ n)
+theorem upper {E : Type} [Fintype E] (n m s : ℕ) (θ : ℝ)
     (r : Cube n ≃ Fin m) (p q : E → ℕ) (d : ℕ → ℕ)
     (order : ∀ e, p e < q e) (endpt : ∀ e, q e ≤ m)
     (live : ∀ i, 1 ≤ i → i < m → (out p i).Nonempty)
@@ -2054,10 +2053,10 @@ theorem upper {E : Type} [Fintype E] (n m s : ℕ) (hn : 7 ≤ n)
     (binomial : ∀ t : ℝ, ∑ i ∈ range m, t^(d (i+1)) = (1+t)^n)
     (F : ℕ → ℝ) (sink : F m = 0)
     (bellman : ∀ i : ℕ, ∑ e ∈ out p i, (F i - F (q e) - 1) = 0) :
-    F s ≤ (177/100:ℝ)^n := by
+    θ * (F s) ≤ (log 2 / exp 1) * (exp (13/6) * (1+exp θ/4)^n) := by
   obtain ⟨w, hw⟩ := exists_flow p q m order endpt live s hs hm
   rw [expected hw F sink bellman]
-  exact FlowCube.ordered n m s hn r w p q d hw.1 hw.2.1 hw.2.2.2.1 hw.2.2.2.2.1
+  exact FlowCube.ordered n m s θ r w p q d hw.1 hw.2.1 hw.2.2.2.1 hw.2.2.2.2.1
     (fun e => (order e).le.trans (endpt e)) (fun e => (order e).le)
     (reach hw) hw.2.2.2.2.2 deg graph binomial
 end OrderedWalk
@@ -2242,15 +2241,49 @@ theorem walk_bellman {n : ℕ} (O : AUSO n) (i : ℕ) :
     ring
   · simp [y,hi]
 
-theorem overlap_bound {n : ℕ} (O : AUSO n) (v : Cube n) (hn : 7 ≤ n) :
-    expSteps O v ≤ (177/100:ℝ)^n := by
-  have h := OrderedWalk.upper n (2^n) (idx O v) hn (topoEquiv O).symm
+open Real in
+theorem tilted {n : ℕ} (O : AUSO n) (v : Cube n) (θ : ℝ) :
+    θ * (expSteps O v) ≤ (log 2 / exp 1) * (exp (13/6) * (1+exp θ/4)^n) := by
+  have h := OrderedWalk.upper n (2^n) (idx O v) θ (topoEquiv O).symm
     (src O) (dst O) (degrees O) (arc_order O)
     (fun e => (topoRank O (flipAt e.1 e.2.val)).isLt) (live_arc O)
     (Nat.succ_pos _) (topoRank O v).isLt
     (count_arc O) (edge_match O) (histogram O)
     (value O) (walk_sink O) (walk_bellman O)
   simpa only [value, read_idx] using h
+
+
+theorem overlap_bound {n : ℕ} (O : AUSO n) (v : Cube n) (hn : 7 ≤ n) :
+    expSteps O v ≤ (177/100:ℝ)^n :=
+  SuffixConstants.tail n hn _ (tilted O v (1/2))
+
+open Real in
+theorem linear_prefactor {n : ℕ} (O : AUSO n) (v : Cube n) (hn : 0 < n) :
+    expSteps O v ≤ log 2 * exp (13/6) / 5 * (n+5) * (5/4:ℝ)^n := by
+  have hn' : (0:ℝ) < n := by exact_mod_cast hn
+  let θ := log (1+5/(n:ℝ))
+  have ht : 5/((n:ℝ)+5) ≤ θ := by
+    unfold θ
+    refine le_trans ?_ (one_sub_inv_le_log_of_pos (by positivity))
+    apply le_of_eq
+    field_simp
+    ring
+  have ht' : 0 < θ := lt_of_lt_of_le (by positivity) ht
+  have hp : (1+exp θ/4)^n ≤ (5/4:ℝ)^n * exp 1 := by
+    unfold θ
+    rw [exp_log (by positivity), show 1+ (1+5/(n:ℝ))/4 = (5/4)*(1/(n:ℝ)+1) by ring, mul_pow]
+    apply mul_le_mul_of_nonneg_left _ (by positivity)
+    have h := pow_le_pow_left₀ (by positivity) (add_one_le_exp (1/(n:ℝ))) n
+    rwa [← exp_nat_mul, mul_one_div_cancel hn'.ne'] at h
+  apply le_of_mul_le_mul_left _ ht'
+  refine (tilted O v θ).trans ?_
+  have hl : 0 < log 2 := log_pos (by norm_num)
+  calc
+    _ ≤ (log 2 / exp 1) * (exp (13/6) * ((5/4:ℝ)^n * exp 1)) :=
+      mul_le_mul_of_nonneg_left (mul_le_mul_of_nonneg_left hp (by positivity)) (by positivity)
+    _ = 5/((n:ℝ)+5) * (log 2 * exp (13/6) / 5 * (n+5) * (5/4:ℝ)^n) := by
+      field_simp
+    _ ≤ _ := mul_le_mul_of_nonneg_right ht (by positivity)
 
 theorem all_dimensions {n : ℕ} (O : AUSO n) (v : Cube n) :
     expSteps O v ≤ (177/100:ℝ)^n := by
