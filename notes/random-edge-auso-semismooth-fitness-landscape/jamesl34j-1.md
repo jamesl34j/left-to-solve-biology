@@ -1270,3 +1270,221 @@ k=F(7,5)*exp_upper(F(7,6))
 assert b<c and k*b**7<c**7
 print('tail at n=7',float(k*b**7),float(c**7))
 ```
+
+## Tail probabilities and variance for the same walk
+
+This supplement uses the exact Random-Edge recursion of #12 and the bounds proved in [#696](https://github.com/lefttosolve-bio/left-to-solve-biology/pull/696). It is independent of the numerical scripts above.
+
+Fix an orientation and a starting vertex v. Write T for the number of steps until the sink, E(v) for its expectation and M for any common upper bound on E(u) over all vertices u of this orientation, with M at least one. For all nonnegative integers k and r the following hold.
+
+    E[(T-k)₊] ≤ (1-1/M)^k E(v)
+    (r+1) Pr(T>k+r) ≤ (1-1/M)^k E(v)
+    Var(T) ≤ E(v) (2M-1-E(v)) ≤ (M-1/2)^2
+
+The last inequality follows by completing the square. One may use M = (177/100)^n, or for positive n the maximum of one and log(2) exp(2) (n+15/2) (5/4)^n / 5. The smaller of the two choices is valid.
+
+To see the probability interpretation, expAux with fuel k is the expected minimum of T and k by conditioning on the first move. Thus the first difference of expAux equals Pr(T>k), called survival below. The proof checks its initial values and first-step recursion. The deficit remaining is the expected positive part of T-k. At a nonsink its first step removes one unit of expectation, which is at least a fraction 1/M of E(v). At a sink the deficit is zero. Averaging propagates this contraction for every k. Summing the next r+1 survival probabilities gives the tail inequality by monotonicity. Summing the deficits and using the odd-number expansion of T² gives the variance bound. The formalization uses the finite recursions and tail sums directly, without a separate probability-space construction.
+
+For example, take r+1 equal to the ceiling of M. The probability of taking more than k+r steps is then at most exp(-k/M). The same estimate follows with the smaller prefactor E(v)/ceil(M).
+
+To reproduce with the pinned Lean environment, use the statement from #12 at 60baa7061e77abb1676c47226794c9710334fd8f. Save the proof from #696 at 43ac702024f4bb530b214aafd19551d8717b004b as WalkBase.lean and compile it with lean -o WalkBase.olean WalkBase.lean. Include its directory on LEAN_PATH and run lean WalkTail.lean on the block below.
+
+```lean
+import WalkBase
+namespace WalkTail
+open Bio.RandomEdgeAUSO SuffixAUSO Finset Real
+noncomputable section
+variable {n : ℕ} (O : AUSO n)
+
+def remaining (k : ℕ) (v : Cube n) := expSteps O v - expAux O k v
+def survival (k : ℕ) (v : Cube n) := expAux O (k+1) v - expAux O k v
+
+theorem step (k : ℕ) (v : Cube n) :
+    remaining O (k+1) v =
+    (∑ i ∈ outIdx O v, remaining O k (flipAt v i)) / ((outIdx O v).card:ℝ) := by
+  unfold remaining
+  by_cases h : (outIdx O v).card = 0
+  · simp [expSteps_eq_zero_of_card_zero O h, expAux, h]
+  rw [expSteps_bellman O h, expAux, if_neg h, sum_sub_distrib, sub_div]
+  ring
+
+theorem decrease (k : ℕ) (v : Cube n) :
+    remaining O k v - remaining O (k+1) v = survival O k v := by
+  unfold remaining survival
+  ring
+
+theorem propagate (f g : ℕ → Cube n → ℝ)
+    (hf : ∀ k v, f (k+1) v =
+      (∑ i ∈ outIdx O v, f k (flipAt v i)) / ((outIdx O v).card:ℝ))
+    (hg : ∀ k v, g (k+1) v =
+      (∑ i ∈ outIdx O v, g k (flipAt v i)) / ((outIdx O v).card:ℝ))
+    (h : ∀ v, f 0 v ≤ g 0 v) (k : ℕ) (v : Cube n) : f k v ≤ g k v := by
+  induction k generalizing v with
+  | zero => exact h v
+  | succ k ih =>
+    rw [hf, hg]
+    exact div_le_div_of_nonneg_right (sum_le_sum fun i _ => ih _) (by positivity)
+
+theorem rem_pos (k : ℕ) (v : Cube n) : 0 ≤ remaining O k v := by
+  apply propagate O (fun _ _ => 0) _ (by simp) (step O) _ k v
+  intro u
+  simpa [remaining,expAux] using expSteps_nonneg O u
+
+theorem survival_step (k : ℕ) (v : Cube n) :
+    survival O (k+1) v =
+    (∑ i ∈ outIdx O v, survival O k (flipAt v i)) / ((outIdx O v).card:ℝ) := by
+  simp_rw [← decrease, sum_sub_distrib, sub_div]
+  rw [step O (k+1), step O k]
+
+theorem initial (v : Cube n) :
+    survival O 0 v = if (outIdx O v).card = 0 then 0 else 1 := by
+  simp [survival,expAux]
+
+theorem survival_mono (k l : ℕ) (h : k ≤ l) (v : Cube n) :
+    survival O l v ≤ survival O k v := by
+  obtain ⟨r,rfl⟩ := Nat.exists_eq_add_of_le h
+  apply propagate O (fun j => survival O (j+r)) _ _ (survival_step O) _ k v
+  · intro j u
+    rw [Nat.succ_add, survival_step]
+  intro u
+  rw [zero_add,initial]
+  clear h
+  induction r generalizing u with
+  | zero => exact (initial O u).le
+  | succ r ih =>
+    rw [survival_step]
+    split
+    next h => simp [h]
+    next h =>
+      have hd : (0:ℝ) < (outIdx O u).card := by exact_mod_cast Nat.pos_of_ne_zero h
+      rw [div_le_iff₀ hd,one_mul]
+      calc
+        _ ≤ ∑ _i ∈ outIdx O u, (1:ℝ) := by
+          apply sum_le_sum
+          intro i _
+          refine (ih (flipAt u i)).trans ?_
+          split <;> norm_num
+        _ = _ := by simp
+
+theorem contraction {M : ℝ} (hM : 1 ≤ M) (bound : ∀ u, expSteps O u ≤ M)
+    (k : ℕ) (v : Cube n) :
+    remaining O (k+1) v ≤ (1-1/M) * remaining O k v := by
+  apply propagate O (fun j => remaining O (j+1)) (fun j u => (1-1/M)*remaining O j u)
+    (fun j u => step O (j+1) u) _ _ k v
+  · intro j u
+    rw [step O j, ← mul_sum, mul_div_assoc]
+  intro u
+  have hs := decrease O 0 u
+  rw [initial] at hs
+  have hw : remaining O 0 u = expSteps O u := by simp [remaining, expAux]
+  by_cases h : (outIdx O u).card = 0
+  · rw [if_pos h, hw,expSteps_eq_zero_of_card_zero O h] at hs
+    rw [hw,expSteps_eq_zero_of_card_zero O h]
+    linarith
+  rw [if_neg h] at hs
+  have hpos : 0 < M := by linarith
+  have hb : remaining O 0 u / M ≤ 1 := (div_le_one hpos).mpr (hw.trans_le (bound u))
+  rw [sub_mul, one_mul, one_div, inv_mul_eq_div]
+  linarith
+
+theorem geometric {M : ℝ} (hM : 1 ≤ M) (bound : ∀ u, expSteps O u ≤ M)
+    (k : ℕ) (v : Cube n) :
+    remaining O k v ≤ (1-1/M)^k * expSteps O v := by
+  have hq : 0 ≤ 1-1/M := sub_nonneg.mpr ((div_le_one (by linarith : 0 < M)).mpr hM)
+  induction k with
+  | zero => simp [remaining,expAux]
+  | succ k ih =>
+    rw [pow_succ',mul_assoc]
+    exact (contraction O hM bound k v).trans (mul_le_mul_of_nonneg_left ih hq)
+
+theorem tail {M : ℝ} (hM : 1 ≤ M) (bound : ∀ u, expSteps O u ≤ M)
+    (k r : ℕ) (v : Cube n) :
+    (r+1:ℝ)*survival O (k+r) v ≤ (1-1/M)^k * expSteps O v := by
+  refine le_trans ?_ (geometric O hM bound k v)
+  have aux : (r+1:ℝ)*survival O (k+r) v ≤ remaining O k v - remaining O (k+r+1) v := by
+    induction r with
+    | zero => simpa using (decrease O k v).symm.le
+    | succ r ih =>
+      push_cast
+      have h := survival_mono O (k+r) (k+r+1) (by omega) v
+      rw [← Nat.add_assoc k r 1]
+      linarith only [ih, mul_le_mul_of_nonneg_left h (by positivity : (0:ℝ) ≤ r+1),
+        decrease O (k+r+1) v]
+  exact aux.trans (sub_le_self _ (rem_pos O _ _))
+
+theorem second_moment {M : ℝ} (hM : 1 ≤ M) (bound : ∀ u, expSteps O u ≤ M)
+    (N : ℕ) (v : Cube n) :
+    2 * (∑ k ∈ range N, remaining O k v) - expSteps O v ≤
+      (2*M-1)*expSteps O v := by
+  have hm : 0 < M := by linarith
+  have h : ∑ k ∈ range N, remaining O k v ≤
+      M * (remaining O 0 v - remaining O N v) := by
+    rw [← sum_range_sub' (fun k => remaining O k v) N, mul_sum]
+    apply sum_le_sum
+    intro k _
+    have hh := contraction O hM bound k v
+    rw [sub_mul, one_mul, one_div, inv_mul_eq_div] at hh
+    rw [mul_comm, ← div_le_iff₀ hm]
+    linarith
+  have h0 : remaining O 0 v = expSteps O v := by simp [remaining,expAux]
+  rw [h0] at h
+  linarith only [h, mul_nonneg hm.le (rem_pos O N v)]
+
+
+theorem tail_sum (v : Cube n) :
+    ∑ k ∈ range (2^n), survival O k v = expSteps O v := by
+  unfold survival
+  rw [sum_range_sub (fun k => expAux O k v), expAux, sub_zero]
+  rfl
+
+theorem moment_identity (N : ℕ) (v : Cube n) :
+    ∑ k ∈ range N, (2*(k:ℝ)+1)*survival O k v =
+    2 * (∑ k ∈ range N, remaining O k v) - expSteps O v -
+    (2*(N:ℝ)-1)*remaining O N v := by
+  induction N with
+  | zero => simp [remaining,expAux]
+  | succ N ih =>
+    rw [sum_range_succ, sum_range_succ, ih, ← decrease]
+    push_cast
+    ring
+
+theorem variance_bound {M : ℝ} (hM : 1 ≤ M) (bound : ∀ u, expSteps O u ≤ M)
+    (v : Cube n) :
+    (∑ k ∈ range (2^n), (2*(k:ℝ)+1)*survival O k v) - (expSteps O v)^2 ≤
+      expSteps O v * (2*M-1-expSteps O v) := by
+  have hz : remaining O (2^n) v = 0 := by simp [remaining,expSteps]
+  rw [moment_identity, hz, mul_zero, sub_zero]
+  linarith only [second_moment O hM bound (2^n) v]
+
+theorem refined_tail (hn : 0 < n) (k r : ℕ) (v : Cube n) :
+    let M := max 1 (log 2 * exp 2 / 5 * (n+15/2) * (5/4:ℝ)^n)
+    (r+1:ℝ)*survival O (k+r) v ≤ (1-1/M)^k * expSteps O v :=
+  tail O (le_max_left _ _) (fun u => (refined_prefactor O u hn).trans (le_max_right _ _)) k r v
+
+theorem exp_tail {M : ℝ} (hM : 1 ≤ M) (bound : ∀ u, expSteps O u ≤ M)
+    (k r : ℕ) (hr : M ≤ (r:ℝ)+1) (v : Cube n) :
+    survival O (k+r) v ≤ exp (-(k:ℝ)/M) := by
+  have hp : 0 < M := by linarith
+  have hq : 0 ≤ 1-1/M := sub_nonneg.mpr ((div_le_one hp).mpr hM)
+  have he : 1-1/M ≤ exp (-(1/M)) := by
+    linarith only [add_one_le_exp (-(1/M))]
+  have hh := pow_le_pow_left₀ hq he k
+  rw [← exp_nat_mul, show (k:ℝ) * -(1/M) = -(k:ℝ)/M by ring] at hh
+  apply le_of_mul_le_mul_left _ (hp.trans_le hr)
+  rw [mul_comm ((r:ℝ)+1) (exp _)]
+  exact (tail O hM bound k r v).trans
+    (mul_le_mul hh ((bound v).trans hr) (expSteps_nonneg O v) (exp_pos _).le)
+
+theorem uniform_tail (k r : ℕ) (v : Cube n) :
+    (r+1:ℝ)*survival O (k+r) v ≤ (1-1/(177/100:ℝ)^n)^k * expSteps O v :=
+  tail O (one_le_pow₀ (by norm_num : (1:ℝ) ≤ 177/100)) (all_dimensions O) k r v
+end
+end WalkTail
+#print axioms WalkTail.exp_tail
+#print axioms WalkTail.tail_sum
+#print axioms WalkTail.uniform_tail
+#print axioms WalkTail.variance_bound
+#print axioms WalkTail.refined_tail
+
+
+```
