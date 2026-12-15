@@ -2,7 +2,7 @@
 
 This research note gives an argument for the all-dimension bound (177/100)^n and an asymptotic upper bound with leading term (e² ln 2 / 5) n (5/4)^n. The problem of subexponential growth remains open.
 
-The two Lean files below prove supporting identities and a conditional packing theorem. The links from the walk to the hypotheses, the analytic bounds on constants and the final estimates are mathematical arguments here. This is a standalone note for maintainer review. It does not claim a checked proof of the full statement.
+The Lean file below proves supporting identities and a conditional large-dimension bound. The links from the walk to the hypotheses, the asymptotic formula and the small-dimension argument are mathematical arguments here. This is a standalone note for maintainer review. It does not claim a checked proof of the full statement.
 
 The walk is the one in PR #12. This builds on PRs #441 and #447 and desk notes #7384, #7385, #7388, #7391, #7402, #7812, #8846, #9121, #9134 and #9162.
 
@@ -106,20 +106,17 @@ The row calculation admits a shorter form. Let u_i denote the mean of -ln b_ij w
 
 The packing proof only needs R ln Z <= L Z/e when 0<=R<=L and Z>0. This follows by taking the tangent bound to log at e. The theorem combine takes the edge bound, cube entropy bound and total cost bound as explicit hypotheses.
 
-Each of the following blocks is a separate Lean file using Lean 4.33.1 with Mathlib 0df444a3.
-
-### SuffixRows.lean
+The file below was checked with Lean 4.33.1 and Mathlib 0df444a3. SuffixConstants.local_cost bounds the logarithm by a rational function via its derivative. SuffixBridge.large combines the reference cost, the drift estimate and the two entropy hypotheses to deduce the bound for n at least seven. Here the reference uses the constant 13/6 in place of A_d and t=1/2. Instantiating the hypotheses from the specific walk remains separate.
 
 ```lean
-import Mathlib.Analysis.SpecialFunctions.Log.Basic
+import Mathlib.Analysis.Complex.ExponentialBounds
+import Mathlib.Analysis.SpecialFunctions.Log.Deriv
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 import Mathlib.Tactic.FieldSimp
 
-/-! A finite row recursion for the overlapping suffix weights in note 9134.
-Rows are numbered from 1. Row zero is an initialization, not a vertex.
--/
+
 open Finset Real
 
 namespace SuffixRows
@@ -285,21 +282,7 @@ theorem edge_cost (i k : ℕ) (hik : i ≤ k) (a d : ℝ) (ha : a ≠ 0) (hd : d
 
 end
 end SuffixRows
-```
 
-### SuffixPacking.lean
-
-```lean
-import Mathlib.Analysis.SpecialFunctions.Log.Basic
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
-import Mathlib.Tactic.FieldSimp
-
-/-!
-Finite packing and cost lemmas for Left to Solve Random-Edge note 9134.
-These lemmas are independent of the definition of an AUSO.
--/
 open Finset Real
 
 namespace SuffixPacking
@@ -371,6 +354,161 @@ theorem column (x B : ℕ → ℝ) (a m : ℕ)
 
 end
 end SuffixPacking
+namespace SuffixConstants
+open Real Set Finset
+noncomputable section
+
+private def gap (x : ℝ) :=
+  2*x/(2+x) + x^3/(6*(1+x)*(2+x)) - log (1+x)
+
+private theorem gap_deriv (x : ℝ) (hx : 0 ≤ x) :
+    HasDerivAt gap (x^4 / (6*(1+x)^2*(2+x)^2)) x := by
+  have f := hasDerivAt_id' x
+  have g := f.const_add (1:ℝ)
+  have h := f.const_add (2:ℝ)
+  have a := (f.const_mul (2:ℝ)).div h (by positivity : (2:ℝ)+x ≠ 0)
+  have b := (f.pow 3).div ((g.const_mul (6:ℝ)).mul h)
+    (by positivity : (6:ℝ)*(1+x)*(2+x) ≠ 0)
+  have H := (a.add b).sub (g.log (by positivity : (1:ℝ)+x ≠ 0))
+  apply HasDerivAt.congr_deriv H
+  simp only [Pi.mul_apply, Pi.pow_apply]
+  field_simp
+  ring
+
+theorem local_cost (x : ℝ) (hx : 0 ≤ x) (hm : x ≤ 3/2) :
+    (2+x)*log (1+x) ≤ (13/6)*x := by
+  have hd : DifferentiableOn ℝ gap (Ici 0) := fun t ht =>
+    (gap_deriv t ht).differentiableAt.differentiableWithinAt
+  have mono : MonotoneOn gap (Ici 0) := by
+    refine monotoneOn_of_deriv_nonneg (convex_Ici _) hd.continuousOn
+      (hd.mono interior_subset) ?_
+    intro t ht
+    have ht' : 0 ≤ t := interior_subset ht
+    rw [(gap_deriv t ht').deriv]
+    positivity
+  have he := mono (mem_Ici.mpr (le_refl (0:ℝ))) (mem_Ici.mpr hx) hx
+  have hzero : gap 0 = 0 := by norm_num [gap]
+  rw [hzero] at he
+  unfold gap at he
+  have h2 : x^2 ≤ 1+x := by nlinarith [mul_nonneg hx (sub_nonneg.mpr hm)]
+  have h3 : x^3 ≤ x*(1+x) := by nlinarith [mul_le_mul_of_nonneg_left h2 hx]
+  have hp : 0 < 1+x := by positivity
+  apply le_of_mul_le_mul_left _ hp
+  field_simp at he
+  nlinarith only [he,h3]
+
+private theorem half : exp (1/2) ≤ 33/20 := by
+  have hs : exp (1/2)^2 = exp 1 := by
+    rw [sq, ← exp_add]
+    norm_num
+  nlinarith only [hs, exp_one_lt_d9]
+
+private theorem seven : exp (7/6) ≤ 33/10 := by
+  have h := exp_bound_div_one_sub_of_interval
+    (show (0:ℝ) ≤ 1/6 by norm_num) (by norm_num)
+  rw [show (7:ℝ)/6 = 1 + 1/6 by norm_num, exp_add]
+  have hh : exp (1/6) ≤ 6/5 := by norm_num at h; linarith
+  exact (mul_le_mul exp_one_lt_d9.le hh (exp_pos _).le (by norm_num)).trans (by norm_num)
+
+theorem tail (n : ℕ) (hn : 7 ≤ n) (T : ℝ)
+    (hp : (1/2)*T ≤ (log 2 / exp 1) * (exp (13/6) * (1+exp (1/2)/4)^n)) :
+    T ≤ (177/100:ℝ)^n := by
+  have fac : (log 2 / exp 1) * exp (13/6) ≤ 231/100 := by
+    rw [show (13:ℝ)/6 = 1 + 7/6 by norm_num, exp_add,
+      ← mul_assoc, div_mul_cancel₀ _ (exp_pos 1).ne']
+    have hl : log 2 ≤ 7/10 := by linarith only [log_two_lt_d9]
+    exact (mul_le_mul hl seven (exp_pos _).le (by norm_num)).trans (by norm_num)
+  have b : 1+exp (1/2)/4 ≤ 113/80 := by linarith only [half]
+  have geo : (231/100:ℝ)*(113/80)^n ≤ (1/2)*(177/100)^n := by
+    clear hp
+    induction n, hn using Nat.le_induction with
+    | base => norm_num
+    | succ n hn ih =>
+      rw [pow_succ, pow_succ, ← mul_assoc, ← mul_assoc]
+      exact mul_le_mul ih (by norm_num) (by norm_num) (by positivity)
+  rw [← mul_assoc] at hp
+  have hh := (hp.trans (mul_le_mul fac (pow_le_pow_left₀ (by positivity) b n)
+    (by positivity) (by norm_num))).trans geo
+  linarith only [hh]
+
+theorem aggregate_cost (x : ℕ → ℝ) (n : ℕ) (hx : ∀ i, 0 ≤ x i)
+    (hm : ∀ i, x i ≤ 3/2) (U D A : ℝ)
+    (hU : U ≤ log 2 * ∑ i ∈ range n, (1+x (i+1)) * log (1+x (i+1)))
+    (hD : D ≤ ∑ i ∈ range n, log (1+x (i+1)))
+    (hA : A = log 2 * ∑ i ∈ range n, (13/6)*x (i+1)) :
+    U + log 2 * D - A ≤ 0 := by
+  have hp : 0 ≤ log 2 := log_nonneg (by norm_num)
+  rw [hA, sub_nonpos]
+  refine (add_le_add hU (mul_le_mul_of_nonneg_left hD hp)).trans ?_
+  rw [← mul_add, ← sum_add_distrib]
+  apply mul_le_mul_of_nonneg_left _ hp
+  apply sum_le_sum
+  intro i _
+  linarith only [local_cost (x (i+1)) (hx _) (hm _)]
+
+end
+end SuffixConstants
+
+namespace SuffixBridge
+open Finset Real SuffixConstants SuffixRows SuffixPacking
+noncomputable section
+variable {I J : Type} [Fintype I] [Fintype J]
+
+theorem scaled (w : ℝ) (hw : 0 ≤ w) (h1 : w ≤ 1) :
+    0 ≤ w / log 2 ∧ w / log 2 ≤ 3/2 := by
+  have h : 0 < log 2 := log_pos (by norm_num)
+  exact ⟨div_nonneg hw h.le, (div_le_iff₀ h).mpr (by linarith only [h1,log_two_gt_d9])⟩
+
+/-- Conditional large-dimension bound. The edge and cube hypotheses are
+per-label entropy inequalities. hD, hU and hA specify the cost accounting. -/
+theorem large (n m : ℕ) (hn : 7 ≤ n)
+    (c R D H U A T : J → ℝ) (b : I → J → ℝ) (z : I → ℝ)
+    (x : ℕ → ℝ) (hx : ∀ i, 0 ≤ x i) (hm : ∀ i, x i ≤ 3/2)
+    (hc : ∀ j, 0 ≤ c j) (hr : ∀ j, 0 ≤ R j) (hcap : ∀ j, R j ≤ log 2)
+    (hz : ∀ j, 0 < ∑ i, b i j * z i)
+    (rows : ∀ i, ∑ j, c j * b i j = 1)
+    (edge : ∀ j, (2*T j - D j)*log 2 ≤ H j)
+    (cube : ∀ j, H j ≤ R j * log (∑ i, b i j * z i) + U j +
+        2*log 2*T j - A j - (1/2)*T j)
+    (hU : ∑ j, c j * U j = log 2 * ∑ i ∈ range m, x (i+1) * u x (i+1))
+    (hD : ∑ j, c j * D j ≤ prefixCost x m)
+    (hA : ∑ j, c j * A j = log 2 * ∑ i ∈ range m, (13/6)*x (i+1))
+    (total : ∑ i, z i = exp (13/6) * (1+exp (1/2)/4)^n) :
+    ∑ j, c j * T j ≤ (177/100:ℝ)^n := by
+  have hU' := hU.trans_le (mul_le_mul_of_nonneg_left (entropy_sum hx m)
+    (log_nonneg (by norm_num : (1:ℝ) ≤ 2)))
+  have hcost := aggregate_cost x m hx hm _ _ _ hU' hD hA
+  apply tail n hn
+  rw [← total]
+  apply combine c R D H U A T b z (log 2) (1/2) hc hr hcap hz rows edge cube
+  simp only [mul_sub, mul_add, sum_sub_distrib, sum_add_distrib]
+  have hh : ∑ j, c j * (log 2 * D j) = log 2 * ∑ j, c j * D j := by
+    rw [mul_sum]
+    exact sum_congr rfl fun j _ => mul_left_comm _ _ _
+  rw [hh]
+  exact hcost
+
+end
+end SuffixBridge
+#print axioms SuffixRows.positiveDen
+#print axioms SuffixRows.nonneg
+#print axioms SuffixRows.row
+#print axioms SuffixRows.birth
+#print axioms SuffixRows.capacity
+#print axioms SuffixRows.entropy_step
+#print axioms SuffixRows.entropy_sum
+#print axioms SuffixRows.ratio
+#print axioms SuffixRows.edge_cost
+#print axioms SuffixPacking.log_cap
+#print axioms SuffixPacking.pack
+#print axioms SuffixPacking.combine
+#print axioms SuffixPacking.column
+#print axioms SuffixConstants.local_cost
+#print axioms SuffixConstants.tail
+#print axioms SuffixConstants.aggregate_cost
+#print axioms SuffixBridge.scaled
+#print axioms SuffixBridge.large
+
 ```
 
 ## Exact checks for the numerical constants
