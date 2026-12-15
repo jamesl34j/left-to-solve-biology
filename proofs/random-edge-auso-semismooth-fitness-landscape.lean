@@ -2,8 +2,9 @@ import Mathlib
 import Statements.«random-edge-auso-semismooth-fitness-landscape»
 
 -- Adapted from PR #441 by @DataCraftsmanAU (builds on #12 by @ChaloupeMusic).
--- Only the AUSO core and short-range shear estimate are used.
--- Rechecked the finite inequalities for n <= 6 at the improved base 1787/1000.
+-- Uses the AUSO core and shear inequalities. The strict suffix estimate and
+-- deduction for the start and its incoming neighbors are new here.
+-- Rechecked the finite inequalities for n <= 6 at the improved base 177/100.
 namespace SuffixAUSO
 
 open Bio.RandomEdgeAUSO
@@ -621,10 +622,39 @@ lemma bipFactor_pos (lam : ℝ) (d : ℕ) : 0 < bipFactor lam d := by
     Real.sqrt_pos.mpr (by positivity)
   linarith
 
-lemma bipartite_two_norm_bound {n : ℕ} (O : AUSO n) (v0 : Cube n)
-    {lam : ℝ} (hlam : 0 < lam) :
-    expSteps O v0 ≤
-      (1 / lam) * ∑ d ∈ Finset.Icc 1 n, (n.choose d : ℝ) * Real.log (bipFactor lam d) := by
+lemma log_bipFactor_mono {x y : ℝ} (hxy : x ≤ y) (hx : 0 ≤ x) :
+    Real.log (x + Real.sqrt (1 + x ^ 2)) ≤ Real.log (y + Real.sqrt (1 + y ^ 2)) := by
+  apply Real.log_le_log
+  · have : 0 < Real.sqrt (1 + x ^ 2) := Real.sqrt_pos.mpr (by positivity)
+    linarith
+  · have : Real.sqrt (1 + x ^ 2) ≤ Real.sqrt (1 + y ^ 2) :=
+      Real.sqrt_le_sqrt (by nlinarith)
+    linarith
+
+lemma log_asinh_le_of_taylor {x u : ℝ} (hx : 0 ≤ x) (hu : 0 ≤ u)
+    (h1 : x ≤ ∑ j ∈ Finset.range 9, u ^ j / (j.factorial : ℝ))
+    (h2 : 1 + x ^ 2 ≤ ((∑ j ∈ Finset.range 9, u ^ j / (j.factorial : ℝ)) - x) ^ 2) :
+    Real.log (x + Real.sqrt (1 + x ^ 2)) ≤ u := by
+  have hpos : 0 < x + Real.sqrt (1 + x ^ 2) := by
+    have : 0 < Real.sqrt (1 + x ^ 2) := Real.sqrt_pos.mpr (by positivity)
+    linarith
+  rw [Real.log_le_iff_le_exp hpos]
+  have hsum_le : ∑ j ∈ Finset.range 9, u ^ j / (j.factorial : ℝ) ≤ Real.exp u :=
+    Real.sum_le_exp_of_nonneg hu 9
+  have hsqrt : Real.sqrt (1 + x ^ 2) ≤ (∑ j ∈ Finset.range 9, u ^ j / (j.factorial : ℝ)) - x := by
+    rw [Real.sqrt_le_left (by linarith)]
+    exact h2
+  linarith
+end SuffixAUSO
+
+namespace SuffixAUSO
+open Bio.RandomEdgeAUSO Finset Real
+
+lemma prefix_bound {n : ℕ} (O : AUSO n) (v0 : Cube n)
+    (hd : (outIdx O v0).card ≠ 0) {lam : ℝ} (_hlam : 0 < lam) :
+    lam * expSteps O v0 ≤ lam - log ((outIdx O v0).card : ℝ) +
+      ∑ v ∈ (univ.filter (fun v : Cube n => (topoRank O v0).val < (topoRank O v).val)).erase (globalSink O),
+        log (bipFactor lam (outIdx O v).card) := by
   classical
   let topSet : ℕ → Finset (Cube n) := fun m =>
     Finset.univ.filter (fun v : Cube n => 2 ^ n - m ≤ (topoRank O v : ℕ))
@@ -727,7 +757,7 @@ lemma bipartite_two_norm_bound {n : ℕ} (O : AUSO n) (v0 : Cube n)
             _ ≤ S_part (!(parity u)) m :=
                 Finset.sum_le_sum_of_subset_of_nonneg himg (fun _ _ _ => Real.exp_nonneg _)
         set a : ℝ := Real.exp lam / ((outIdx O u).card : ℝ)
-        have ha_nn : 0 ≤ a := by positivity
+        have ha_nn : 0 ≤ a := div_nonneg (Real.exp_pos _).le (Nat.cast_nonneg _)
         have hu_exp : Real.exp (lam * expSteps O u) ≤ a * S_part (!(parity u)) m :=
           (exp_bellman_le O hd_ne).trans (mul_le_mul_of_nonneg_left hsum_opp ha_nn)
         have ha_half : a / 2 = Real.exp lam / (2 * ((outIdx O u).card : ℝ)) := by
@@ -776,188 +806,209 @@ lemma bipartite_two_norm_bound {n : ℕ} (O : AUSO n) (v0 : Cube n)
                   ((S_part false m) ^ 2 + (S_part true m) ^ 2) := h2
             _ ≤ (bipFactor lam (outIdx O u).card) ^ 2 * (prodFac m) ^ 2 :=
                 mul_le_mul_of_nonneg_left hih (sq_nonneg _)
-  -- Extract exp(lam * expSteps O v0) <= prodFac (2^n)
-  have htop_full : topSet (2 ^ n) = Finset.univ := by
-    ext v; simp [topSet]
-  have hfull := hinv (2 ^ n) Nat.one_le_two_pow le_rfl
-  have hv0_le_part : Real.exp (lam * expSteps O v0) ≤ S_part (parity v0) (2 ^ n) := by
-    dsimp only [S_part]
-    exact Finset.single_le_sum (f := fun v => Real.exp (lam * expSteps O v))
-      (fun _ _ => Real.exp_nonneg _) (by simp [htop_full])
-  have hv0_sq : (Real.exp (lam * expSteps O v0)) ^ 2 ≤ (prodFac (2 ^ n)) ^ 2 := by
-    cases hp : parity v0
-    · rw [hp] at hv0_le_part
-      nlinarith [hS_nn false (2 ^ n), hS_nn true (2 ^ n), Real.exp_nonneg (lam * expSteps O v0)]
-    · rw [hp] at hv0_le_part
-      nlinarith [hS_nn false (2 ^ n), hS_nn true (2 ^ n), Real.exp_nonneg (lam * expSteps O v0)]
-  have hprod_pos : 0 < prodFac (2 ^ n) :=
-    Finset.prod_pos (fun v _ => bipFactor_pos lam (outIdx O v).card)
-  have hv0_le_prod : Real.exp (lam * expSteps O v0) ≤ prodFac (2 ^ n) := by
-    nlinarith [Real.exp_nonneg (lam * expSteps O v0)]
-  -- Take log and group by out-degree via card_deg_eq_choose
-  have hlog : lam * expSteps O v0 ≤ Real.log (prodFac (2 ^ n)) := by
-    rw [← Real.log_exp (lam * expSteps O v0)]
-    exact Real.log_le_log (Real.exp_pos _) hv0_le_prod
-  have hlog_prod :
-      Real.log (prodFac (2 ^ n)) =
-      ∑ v ∈ Finset.univ.erase (globalSink O), Real.log (bipFactor lam (outIdx O v).card) := by
-    simp only [prodFac, htop_full]
-    exact Real.log_prod (fun v _ => ne_of_gt (bipFactor_pos lam (outIdx O v).card))
-  have hgroup :
-      ∑ v ∈ Finset.univ.erase (globalSink O), Real.log (bipFactor lam (outIdx O v).card) =
-      ∑ d ∈ Finset.Icc 1 n, (n.choose d : ℝ) * Real.log (bipFactor lam d) := by
-    have hmaps : ∀ v ∈ Finset.univ.erase (globalSink O), (outIdx O v).card ∈ Finset.Icc 1 n := by
-      intro v hv
-      rw [Finset.mem_Icc]
-      refine ⟨Nat.pos_of_ne_zero ?_, ?_⟩
-      · intro h0; exact (Finset.mem_erase.mp hv).1 ((card_outIdx_eq_zero_iff O v).mp h0)
-      · calc (outIdx O v).card ≤ (Finset.univ : Finset (Fin n)).card := Finset.card_le_univ _
-          _ = n := Finset.card_fin n
-    rw [← Finset.sum_fiberwise_of_maps_to hmaps]
-    apply Finset.sum_congr rfl
-    intro d hd
-    have hd_pos : 1 ≤ d := (Finset.mem_Icc.mp hd).1
-    have hfilt :
-        (Finset.univ.erase (globalSink O)).filter (fun v => (outIdx O v).card = d) =
-        Finset.univ.filter (fun v : Cube n => (outIdx O v).card = d) := by
-      ext v
-      simp only [Finset.mem_filter, Finset.mem_erase, Finset.mem_univ, and_true, true_and]
+  let m := 2^n-1-(topoRank O v0).val
+  have hlt := (topoRank O v0).isLt
+  have hne : v0 ≠ globalSink O := fun h => hd ((card_outIdx_eq_zero_iff O v0).mpr h)
+  have hneq : (topoRank O v0).val ≠ (topoRank O (globalSink O)).val :=
+    fun he => hne ((topoEquiv O).symm.injective (Fin.ext he))
+  rw [topoRank_globalSink] at hneq
+  have hm : 1 ≤ m := by unfold m; omega
+  have hnorm := hinv m hm (by unfold m; omega)
+  have hu_rank : (topoRank O v0).val = 2^n-1-m := by unfold m; omega
+  have hd_ne := hd
+  have hsum_opp :
+      ∑ i ∈ outIdx O v0, Real.exp (lam * expSteps O (flipAt v0 i)) ≤
+      S_part (!(parity v0)) m := by
+    have himg : (outIdx O v0).image (flipAt v0) ⊆
+        (topSet m).filter (fun w => parity w = !(parity v0)) := by
+      intro w hw
+      obtain ⟨i, hi, rfl⟩ := Finset.mem_image.mp hw
+      simp only [Finset.mem_filter, topSet, Finset.mem_univ, true_and]
+      refine ⟨?_, parity_flipAt v0 i⟩
+      have hlt := topoRank_lt_of_orient O ((mem_outIdx_iff O v0 i).mp hi)
+      rw [hu_rank] at hlt
+      omega
+    calc ∑ i ∈ outIdx O v0, Real.exp (lam * expSteps O (flipAt v0 i))
+        = ∑ w ∈ (outIdx O v0).image (flipAt v0), Real.exp (lam * expSteps O w) := by
+          rw [Finset.sum_image (fun i _ j _ h => flipAt_inj v0 h)]
+      _ ≤ S_part (!(parity v0)) m :=
+          Finset.sum_le_sum_of_subset_of_nonneg himg (fun _ _ _ => Real.exp_nonneg _)
+  set a : ℝ := Real.exp lam / ((outIdx O v0).card : ℝ)
+  have ha_nn : 0 ≤ a := div_nonneg (Real.exp_pos _).le (Nat.cast_nonneg _)
+  have hu_exp : Real.exp (lam * expSteps O v0) ≤ a * S_part (!(parity v0)) m :=
+    (exp_bellman_le O hd_ne).trans (mul_le_mul_of_nonneg_left hsum_opp ha_nn)
+
+  have hp : 0 < prodFac m := Finset.prod_pos (fun v _ => bipFactor_pos lam _)
+  have hle : S_part (!(parity v0)) m ≤ prodFac m := by
+    cases parity v0 <;> simp only [Bool.not_true, Bool.not_false] <;>
+      nlinarith [sq_nonneg (S_part true m), sq_nonneg (S_part false m)]
+  have hdp : 0 < ((outIdx O v0).card : ℝ) := Nat.cast_pos.mpr (Nat.pos_of_ne_zero hd)
+  have hlog := Real.log_le_log (Real.exp_pos _) (hu_exp.trans (mul_le_mul_of_nonneg_left hle ha_nn))
+  rw [Real.log_exp, Real.log_mul (div_ne_zero (Real.exp_pos lam).ne' hdp.ne') hp.ne'] at hlog
+  rw [Real.log_div (Real.exp_pos _).ne' hdp.ne', Real.log_exp] at hlog
+  have he : topSet m = univ.filter (fun v : Cube n => (topoRank O v0).val < (topoRank O v).val) := by
+    ext v
+    simp only [topSet,mem_filter,mem_univ,true_and]
+    unfold m
+    omega
+  unfold prodFac at hlog
+  rw [he, Real.log_prod (fun v _ => (bipFactor_pos lam (outIdx O v).card).ne')] at hlog
+  exact hlog
+
+noncomputable def price : ℕ → ℝ
+  | 1 => 119595/100000
+  | 2 => 69399/100000
+  | 3 => 48184/100000
+  | 4 => 36722/100000
+  | 5 => 29608/100000
+  | 6 => 24781/100000
+  | _ => 0
+
+noncomputable def floorLog : ℕ → ℝ
+  | 2 => 6931/10000
+  | 3 => 10986/10000
+  | 4 => 13862/10000
+  | 5 => 16094/10000
+  | 6 => 17917/10000
+  | _ => 0
+
+noncomputable def taylorHi (x : ℝ) :=
+    (∑ m ∈ Finset.range 10, x ^ m / (m.factorial : ℝ)) +
+      |x| ^ 10 * ((10 + 1 : ℕ) / ((10 : ℕ).factorial * 10 : ℝ))
+
+lemma exp_upper_sharp (x : ℝ) (hx : |x/2| ≤ 1) :
+    exp x ≤ taylorHi (x/2)^2 := by
+  have h : exp (x/2) ≤ taylorHi (x/2) := by
+    have hb := Real.exp_bound hx (n := 10) (by omega)
+    unfold taylorHi
+    linarith [(abs_sub_le_iff.mp hb).1]
+  have hh := pow_le_pow_left₀ (Real.exp_pos _).le h 2
+  rw [sq (exp _), ← exp_add, add_halves] at hh
+  exact hh
+
+lemma exp_sharp : exp (11/10) ≤ 300417/100000 := by
+  refine (exp_upper_sharp _ (by norm_num)).trans ?_
+  norm_num [taylorHi, Finset.sum_range_succ,Nat.factorial]
+
+lemma floor_le (d : ℕ) (hd : 1 ≤ d) (hd' : d ≤ 6) :
+    floorLog d ≤ log (d:ℝ) := by
+  rw [Real.le_log_iff_exp_le (by positivity)]
+  refine (exp_upper_sharp _ ?_).trans ?_
+  · interval_cases d <;> norm_num [floorLog]
+  · interval_cases d <;> norm_num [floorLog,taylorHi, Finset.sum_range_succ,Nat.factorial]
+
+lemma price_le (d : ℕ) (hd : 1 ≤ d) (hd' : d ≤ 6) :
+    log (bipFactor (11/10) d) ≤ price d := by
+  have hle : exp (11/10) / (2 * (d : ℝ)) ≤ (300417/100000:ℝ)/(2*d) :=
+    div_le_div_of_nonneg_right exp_sharp (by positivity)
+  refine (log_bipFactor_mono hle (by positivity)).trans ?_
+  apply log_asinh_le_of_taylor (by positivity)
+  all_goals interval_cases d <;> norm_num [price,Finset.sum_range_succ,Nat.factorial]
+
+lemma price_mono (d n : ℕ) (hd : 1 ≤ d) (hn : d ≤ n) (hn' : n ≤ 6) :
+    0 ≤ price n ∧ price n ≤ price d := by
+  interval_cases n <;> interval_cases d <;> norm_num [price]
+
+set_option maxHeartbeats 1000000 in
+lemma small_numbers (n d : ℕ) (hn : 3 ≤ n) (hn' : n ≤ 6) (hd : 1 ≤ d) (hd' : d ≤ n) :
+    (11/10:ℝ) - floorLog d +
+      (∑ i ∈ Icc 1 n, (n.choose i : ℝ)*price i) -
+      (price d + ((n-d:ℕ):ℝ)*price n) ≤ (11/10)*(177/100:ℝ)^n := by
+  interval_cases n <;> interval_cases d <;>
+    norm_num [Finset.sum_Icc_succ_top, Nat.choose, price, floorLog]
+
+end SuffixAUSO
+
+
+namespace SuffixAUSO
+open Bio.RandomEdgeAUSO Finset Real
+
+lemma sharp_small {n : ℕ} (hn : n ≤ 6) (O : AUSO n) (v : Cube n) :
+    expSteps O v ≤ (177/100:ℝ)^n := by
+  classical
+  by_cases h2 : n ≤ 2
+  · have htriv := expSteps_le_pow_sub_one O v
+    interval_cases n <;> norm_num at htriv ⊢ <;> linarith
+  by_cases hd : (outIdx O v).card = 0
+  · rw [expSteps_eq_zero_of_card_zero O hd]
+    positivity
+  let d := fun u => (outIdx O u).card
+  let F := (univ : Finset (Cube n)).erase (globalSink O)
+  let A := (univ.filter (fun u => (topoRank O v).val < (topoRank O u).val)).erase (globalSink O)
+  let B := (outIdx O v)ᶜ.image (flipAt v)
+  let P := fun u => price (d u)
+  have hd1 : 1 ≤ d v := Nat.pos_of_ne_zero hd
+  have hdn (u : Cube n) : d u ≤ n := (card_le_univ _).trans_eq (Fintype.card_fin n)
+  have sub : A ⊆ F := fun u hu => mem_erase.mpr ⟨(mem_erase.mp hu).1,mem_univ _⟩
+  have hf (u : Cube n) (hu : u ∈ F) : 1 ≤ d u := Nat.pos_of_ne_zero fun he =>
+    (mem_erase.mp hu).1 ((card_outIdx_eq_zero_iff O u).mp he)
+  have hdis : insert v B ⊆ F \ A := by
+    intro u hu
+    have hr : (topoRank O u).val ≤ (topoRank O v).val ∧ u ≠ globalSink O := by
+      rcases mem_insert.mp hu with eq | hb
+      · subst u
+        exact ⟨le_rfl,fun he => hd ((card_outIdx_eq_zero_iff O v).mpr he)⟩
+      · obtain ⟨i,hi,rfl⟩ := mem_image.mp hb
+        have hot : O.orient (flipAt v i) i = true := by
+          rw [O.consistent]
+          have hnt := mt (mem_outIdx_iff O v i).mpr (mem_compl.mp hi)
+          cases ht : O.orient v i <;> simp_all only [Bool.not_false,not_true_eq_false]
+        have hs := topoRank_lt_of_orient O hot
+        rw [flipAt_involutive] at hs
+        refine ⟨hs.le, ?_⟩
+        intro hg
+        rw [hg,topoRank_globalSink] at hs
+        have hv := (topoRank O v).isLt
+        omega
+    exact mem_sdiff.mpr ⟨mem_erase.mpr ⟨hr.2,mem_univ _⟩,
+      fun h => (not_lt_of_ge hr.1) (mem_filter.mp (mem_erase.mp h).2).2⟩
+  have hv : v ∉ B := by
+    intro h
+    obtain ⟨i,_,hi⟩ := mem_image.mp h
+    exact flipAt_ne v i hi
+  have hbcard : B.card = n - d v := by
+    unfold B
+    rw [card_image_of_injective _ (fun _ _ h => flipAt_inj v h), card_compl, Fintype.card_fin]
+  have hsaved : price (d v) + ((n-d v:ℕ):ℝ) * price n ≤ ∑ u ∈ F \ A, P u := by
+    have hB : ∑ _u ∈ B, price n ≤ ∑ u ∈ B, P u := by
+      apply sum_le_sum
+      intro u hu
+      exact (price_mono _ _ (hf u (mem_sdiff.mp (hdis (mem_insert_of_mem hu))).1)
+        (hdn u) hn).2
+    rw [sum_const,hbcard,nsmul_eq_mul] at hB
+    refine le_trans ?_ (sum_le_sum_of_subset_of_nonneg (f := P) hdis ?_)
+    · rw [sum_insert hv]
+      exact add_le_add le_rfl hB
+    · intro u hu _
+      have hd' := hf u (mem_sdiff.mp hu).1
+      exact (price_mono _ _ hd' le_rfl ((hdn u).trans hn)).1
+  have group : ∑ u ∈ F, P u = ∑ i ∈ Icc 1 n, (n.choose i:ℝ)*price i := by
+    have maps : ∀ u ∈ F, d u ∈ Icc 1 n := fun u hu => mem_Icc.mpr ⟨hf u hu, hdn u⟩
+    rw [← sum_fiberwise_of_maps_to maps]
+    apply sum_congr rfl
+    intro i hi
+    have he : F.filter (fun u => d u = i) = univ.filter (fun u => d u = i) := by
+      ext u
+      simp only [F,mem_filter,mem_erase,mem_univ,and_true,true_and]
       constructor
       · exact fun h => h.2
       · intro h
-        refine ⟨?_, h⟩
-        intro hsink
-        have h0 := (card_outIdx_eq_zero_iff O v).mpr hsink
+        refine ⟨?_,h⟩
+        intro hs
+        have hzero : d u = 0 := (card_outIdx_eq_zero_iff O u).mpr hs
+        have := (mem_Icc.mp hi).1
         omega
-    rw [Finset.sum_congr rfl (fun v hv => by rw [(Finset.mem_filter.mp hv).2])]
-    rw [Finset.sum_const, hfilt, card_deg_eq_choose O d, nsmul_eq_mul]
-  rw [hlog_prod, hgroup] at hlog
-  rw [one_div, inv_mul_eq_div, le_div_iff₀' hlam]
-  exact hlog
-
-/-! ### Explicit rational verification of Regime 1 (`n ≤ 15`) with `lam = 23 / 20` -/
-
-lemma exp_23_div_40_le : Real.exp (23 / 40 : ℝ) ≤ 1777132 / 1000000 := by
-  have hx : |(23 / 40 : ℝ)| ≤ 1 := by norm_num
-  have hb := Real.exp_bound hx (n := 9) (by omega)
-  have hle : Real.exp (23 / 40 : ℝ) ≤
-      (∑ m ∈ Finset.range 9, (23 / 40 : ℝ) ^ m / (m.factorial : ℝ)) +
-      |(23 / 40 : ℝ)| ^ 9 * ((9 + 1 : ℕ) / ((9 : ℕ).factorial * 9 : ℝ)) := by
-    linarith [(abs_sub_le_iff.mp hb).1]
-  refine hle.trans ?_
-  norm_num [Finset.sum_range_succ, Nat.factorial]
-
-lemma exp_23_div_20_le : Real.exp (23 / 20 : ℝ) ≤ 31582 / 10000 := by
-  have hsplit : (23 / 20 : ℝ) = (23 / 40 : ℝ) + (23 / 40 : ℝ) := by norm_num
-  rw [hsplit, Real.exp_add]
-  have h1 := exp_23_div_40_le
-  have hnn : 0 ≤ Real.exp (23 / 40 : ℝ) := Real.exp_nonneg _
-  nlinarith
-
-lemma log_bipFactor_mono {x y : ℝ} (hxy : x ≤ y) (hx : 0 ≤ x) :
-    Real.log (x + Real.sqrt (1 + x ^ 2)) ≤ Real.log (y + Real.sqrt (1 + y ^ 2)) := by
-  apply Real.log_le_log
-  · have : 0 < Real.sqrt (1 + x ^ 2) := Real.sqrt_pos.mpr (by positivity)
-    linarith
-  · have : Real.sqrt (1 + x ^ 2) ≤ Real.sqrt (1 + y ^ 2) :=
-      Real.sqrt_le_sqrt (by nlinarith)
-    linarith
-
-lemma log_asinh_le_of_taylor {x u : ℝ} (hx : 0 ≤ x) (hu : 0 ≤ u)
-    (h1 : x ≤ ∑ j ∈ Finset.range 9, u ^ j / (j.factorial : ℝ))
-    (h2 : 1 + x ^ 2 ≤ ((∑ j ∈ Finset.range 9, u ^ j / (j.factorial : ℝ)) - x) ^ 2) :
-    Real.log (x + Real.sqrt (1 + x ^ 2)) ≤ u := by
-  have hpos : 0 < x + Real.sqrt (1 + x ^ 2) := by
-    have : 0 < Real.sqrt (1 + x ^ 2) := Real.sqrt_pos.mpr (by positivity)
-    linarith
-  rw [Real.log_le_iff_le_exp hpos]
-  have hsum_le : ∑ j ∈ Finset.range 9, u ^ j / (j.factorial : ℝ) ≤ Real.exp u :=
-    Real.sum_le_exp_of_nonneg hu 9
-  have hsqrt : Real.sqrt (1 + x ^ 2) ≤ (∑ j ∈ Finset.range 9, u ^ j / (j.factorial : ℝ)) - x := by
-    rw [Real.sqrt_le_left (by linarith)]
-    exact h2
-  linarith
-
-def r1U : ℕ → ℚ
-  | 1 => 12380 / 10000
-  | 2 => 7246 / 10000
-  | 3 => 5048 / 10000
-  | 4 => 3853 / 10000
-  | 5 => 3109 / 10000
-  | 6 => 2604 / 10000
-  | 7 => 2239 / 10000
-  | 8 => 1963 / 10000
-  | 9 => 1747 / 10000
-  | 10 => 1574 / 10000
-  | 11 => 1432 / 10000
-  | 12 => 1314 / 10000
-  | 13 => 1213 / 10000
-  | 14 => 1127 / 10000
-  | 15 => 1052 / 10000
-  | _ => 0
-
-lemma r1U_taylor_ok :
-    ∀ d ∈ Finset.Icc 1 6,
-      0 ≤ (r1U d : ℝ) ∧
-      (31582 / 10000 : ℝ) / (2 * (d : ℝ)) ≤
-        ∑ j ∈ Finset.range 9, ((r1U d : ℝ)) ^ j / (j.factorial : ℝ) ∧
-      1 + ((31582 / 10000 : ℝ) / (2 * (d : ℝ))) ^ 2 ≤
-        ((∑ j ∈ Finset.range 9, ((r1U d : ℝ)) ^ j / (j.factorial : ℝ)) -
-          (31582 / 10000 : ℝ) / (2 * (d : ℝ))) ^ 2 := by
-  intro d hd
-  rw [Finset.mem_Icc] at hd
-  obtain ⟨hd1, hd2⟩ := hd
-  interval_cases d <;> norm_num [r1U, Finset.sum_range_succ, Nat.factorial]
-
-lemma log_bipFactor_le_r1U {d : ℕ} (hd : d ∈ Finset.Icc 1 6) :
-    Real.log (bipFactor (23 / 20) d) ≤ (r1U d : ℝ) := by
-  have hq := r1U_taylor_ok d hd
-  have hd_pos : (0 : ℝ) < (d : ℝ) := Nat.cast_pos.mpr (by have := (Finset.mem_Icc.mp hd).1; omega)
-  have hxle : Real.exp (23 / 20 : ℝ) / (2 * (d : ℝ)) ≤ (31582 / 10000 : ℝ) / (2 * (d : ℝ)) :=
-    div_le_div_of_nonneg_right exp_23_div_20_le (by positivity)
-  refine (log_bipFactor_mono hxle (by positivity)).trans ?_
-  exact log_asinh_le_of_taylor (by positivity) hq.1 hq.2.1 hq.2.2
-
-lemma r1_sum_ok :
-    ∀ n ∈ Finset.Icc 3 6,
-      ∑ d ∈ Finset.Icc 1 n, (n.choose d : ℝ) * (r1U d : ℝ) ≤
-        (23 / 20 : ℝ) * (1787 / 1000 : ℝ) ^ n := by
-  intro n hn
-  rw [Finset.mem_Icc] at hn
-  obtain ⟨hn1, hn2⟩ := hn
-  interval_cases n <;>
-    norm_num [Finset.sum_Icc_succ_top, r1U, Nat.choose]
-
-lemma bound_regime1 {n : ℕ} (hn : n ≤ 6) (O : AUSO n) (v : Cube n) :
-    expSteps O v ≤ (1787 / 1000 : ℝ) ^ n := by
-  by_cases h2 : n ≤ 2
-  · have htriv := expSteps_le_pow_sub_one O v
-    interval_cases n
-    · norm_num at htriv ⊢; linarith
-    · norm_num at htriv ⊢; linarith
-    · norm_num at htriv ⊢; linarith
-  · have hn_mem : n ∈ Finset.Icc 3 6 := Finset.mem_Icc.mpr ⟨by omega, hn⟩
-    have hmain := bipartite_two_norm_bound O v (lam := 23 / 20) (by norm_num)
-    have hsum :
-        ∑ d ∈ Finset.Icc 1 n, (n.choose d : ℝ) * Real.log (bipFactor (23 / 20) d) ≤
-        ∑ d ∈ Finset.Icc 1 n, (n.choose d : ℝ) * (r1U d : ℝ) := by
-      apply Finset.sum_le_sum
-      intro d hd
-      apply mul_le_mul_of_nonneg_left _ (Nat.cast_nonneg _)
-      exact log_bipFactor_le_r1U (Finset.mem_Icc.mpr
-        ⟨(Finset.mem_Icc.mp hd).1, (Finset.mem_Icc.mp hd).2.trans hn⟩)
-    have hq := r1_sum_ok n hn_mem
-    calc expSteps O v
-        ≤ (1 / (23 / 20 : ℝ)) *
-            ∑ d ∈ Finset.Icc 1 n, (n.choose d : ℝ) * Real.log (bipFactor (23 / 20) d) := hmain
-      _ ≤ (1 / (23 / 20 : ℝ)) *
-            ∑ d ∈ Finset.Icc 1 n, (n.choose d : ℝ) * (r1U d : ℝ) :=
-          mul_le_mul_of_nonneg_left hsum (by positivity)
-      _ ≤ (1 / (23 / 20 : ℝ)) * ((23 / 20 : ℝ) * (1787 / 1000 : ℝ) ^ n) :=
-          mul_le_mul_of_nonneg_left hq (by positivity)
-      _ = (1787 / 1000 : ℝ) ^ n := by ring
-
-
+    unfold P
+    rw [sum_congr rfl (fun u hu => by rw [(mem_filter.mp hu).2]),sum_const,he,nsmul_eq_mul]
+    rw [show (univ.filter (fun u => d u = i)).card = n.choose i from card_deg_eq_choose O i]
+  have htop : ∑ u ∈ A, log (bipFactor (11/10) (d u)) ≤ ∑ u ∈ A, P u :=
+    sum_le_sum fun u hu => price_le (d u) (hf u (sub hu)) ((hdn u).trans hn)
+  have main : (11/10:ℝ)*expSteps O v ≤ 11/10 - log (d v:ℝ) +
+      ∑ u ∈ A, log (bipFactor (11/10) (d u)) := prefix_bound O v hd (by norm_num)
+  have total := sum_sdiff sub (f := P)
+  have calcN := small_numbers n (d v) (by omega) hn hd1 (hdn v)
+  have hlog := floor_le (d v) hd1 ((hdn v).trans hn)
+  linarith only [hsaved, group, htop, main, total, calcN, hlog]
 end SuffixAUSO
 
 -- Overlapping suffixes, finite large-dimension bound and walk connection by @jamesl34j.
@@ -2202,16 +2253,15 @@ theorem overlap_bound {n : ℕ} (O : AUSO n) (v : Cube n) (hn : 7 ≤ n) :
   simpa only [value, read_idx] using h
 
 theorem all_dimensions {n : ℕ} (O : AUSO n) (v : Cube n) :
-    expSteps O v ≤ (1787/1000:ℝ)^n := by
+    expSteps O v ≤ (177/100:ℝ)^n := by
   by_cases h : n ≤ 6
-  · exact bound_regime1 h O v
-  · exact (overlap_bound O v (by omega)).trans
-      (pow_le_pow_left₀ (by norm_num) (by norm_num) n)
+  · exact sharp_small h O v
+  · exact overlap_bound O v (by omega)
 
 end
 end SuffixAUSO
 
 theorem Bio.random_edge_auso_semismooth_fitness_landscape.proof :
     type_of% @Bio.random_edge_auso_semismooth_fitness_landscape.statement :=
-  Or.inr ⟨(1787:ℝ)/1000, by norm_num, by norm_num, fun _ O v => SuffixAUSO.all_dimensions O v⟩
+  Or.inr ⟨(177:ℝ)/100, by norm_num, by norm_num, fun _ O v => SuffixAUSO.all_dimensions O v⟩
 
