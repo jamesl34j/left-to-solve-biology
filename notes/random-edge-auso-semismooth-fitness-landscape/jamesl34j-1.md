@@ -108,6 +108,8 @@ The packing proof only needs R ln Z <= L Z/e when 0<=R<=L and Z>0. This follows 
 
 The file below was checked with Lean 4.33.1 and Mathlib 0df444a3. SuffixConstants.local_cost bounds the logarithm by a rational function via its derivative. SuffixBridge.large combines the reference cost, the drift estimate and the two entropy hypotheses to deduce the bound for n at least seven. Here the reference uses the constant 13/6 in place of A_d and t=1/2. Instantiating the hypotheses from the specific walk remains separate.
 
+SuffixTransport.transport derives the aggregate drift bound from the balance equation for an ordered flow, with zero-flow edges allowed. SuffixTransport.charge_sum identifies the other entropy cost exactly. These lemmas supply hD and hU after identifying the label sums with finite ranges.
+
 ```lean
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Analysis.SpecialFunctions.Log.Deriv
@@ -490,6 +492,92 @@ theorem large (n m : ℕ) (hn : 7 ≤ n)
 
 end
 end SuffixBridge
+namespace SuffixTransport
+open Finset Real SuffixRows
+noncomputable section
+
+theorem off {x : ℕ → ℝ} (i j : ℕ) (h : i < j) : b x i j = 0 := by
+  induction i with
+  | zero => simp [b, Nat.ne_of_gt h]
+  | succ i ih => rw [b, if_neg (Nat.ne_of_gt h), ih (by omega), zero_div]
+
+theorem extend {x : ℕ → ℝ} {i m : ℕ} (hi : i ≤ m) (f : ℕ → ℝ) :
+    ∑ j ∈ range (m+1), c x j * b x i j * f j =
+    ∑ j ∈ range (i+1), c x j * b x i j * f j := by
+  symm
+  apply sum_subset (range_mono (Nat.succ_le_succ hi))
+  intro j _ hj
+  have lt : i < j := by simp only [mem_range] at hj; omega
+  simp [off (x := x) i j lt]
+
+theorem rowFull {x : ℕ → ℝ} (hx : ∀ i, 0 ≤ x i) {i m : ℕ} (hi : i ≤ m) :
+    ∑ j ∈ range (m+1), c x j * b x i j = 1 := by
+  simpa using (extend (x := x) hi (fun _ => 1)).trans (by simpa using row hx i)
+
+variable {E : Type} [Fintype E]
+
+def drift (x w : ℕ → ℝ) (p q : E → ℕ) (j : ℕ) :=
+  ∑ e, w (p e)*b x (p e) j * log ((w (p e)*b x (p e) j)/(w (q e)*b x (q e) j))
+
+theorem transport (m s : ℕ) (x w : ℕ → ℝ) (p q : E → ℕ)
+    (hx : ∀ i, 0 ≤ x i) (hw : 0 < w s) (h1 : w s ≤ 1) (sink : w m = 1)
+    (hp : ∀ e, p e ≤ m) (ho : ∀ e, p e ≤ q e)
+    (reach : ∀ e, w (p e) ≠ 0 → w (q e) ≠ 0)
+    (balance : ∀ f : ℕ → ℝ, ∑ e, w (p e) * (f (p e) - f (q e)) = f s - f m) :
+    ∑ j ∈ range (m+1), c x j * drift x w p q j ≤ prefixCost x m := by
+  let f := fun i => log (w i) - prefixCost x i
+  have he : ∀ e : E,
+      ∑ j ∈ range (m+1), c x j * (w (p e)*b x (p e) j *
+        log ((w (p e)*b x (p e) j)/(w (q e)*b x (q e) j))) =
+        w (p e) * (f (p e) - f (q e)) := by
+    intro e
+    by_cases hz : w (p e) = 0
+    · simp [hz]
+    let g := fun j => log ((w (p e)*b x (p e) j)/(w (q e)*b x (q e) j))
+    calc
+      _ = w (p e) * ∑ j ∈ range (m+1), c x j * b x (p e) j * g j := by
+        rw [mul_sum]
+        apply sum_congr rfl
+        intro j _
+        dsimp [g]
+        ring
+      _ = _ := by
+        rw [extend (x := x) (hp e) g]
+        exact congrArg (fun r => w (p e) * r)
+          (edge_cost hx (p e) (q e) (ho e) _ _ hz (reach e hz))
+  unfold drift
+  simp_rw [mul_sum]
+  rw [sum_comm]
+  simp_rw [he]
+  rw [balance f]
+  have hs : 0 ≤ prefixCost x s :=
+    sum_nonneg fun i _ => log_nonneg (le_add_of_nonneg_right (hx _))
+  dsimp [f]
+  rw [sink, log_one]
+  linarith only [hs, log_nonpos hw.le h1]
+
+def charge (x : ℕ → ℝ) (m j : ℕ) :=
+  ∑ i ∈ range m, log 2 * x (i+1) * b x (i+1) j * (-log (b x (i+1) j))
+
+theorem charge_sum (x : ℕ → ℝ) (m : ℕ) :
+    ∑ j ∈ range (m+1), c x j * charge x m j =
+      log 2 * ∑ i ∈ range m, x (i+1) * u x (i+1) := by
+  unfold charge
+  simp_rw [mul_sum]
+  rw [sum_comm]
+  apply sum_congr rfl
+  intro i hi
+  have he := extend (x := x) (show i+1 ≤ m from mem_range.mp hi)
+    (fun j => -log (b x (i+1) j))
+  unfold u
+  rw [← he, mul_sum, mul_sum]
+  apply sum_congr rfl
+  intro j _
+  ring
+
+end
+end SuffixTransport
+
 #print axioms SuffixRows.positiveDen
 #print axioms SuffixRows.nonneg
 #print axioms SuffixRows.row
@@ -508,6 +596,11 @@ end SuffixBridge
 #print axioms SuffixConstants.aggregate_cost
 #print axioms SuffixBridge.scaled
 #print axioms SuffixBridge.large
+#print axioms SuffixTransport.off
+#print axioms SuffixTransport.extend
+#print axioms SuffixTransport.rowFull
+#print axioms SuffixTransport.transport
+#print axioms SuffixTransport.charge_sum
 
 ```
 
