@@ -227,7 +227,15 @@ This separate Lean proof formalizes the argument of @dhirabhishek in [PR #392](h
 
 If the exponent g in (0,1) were rational, dividing the adjacent equality by the appropriate positive scale would give two positive radicals with rational sum and rational powers. Every automorphism of the algebraic closure of the rationals in the complex numbers preserves both moduli. Equality of the sum of their real parts to the sum of their moduli forces each radical to be fixed. The first is therefore rational. Bézout then gives a rational root of the ratio of consecutive integers, impossible by reduction to lowest terms.
 
-For g at least one, the product form in psi_product is strictly decreasing in x. Thus rational_no_tie excludes adjacent ties for every positive rational exponent.
+For g at least one, the product form in psi_product gives strict decrease. Thus rational_no_tie excludes adjacent ties for every positive rational exponent.
+
+## Pairwise distinct values at rational exponents
+
+The extension in rational_distinct excludes a tie between any two distinct positive indices, even away from a maximum. This argument uses no assumptions on the threshold series.
+
+For 0 < g < 1 and m < n, divide a hypothetical tie by m^(1-g). This gives 1+a=b+c with a=(n/m)(m/(n+1))^g, b=(m/(m+1))^g, c=(n/m)^(1-g)>1. When g is rational, all three positive numbers have rational powers of a common positive order.
+
+For each automorphism s of the algebraic closure over the rationals set x=s(a)/a and define y,z similarly. The identity 1+a x^k=b y^k+c z^k holds for k=-1,0,1,2. The original identity and its image give k=0,1. Complex conjugation gives k=-1 because the multipliers have unit modulus. Applying s to the inverse automorphism's conjugated identity gives k=2. Eliminating terms yields (x-1)(1-y)(1-z)=0. The four identities together with positivity and c different from one force y=1, as checked by moments. Hence b is rational. The earlier coprimality argument excludes this for a reduced exponent strictly between zero and one.
 
 ```lean
 import Mathlib
@@ -445,9 +453,192 @@ theorem rational_no_tie (m : ℕ) (hm : 1 ≤ m) (r : ℚ) (hr : 0 < r) :
     exact tie_irrational m hm _ hp h e ⟨r,rfl⟩
   · exact (decreasing _ _ _ h (by positivity : (0:ℝ) < m) (lt_add_one _)).ne'
 
-end ThresholdArithmetic
-#print axioms ThresholdArithmetic.tie_irrational
 
-#print axioms ThresholdArithmetic.rational_no_tie
+open scoped ComplexConjugate
+private theorem moments {K : Type} [Field K] (a b c x y z : K)
+    (ha : a ≠ 0) (hb : b ≠ 0) (hn : 1+a ≠ 0) (hc1 : c ≠ 1)
+    (hx : x ≠ 0) (hy : y ≠ 0) (hz : z ≠ 0)
+    (h : 1+a=b+c) (h1 : 1+a*x=b*y+c*z)
+    (h2 : 1+a*x^2=b*y^2+c*z^2) (hm : 1+a/x=b/y+c/z) : y = 1 := by
+  have t : (1-y)*(1-z) + a*(x-y)*(x-z) = 0 := by
+    linear_combination h2 - (y+z)*h1 + y*z*h
+  have u : x*((1-y)*(1-z)) + a*(x-y)*(x-z) = 0 := by
+    field_simp at hm
+    linear_combination x*h1 - x*(y+z)*h + hm
+  by_cases he : x = 1
+  · rw [he] at h1 t
+    have hv : (1+a)*(1-y)*(1-z) = 0 := by linear_combination t
+    rcases mul_eq_zero.mp hv with hy'|hz'
+    · exact (sub_eq_zero.mp ((mul_eq_zero.mp hy').resolve_left hn)).symm
+    · have eq := sub_eq_zero.mp hz'
+      rw [← eq] at h1
+      have hy' : b*(y-1) = 0 := by linear_combination h - h1
+      exact sub_eq_zero.mp ((mul_eq_zero.mp hy').resolve_left hb)
+  have v : (x-1)*((1-y)*(1-z)) = 0 := by linear_combination u - t
+  rcases mul_eq_zero.mp ((mul_eq_zero.mp v).resolve_left (sub_ne_zero.mpr he)) with r|r
+  · exact (sub_eq_zero.mp r).symm
+  rw [← sub_eq_zero.mp r] at t h1
+  have w : a*(x-y)*(x-1) = 0 := by linear_combination t
+  have eq := sub_eq_zero.mp ((mul_eq_zero.mp ((mul_eq_zero.mp w).resolve_right
+    (sub_ne_zero.mpr he))).resolve_left ha)
+  rw [← eq] at h1
+  have hv : (c-1)*(x-1) = 0 := by linear_combination h1 - x*h
+  exact (hc1 (sub_eq_zero.mp ((mul_eq_zero.mp hv).resolve_right (sub_ne_zero.mpr he)))).elim
+
+private noncomputable abbrev K := algebraicClosure ℚ ℂ
+
+private theorem reflect (A : K) (a : ℝ) (h : A.val = (a:ℂ)) (ha : a ≠ 0)
+    (n : ℕ) (hn : n ≠ 0) (u : ℚ) (hp : A^n = algebraMap ℚ K u)
+    (σ : K ≃ₐ[ℚ] K) : (A^2 / σ A : K).val = conj (σ A).val := by
+  have he : (σ A)^n = A^n := by rw [← map_pow, hp, σ.commutes]
+  have hw : (σ A).val^n = (a:ℂ)^n := by rw [← h]; exact congrArg Subtype.val he
+  have nw : ‖(σ A).val‖ = ‖(a:ℂ)‖ := by
+    apply (pow_left_inj₀ (norm_nonneg _) (norm_nonneg _) hn).mp
+    rw [← norm_pow, hw, norm_pow]
+  have nz : (σ A).val ≠ 0 := by
+    rw [← norm_ne_zero_iff, nw, norm_ne_zero_iff]
+    exact_mod_cast ha
+  change A.val^2 / (σ A).val = _
+  rw [h, div_eq_iff nz, mul_comm, Complex.mul_conj, ← Complex.sq_norm, nw,
+    Complex.norm_real, Real.norm_eq_abs, sq_abs, Complex.ofReal_pow]
+
+private theorem liftRad (a : ℝ) (n : ℕ) (hn : n ≠ 0) (u : ℚ)
+    (hp : a^n = u) : ∃ A : K, A.val = (a:ℂ) ∧ A^n = algebraMap ℚ K u := by
+  have hc : (a:ℂ)^n = (u:ℂ) := by exact_mod_cast hp
+  have ha : (a:ℂ) ∈ K := by
+    apply mem_algebraicClosure_iff.mpr
+    apply IsAlgebraic.of_pow (Nat.pos_of_ne_zero hn)
+    rw [hc]
+    exact isAlgebraic_algebraMap u
+  refine ⟨⟨a,ha⟩,rfl,?_⟩
+  apply Subtype.ext
+  simpa using hc
+
+
+theorem radical_four (a b c : ℝ) (ha : 0 < a) (hb : 0 < b) (hc : 0 < c) (hc1 : c ≠ 1)
+    (n : ℕ) (hn : n ≠ 0) (u v w : ℚ)
+    (h1 : a^n = u) (h2 : b^n = v) (h3 : c^n = w) (h : 1+a=b+c) :
+    ∃ q : ℚ, (q:ℝ) = b := by
+  have : IsAlgClosure ℚ K := algebraicClosure.isAlgClosure ℚ ℂ
+  have : IsGalois ℚ K := { to_isSeparable := inferInstance, to_normal := inferInstance }
+  obtain ⟨A,hA,pa⟩ := liftRad a n hn u h1
+  obtain ⟨B,hB,pb⟩ := liftRad b n hn v h2
+  obtain ⟨C,hC,pc⟩ := liftRad c n hn w h3
+  have na : A ≠ 0 := fun e => ha.ne' (by rw [e] at hA; simpa using hA.symm)
+  have nb : B ≠ 0 := fun e => hb.ne' (by rw [e] at hB; simpa using hB.symm)
+  have nc : C ≠ 0 := fun e => hc.ne' (by rw [e] at hC; simpa using hC.symm)
+  have nc1 : C ≠ 1 := fun e => hc1 (by rw [e] at hC; simpa using hC.symm)
+  have nt : 1+A ≠ 0 := by
+    intro e
+    have he : (1:ℂ)+A.val=0 := congrArg Subtype.val e
+    rw [hA] at he
+    have : 1+a=0 := by exact_mod_cast he
+    linarith
+  have eq : 1+A=B+C := by
+    apply Subtype.ext
+    change (1:ℂ)+A.val=B.val+C.val
+    rw [hA,hB,hC]
+    exact_mod_cast h
+  have inv (σ : K ≃ₐ[ℚ] K) : 1+A^2/σ A=B^2/σ B+C^2/σ C := by
+    apply Subtype.ext
+    change (1:ℂ)+(A^2/σ A : K).val=(B^2/σ B : K).val+(C^2/σ C : K).val
+    rw [reflect A a hA ha.ne' n hn u pa, reflect B b hB hb.ne' n hn v pb,
+      reflect C c hC hc.ne' n hn w pc, ← map_one (starRingEnd ℂ), ← map_add, ← map_add]
+    apply congrArg
+    have e := congrArg σ eq
+    rw [map_add,map_add,map_one] at e
+    exact congrArg Subtype.val e
+  have fixed : B ∈ Set.range (algebraMap ℚ K) := by
+    apply (InfiniteGalois.mem_range_algebraMap_iff_fixed B).mpr
+    intro σ
+    have e := congrArg σ eq
+    rw [map_add,map_add,map_one] at e
+    have e2 := congrArg σ (inv σ.symm)
+    simp only [map_add,map_one,map_div₀,map_pow,AlgEquiv.apply_symm_apply] at e2
+    have hrat : σ B / B = 1 := by
+      apply moments A B C (σ A/A) (σ B/B) (σ C/C) na nb nt nc1
+        (div_ne_zero (by simp [na]) na)
+        (div_ne_zero (by simp [nb]) nb) (div_ne_zero (by simp [nc]) nc) eq
+      · rw [mul_div_cancel₀ _ na, mul_div_cancel₀ _ nb, mul_div_cancel₀ _ nc]
+        exact e
+      · have aux (j : K) (hj : j ≠ 0) : j * (σ j/j)^2 = (σ j)^2 / j := by field_simp
+        rw [aux A na,aux B nb,aux C nc]
+        exact e2
+      · simpa [div_div_eq_mul_div, sq] using inv σ
+    exact (div_eq_one_iff_eq nb).mp hrat
+  obtain ⟨q,hq⟩ := fixed
+  refine ⟨q,?_⟩
+  have e : (q:ℂ) = (b:ℂ) := by simpa using (congrArg Subtype.val hq).trans hB
+  exact_mod_cast e
+
+
+theorem rational_distinct (m n : ℕ) (hm : 1 ≤ m) (hmn : m < n) (r : ℚ) (hr : 0 < r) :
+    psi r m ≠ psi r n := by
+  have hm' : (0:ℝ) < m := by positivity
+  have hmn' : (m:ℝ) < n := by exact_mod_cast hmn
+  have hn' := hm'.trans hmn'
+  have hg : 0 < (r:ℝ) := by exact_mod_cast hr
+  rcases lt_or_ge (r:ℝ) 1 with h|h
+  swap
+  · exact (decreasing _ _ _ h hm' hmn').ne'
+  intro e
+  let p := r.num.natAbs
+  let q := r.den
+  have hq := r.den_pos
+  have hp : (p:ℤ) = r.num := by
+    have := Rat.num_nonneg.mpr hr.le
+    unfold p
+    omega
+  have hmul : (r:ℝ)*(q:ℝ) = p := by
+    rw [Rat.cast_def]
+    unfold q
+    rw [div_mul_cancel₀ _ (by positivity)]
+    exact_mod_cast hp.symm
+  have hq0 : (0:ℝ) < q := by exact_mod_cast hq
+  have hlt : p < q := by exact_mod_cast (show (p:ℝ) < q by nlinarith)
+  have hpos : 0 < p := by exact_mod_cast (show (0:ℝ) < p by nlinarith)
+  have hq2 : 2 ≤ q := by omega
+  let u := (m:ℚ)/(m+1)
+  let v := (m:ℚ)/(n+1)
+  let t := (n:ℚ)/m
+  have hu : 0 < (u:ℝ) := by unfold u; push_cast; positivity
+  have hv : 0 < (v:ℝ) := by unfold v; push_cast; positivity
+  have ht : 1 < (t:ℝ) := by unfold t; push_cast; exact (one_lt_div hm').mpr hmn'
+  have ht0 := zero_lt_one.trans ht
+  have ha : ((t:ℝ)*(v:ℝ)^(r:ℝ))^q = ((t^q*v^p:ℚ):ℝ) := by
+    rw [mul_pow, ← Real.rpow_mul_natCast hv.le, hmul, Real.rpow_natCast]
+    push_cast
+    rfl
+  have hb : ((u:ℝ)^(r:ℝ))^q = ((u^p:ℚ):ℝ) := by
+    rw [← Real.rpow_mul_natCast hu.le, hmul, Real.rpow_natCast,Rat.cast_pow]
+  have hc : ((t:ℝ)^(1-(r:ℝ)))^q = ((t^(q-p):ℚ):ℝ) := by
+    have h' : (1-(r:ℝ))*(q:ℝ) = ((q-p:ℕ):ℝ) := by rw [Nat.cast_sub hlt.le]; linarith
+    rw [← Real.rpow_mul_natCast ht0.le,h',Real.rpow_natCast,Rat.cast_pow]
+  have he : 1+(t:ℝ)*(v:ℝ)^(r:ℝ) = (u:ℝ)^(r:ℝ) + (t:ℝ)^(1-(r:ℝ)) := by
+    unfold u v t
+    push_cast
+    unfold psi at e
+    have hA := Real.rpow_pos_of_pos hm' (r:ℝ)
+    have hB := Real.rpow_pos_of_pos hn' (r:ℝ)
+    have hC := Real.rpow_pos_of_pos (show (0:ℝ) < m+1 by positivity) (r:ℝ)
+    have hD := Real.rpow_pos_of_pos (show (0:ℝ) < n+1 by positivity) (r:ℝ)
+    rw [Real.rpow_neg hm'.le,Real.rpow_neg hn'.le,Real.rpow_neg (by positivity : (0:ℝ) ≤ m+1),
+      Real.rpow_neg (by positivity : (0:ℝ) ≤ n+1)] at e
+    rw [Real.rpow_one_sub' (div_pos hn' hm').le (by linarith),
+        Real.div_rpow hn'.le hm'.le,Real.div_rpow hm'.le (by positivity),Real.div_rpow hm'.le (by positivity)]
+    field_simp at e ⊢
+    linarith only [e]
+  obtain ⟨z,hz⟩ := radical_four _ _ _ (mul_pos ht0 (Real.rpow_pos_of_pos hv _))
+    (Real.rpow_pos_of_pos hu _) (Real.rpow_pos_of_pos ht0 _)
+    (Real.one_lt_rpow ht (sub_pos.mpr h)).ne' q (by omega) _ _ _ ha hb hc he
+  have hpow : z^q = u^p := by
+    apply Rat.cast_injective (α := ℝ)
+    rw [Rat.cast_pow, hz, hb]
+  obtain ⟨y,hy⟩ := coprime_radical p q r.reduced u z (by unfold u; positivity) hpow
+  exact consecutive m q hm hq2 y hy
+
+end ThresholdArithmetic
+#print axioms ThresholdArithmetic.radical_four
+#print axioms ThresholdArithmetic.rational_distinct
 
 ```
