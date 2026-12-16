@@ -956,3 +956,196 @@ end CrossingOrder
 #print axioms CrossingOrder.Grid.first_antitone
 #print axioms CrossingOrder.Grid.maximizers
 ```
+
+## Chord and tangent bounds with a uniform contraction
+
+This separate development formalizes the strict convexity and improved chord bound from @nathanannis-netizen in desk #9507, then gives a uniform two-sided error estimate for repeated refinement. It uses the crossing equation from #794. Let g be the crossing, H(x) the logarithm of the ratio psi(x,m)/psi(x,n), D = -H(0) by continuous extension, L = H(1) and U = log(n/m). For 0 < m < n and g < x ≤ 1 set
+
+    lower(x) = D x / (D + H(x))
+    upper(x) = x - H(x)/H'(x).
+
+Then lower(x) < g < upper(x), with upper(x)-g < (x-g)/2 and g-lower(x) < x-g. In particular D/(D+L) < g. Start at x = 1 and replace x by upper(x). The new point remains above the crossing and its error more than halves at every step. These are exact real-arithmetic bounds. Any floating-point implementation needs to control rounding error separately.
+
+The key is that H' increases strictly and lies strictly between U/2 and U. The two secant slopes on [0,g] and [g,x] are therefore ordered and their ratio is less than two. Comparing the second slope with H'(x) gives the tangent bound. The formal derivative argument uses strict convexity of sinh on the positive half-line.
+
+Compile this block as ConvexLite.lean. For a smaller build of the dependency, take the same #794 source as above, name it CrossLite.lean and replace its single import Mathlib line with the following list, leaving the proof unchanged. Compile with lean -o CrossLite.olean CrossLite.lean.
+
+```lean
+import Mathlib.Analysis.Convex.SpecificFunctions.Basic
+import Mathlib.Analysis.SpecialFunctions.Pow.Deriv
+import Mathlib.Analysis.SpecialFunctions.Trigonometric.DerivHyp
+import Mathlib.Analysis.Convex.Deriv
+import Mathlib.Tactic.FieldSimp
+import Mathlib.Tactic.Linarith
+import Mathlib.Tactic.Positivity
+import Mathlib.Tactic.Ring
+import Mathlib.Tactic.GCongr
+import Mathlib.Tactic.NormNum
+```
+
+```lean
+import CrossLite
+
+/-! Convexity and certified root bounds for the logarithmic crossing equation.
+The convexity argument follows desk #9507 by @nathanannis-netizen. -/
+noncomputable section
+open LuriaCrossExt Real Set Filter Topology
+
+namespace CrossingBounds
+
+theorem convex_sinh : StrictConvexOn ℝ (Ici 0) sinh := by
+  apply StrictMonoOn.strictConvexOn_of_deriv (convex_Ici _) continuous_sinh.continuousOn
+  rw [Real.deriv_sinh]
+  exact cosh_strictMonoOn.mono interior_subset
+
+def weight (g t : ℝ) := t / (2*sinh (g*t/2))
+
+theorem weight_pos {g t : ℝ} (hg : 0 < g) (ht : 0 < t) : 0 < weight g t :=
+  div_pos ht (mul_pos (by norm_num) (sinh_pos_iff.mpr (by positivity)))
+
+theorem weight_anti {g : ℝ} (hg : 0 < g) : StrictAntiOn (weight g) (Ioi 0) := by
+  intro b hb a ha h
+  change 0 < b at hb
+  change 0 < a at ha
+  have h1 : 0 < g*a/2 := by positivity
+  have hs := convex_sinh.2 (mem_Ici.mpr h1.le) (mem_Ici.mpr le_rfl) h1.ne'
+    (div_pos hb ha) (sub_pos.mpr ((div_lt_one ha).mpr h)) (by ring)
+  simp only [smul_eq_mul, sinh_zero, mul_zero, add_zero] at hs
+  rw [show b/a*(g*a/2) = g*b/2 by field_simp] at hs
+  have h2 := sinh_pos_iff.mpr h1
+  have h3 := sinh_pos_iff.mpr (by positivity : 0 < g*b/2)
+  unfold weight
+  rw [div_lt_div_iff₀ (by positivity) (by positivity)]
+  field_simp at hs
+  linarith only [hs]
+
+theorem F_param {g t : ℝ} (hg : 0 < g) (ht : 0 < t) :
+    HasDerivAt (fun x => Fval x t) (-(weight g t)^2) g := by
+  have hn : 0 < 1-exp (-g*t) := by
+    rw [sub_pos, exp_lt_one_iff]
+    exact mul_neg_of_neg_of_pos (neg_neg_of_pos hg) ht
+  have hd := ((((hasDerivAt_id' g).neg.mul_const t).exp).const_sub (1:ℝ))
+  have hf := (hasDerivAt_const g t).div hd hn.ne'
+  apply HasDerivAt.congr_deriv hf
+  have hE : 1-exp (-g*t) = 2*sinh (g*t/2)*exp (-(g*t/2)) := by
+    rw [sinh_eq, show -g*t= -(g*t/2)+ -(g*t/2) by ring,exp_add]
+    have he : exp (g*t/2)*exp (-(g*t/2)) = 1 := by rw [← exp_add,add_neg_cancel,exp_zero]
+    linarith only [he]
+  have hE2 : exp (-g*t) = exp (-(g*t/2))^2 := by
+    rw [sq, ← exp_add]; congr 1; ring
+  have hs := sinh_pos_iff.mpr (show 0 < g*t/2 by positivity)
+  unfold weight
+  simp only [Pi.neg_apply]
+  rw [hE, hE2]
+  field_simp
+  ring
+
+def slopeH (m n g : ℝ) := LVal m n + Fval g (aVal m) - Fval g (bVal n)
+def bend (m n g : ℝ) := (weight g (bVal n))^2 - (weight g (aVal m))^2
+
+variable {m n : ℝ}
+
+theorem bend_pos (hm : 0 < m) (hn : m < n) {g : ℝ} (hg : 0 < g) :
+    0 < bend m n g := by
+  have ha := aVal_pos hm
+  have hb := bVal_pos (hm.trans hn)
+  have h := weight_anti hg hb ha (aVal_lt_bVal hm hn)
+  exact sub_pos.mpr (pow_lt_pow_left₀ h (weight_pos hg ha).le (by norm_num))
+
+theorem slope_deriv (hm : 0 < m) (hn : m < n) {g : ℝ} (hg : 0 < g) :
+    HasDerivAt (slopeH m n) (bend m n g) g := by
+  apply HasDerivAt.congr_deriv (((F_param hg (aVal_pos hm)).const_add (LVal m n)).sub
+    (F_param hg (bVal_pos (hm.trans hn))))
+  unfold bend
+  ring
+
+theorem slope_strict (hm : 0 < m) (hn : m < n) :
+    StrictMonoOn (slopeH m n) (Ioi 0) := by
+  refine strictMonoOn_of_deriv_pos (convex_Ioi _) ?_ ?_
+  · exact fun _ hx => (slope_deriv hm hn hx).continuousAt.continuousWithinAt
+  intro x hx
+  have hp : 0 < x := interior_subset hx
+  rw [(slope_deriv hm hn hp).deriv]
+  exact bend_pos hm hn hp
+
+theorem ext_deriv (hm : 0 < m) (hn : m < n) {g : ℝ} (hg : 0 < g) :
+    HasDerivAt (Hext m n) (slopeH m n g) g := by
+  apply (Hval_hasDerivAt hm hn hg).congr_of_eventuallyEq
+  filter_upwards [lt_mem_nhds hg] with x hx
+  simp only [Hext,if_neg (ne_of_gt hx)]
+
+theorem convex_log_ratio (hm : 0 < m) (hn : m < n) :
+    StrictConvexOn ℝ (Icc 0 1) (Hext m n) := by
+  apply StrictMonoOn.strictConvexOn_of_deriv (convex_Icc ..) (Hext_continuousOn hm hn)
+  rw [interior_Icc]
+  intro x hx y hy hxy
+  rw [(ext_deriv hm hn hx.1).deriv,(ext_deriv hm hn hy.1).deriv]
+  exact slope_strict hm hn hx.1 hy.1 hxy
+
+/-- The intercept of the chord from zero, followed by the tangent intercept. -/
+def lower (m n x : ℝ) := DVal m n * x / (DVal m n + Hval m n x)
+def upper (m n x : ℝ) := x - Hval m n x / slopeH m n x
+
+theorem slope_range (hm : 0 < m) (hn : m < n) {x : ℝ} (hx : 0 < x) :
+    UVal m n / 2 < slopeH m n x ∧ slopeH m n x < UVal m n := by
+  have hs := slope_sandwich hm hn hx
+  rw [Hval_deriv hm hn hx] at hs
+  exact ⟨lt_trans (by linarith only [LVal_pos hm hn]) hs.1, hs.2⟩
+
+theorem root_zero (hm : 0 < m) (hn : m < n) {g : ℝ} (hg : 0 < g)
+    (he : psi g m = psi g n) : Hval m n g = 0 := by
+  rw [← log_ratio hm hn hg,he,div_self (psi_pos hg (hm.trans hn)).ne',log_one]
+
+theorem mean (hm : 0 < m) (hn : m < n) {x y : ℝ}
+    (hx : 0 ≤ x) (hxy : x < y) (hy : y ≤ 1) :
+    ∃ t ∈ Ioo x y, Hext m n y - Hext m n x = slopeH m n t * (y-x) := by
+  obtain ⟨t,ht,h⟩ := exists_hasDerivAt_eq_slope (Hext m n) (slopeH m n) hxy
+    ((Hext_continuousOn hm hn).mono (Icc_subset_Icc hx hy))
+    (fun _ hz => ext_deriv hm hn (hx.trans_lt hz.1))
+  exact ⟨t,ht,((eq_div_iff (sub_pos.mpr hxy).ne').mp h).symm⟩
+
+theorem bracket (hm : 0 < m) (hn : m < n) {g x : ℝ} (hg : 0 < g)
+    (he : psi g m = psi g n) (hx : g < x) (hx1 : x ≤ 1) :
+    lower m n x < g ∧ g < upper m n x ∧
+    upper m n x - g < (x-g)/2 ∧ g - lower m n x < x-g := by
+  have hx0 := hg.trans hx
+  obtain ⟨r,hr,er⟩ := mean hm hn le_rfl hg (hx.le.trans hx1)
+  obtain ⟨s,hs,es⟩ := mean hm hn hg.le hx hx1
+  have hz := root_zero hm hn hg he
+  simp only [Hext, if_neg hg.ne', if_neg hx0.ne', if_true, hz, zero_sub, neg_neg,
+    sub_zero] at er es
+  have hU := UVal_pos hm hn
+  have hD := DVal_pos hm hn
+  have hsr := slope_strict hm hn hr.1 (hg.trans hs.1) (hr.2.trans hs.1)
+  have hxs := slope_strict hm hn (hg.trans hs.1) hx0 hs.2
+  have hrb := slope_range hm hn hr.1
+  have hsb := slope_range hm hn (hg.trans hs.1)
+  have hxb := slope_range hm hn hx0
+  have hS : 0 < slopeH m n x := by linarith only [hU,hxb.1]
+  have hH : 0 < Hval m n x := es.symm ▸ mul_pos (by linarith only [hU,hsb.1]) (sub_pos.mpr hx)
+  have hp := add_pos hD hH
+  have hgap := sub_pos.mpr hx
+  unfold lower upper
+  refine ⟨(div_lt_iff₀ hp).mpr ?_, ?_, ?_, ?_⟩
+  · rw [er, es]
+    nlinarith only [mul_lt_mul_of_pos_right hsr (mul_pos hg hgap)]
+  · rw [lt_sub_comm, div_lt_iff₀ hS, es, mul_comm]
+    exact mul_lt_mul_of_pos_left hxs hgap
+  · rw [sub_right_comm, sub_lt_comm, lt_div_iff₀ hS,es]
+    nlinarith only [mul_lt_mul_of_pos_right
+      (show slopeH m n x < 2*slopeH m n s by linarith only [hxb.2,hsb.1]) hgap]
+  · rw [sub_lt_comm, lt_div_iff₀ hp, er, es]
+    nlinarith only [mul_lt_mul_of_pos_right
+      (show slopeH m n s < 2*slopeH m n r by linarith only [hrb.1,hsb.2]) (mul_pos hg hgap),
+      mul_pos (by linarith only [hU,hsb.1] : 0 < slopeH m n s) (mul_pos hgap hgap)]
+
+theorem chord (hm : 0 < m) (hn : m < n) {g : ℝ} (hg : g ∈ Ioo (0:ℝ) 1)
+    (he : psi g m = psi g n) :
+    DVal m n / (DVal m n + LVal m n) < g := by
+  have h := (bracket hm hn hg.1 he hg.2 le_rfl).1
+  simpa only [lower, Hval_one hm hn, mul_one] using h
+end CrossingBounds
+#print axioms CrossingBounds.convex_log_ratio
+#print axioms CrossingBounds.bracket
+#print axioms CrossingBounds.chord
+```
