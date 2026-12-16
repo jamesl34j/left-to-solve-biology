@@ -2397,3 +2397,132 @@ end RationalPeak
 #print axioms RationalPeak.index_eq
 #print axioms RationalPeak.unique_peak
 ```
+
+## Direct comparison near the input
+
+FastPeak.lean implements the same mode rule without computing all intervening bits of the crossing. At precision k, consider the cell containing the rational r. Compare only its two endpoints to the crossing using the certified dyadic sign test, with the trivial outcomes at zero and at or beyond one. If the two answers agree, monotonicity fixes the answer for r. Otherwise double the depth and repeat, starting at eight bits. The distance between r and the irrational crossing is positive, so eventually the cell is too small to contain both. This proves termination. The exact variable-precision tests still use no approximation of the logarithm.
+
+The theorem fastPeak_correct verifies this implementation for every positive rational input. Separate Lean evaluations returned 2 and 1 on the close pair from #392, 10^60 at 1/(2 × 10^60), and 10^60 + 1 at 1/(2 × 10^60 + 2). They also returned 2 and 1 at the two endpoints of the narrow first-threshold bracket above. Compile RationalPeak.lean to RationalPeak.olean before running this block.
+
+```lean
+import RationalPeak
+namespace RationalPeak
+open LuriaCrossExt DyadicCheck
+
+/-- Include the two trivial branches at zero and at or beyond one. -/
+def before (m n k p : ℕ) := decide (p = 0) || test m n k p
+
+theorem before_iff {m n : ℕ} (hm : 0 < m) (hn : m < n)
+    {g : ℝ} (hg : g ∈ Set.Ioo (0:ℝ) 1) (he : psi g m = psi g n) (k p : ℕ) :
+    before m n k p = true ↔ point k p < g := by
+  have hm' : (0:ℝ) < m := by exact_mod_cast hm
+  have hn' : (m:ℝ) < n := by exact_mod_cast hn
+  by_cases hp : p = 0
+  · simp [before,hp,point,hg.1]
+  simp only [before,Bool.or_eq_true,decide_eq_true_eq,hp,false_or]
+  by_cases hk : p < 2^k
+  · have h := test_ok hm hn (Nat.pos_of_ne_zero hp) hk
+    have ht : 0 < point k p := by unfold point;positivity
+    split at h
+    next ht' =>
+      refine iff_of_true ht' ?_
+      rcases lt_trichotomy (point k p) g with h'|h'|h'
+      · exact h'
+      · rw [h',he] at h
+        exact (lt_irrefl _ h).elim
+      · exact (h.not_ge ((smaller_index_wins hm' hn' ht hg he).mpr h').le).elim
+    next ht' =>
+      exact iff_of_false ht' ((smaller_index_wins hm' hn' ht hg he).mp h).not_gt
+  · have hl : 1 ≤ point k p := by
+      unfold point
+      exact (one_le_div (by positivity)).mpr (by exact_mod_cast le_of_not_gt hk)
+    exact iff_of_false (by simp [test,hk]) (hg.2.trans_le hl).not_gt
+
+def bin (r : ℚ) (k : ℕ) := ⌊r*2^k⌋₊
+def depth (j : ℕ) := 8*2^j
+
+def agreed (m n : ℕ) (r : ℚ) (j : ℕ) : Bool :=
+  let k := depth j
+  before m n k (bin r k) == before m n k (bin r k+1)
+
+theorem encloses {r : ℚ} (hr : 0 < r) (k : ℕ) :
+    point k (bin r k) ≤ r ∧ (r:ℝ) < point k (bin r k + 1) ∧
+    point k (bin r k + 1) - point k (bin r k) = (1/2:ℝ)^k := by
+  unfold point bin
+  constructor
+  · rw [div_le_iff₀ (by positivity)]
+    exact_mod_cast (Nat.floor_le (show (0:ℚ) ≤ r*2^k by positivity))
+  constructor
+  · rw [lt_div_iff₀ (by positivity),Nat.cast_add,Nat.cast_one]
+    exact_mod_cast Nat.lt_floor_add_one (r*2^k)
+  · push_cast
+    rw [div_pow,one_pow]
+    ring
+
+theorem agree_exists {m n : ℕ} (hm : 0 < m) (hn : m < n) {r : ℚ} (hr : 0 < r) :
+    ∃ j, agreed m n r j = true := by
+  obtain ⟨g,hg,he,_⟩ := single_crossing (by exact_mod_cast hm : (0:ℝ) < m)
+    (by exact_mod_cast hn : (m:ℝ) < n)
+  have hne : (r:ℝ) ≠ g := fun h => irrational_root hm hn hg.1 he ⟨r,h⟩
+  obtain ⟨j,hj⟩ := exists_pow_lt_of_lt_one (abs_pos.mpr (sub_ne_zero.mpr hne))
+    (by norm_num : (1:ℝ)/2 < 1)
+  have hd : j ≤ depth j := by
+    unfold depth
+    have : j < 2^j := Nat.lt_two_pow_self
+    omega
+  have h := lt_of_le_of_lt (pow_le_pow_of_le_one (by norm_num : (0:ℝ) ≤ 1/2)
+    (by norm_num) hd) hj
+  obtain ⟨hl,hu,hw⟩ := encloses hr (depth j)
+  refine ⟨j,?_⟩
+  simp only [agreed,beq_iff_eq]
+  apply Bool.eq_iff_iff.mpr
+  rw [before_iff hm hn hg he,before_iff hm hn hg he]
+  rcases hne.lt_or_gt with lt|gt
+  · rw [abs_of_neg (sub_neg.mpr lt)] at h
+    exact iff_of_true (hl.trans_lt lt) (by linarith)
+  · rw [abs_of_pos (sub_pos.mpr gt)] at h
+    exact iff_of_false (not_lt.mpr (by linarith)) (gt.trans hu).not_gt
+
+def fastRight (m n : ℕ) (r : ℚ) : Bool :=
+  if h : 0 < m ∧ m < n ∧ 0 < r then
+    let k := depth (Nat.find (agree_exists h.1 h.2.1 h.2.2))
+    before m n k (bin r k)
+  else false
+
+theorem fastRight_eq {m n : ℕ} (hm : 0 < m) (hn : m < n) {r : ℚ} (hr : 0 < r) :
+    fastRight m n r = right m n r := by
+  obtain ⟨g,hg,he,_⟩ := single_crossing (by exact_mod_cast hm : (0:ℝ) < m)
+    (by exact_mod_cast hn : (m:ℝ) < n)
+  let j := Nat.find (agree_exists hm hn hr)
+  let k := depth j
+  have hs : agreed m n r j = true := Nat.find_spec (agree_exists hm hn hr)
+  have ha : before m n k (bin r k) = before m n k (bin r k+1) := by
+    simpa only [agreed,beq_iff_eq] using hs
+  obtain ⟨hl,hu,_⟩ := encloses hr k
+  unfold fastRight
+  rw [dif_pos (show 0 < m ∧ m < n ∧ 0 < r from ⟨hm,hn,hr⟩)]
+  change before m n k (bin r k) = right m n r
+  apply Bool.eq_iff_iff.mpr
+  rw [right_iff hm hn r hg he]
+  constructor
+  · rw [ha,before_iff hm hn hg he]
+    exact fun h => hu.trans h
+  · rw [before_iff hm hn hg he]
+    exact fun h => hl.trans_lt h
+
+def fastPeak (r : ℚ) : ℕ :=
+  let a := base r
+  if fastRight a (a+1) r then a+1 else a
+
+theorem fastPeak_correct {r : ℚ} (hr : 0 < r) :
+    1 ≤ fastPeak r ∧ ∀ n : ℕ, 1 ≤ n → n ≠ fastPeak r →
+      psi r n < psi r (fastPeak r) := by
+  have hh : fastPeak r = peak r := by
+    unfold fastPeak peak
+    simp only [fastRight_eq (base_bounds hr).1 (Nat.lt_succ_self (base r)) hr]
+  rw [hh]
+  exact unique_peak hr
+
+end RationalPeak
+#print axioms RationalPeak.fastPeak_correct
+```
