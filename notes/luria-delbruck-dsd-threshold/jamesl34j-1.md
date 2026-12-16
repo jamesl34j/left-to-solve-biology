@@ -2021,3 +2021,193 @@ end DyadicCheck
 #print axioms DyadicCheck.test_ok
 #print axioms DyadicCheck.correct
 ```
+
+## A short bracket for locating the mode
+
+For any real m>0 the positive crossing of m and m+1 satisfies
+
+    1/(2(m+1)) < g < 1/(2m).
+
+This weaker consequence of the more precise integer estimates in #392 also works at noninteger arguments. The following direct proof uses the chord inequality in ConvexLite and the upper bound from #794. It avoids series expansions.
+
+Write F(x) = x log(1+1/x). Its logarithmic derivative lies strictly between (1/x - 1/(x+1))/2 and 1/(x(2x+1)). The inequalities follow from the usual lower and upper rational estimates for log(1+1/x) proved below. Applying monotonicity on [m,n] yields U-L < 2D and 4mD < U+L. At n=m+1, the strict decrease of (2x+1) log(1+1/x) gives (2m+3)L < (2m+1)U, so D/(D+L) exceeds 1/(2(m+1)). The upper inequality follows directly from 2D/(L+U).
+
+Consequently the adjacent integer cutoffs separate the peaks into a pair of candidates near 1/(2g). Save this block as HalfIndex.lean after compiling ConvexLite.lean.
+
+```lean
+import ConvexLite
+namespace HalfIndex
+open LuriaCrossExt CrossingBounds Real Set
+noncomputable section
+
+theorem log_lower {x : ℝ} (hx : 0 < x) :
+    2/(2*x+1) < log (1+1/x) := by
+  let f := fun u : ℝ => log (1+u) - 2*u/(2+u)
+  have hd (u : ℝ) (hu : 0 ≤ u) : HasDerivAt f
+      (u^2/((1+u)*(2+u)^2)) u := by
+    have i := hasDerivAt_id' u
+    apply HasDerivAt.congr_deriv (((i.const_add 1).log (by positivity : (1:ℝ)+u ≠ 0)).sub
+      ((i.const_mul 2).div (i.const_add 2) (by positivity : (2:ℝ)+u ≠ 0)))
+    field_simp
+    ring
+  have hi : StrictMonoOn f (Ici 0) := by
+    apply strictMonoOn_of_deriv_pos (convex_Ici _) (fun u hu => (hd u hu).continuousAt.continuousWithinAt)
+    intro u hu
+    rw [interior_Ici,mem_Ioi] at hu
+    rw [(hd u hu.le).deriv]
+    positivity
+  have h := hi (mem_Ici.mpr le_rfl) (mem_Ici.mpr (by positivity : (0:ℝ) ≤ 1/x)) (by positivity)
+  have h0 : f 0 = 0 := by norm_num [f]
+  rw [h0] at h
+  unfold f at h
+  rw [sub_pos,show 2*(1/x)/(2+1/x)=2/(2*x+1) by field_simp] at h
+  exact h
+
+theorem log_upper {x : ℝ} (hx : 0 < x) :
+    log (1+1/x) < (2*x+1)/(2*x*(x+1)) := by
+  have hh : 0 < log (1+1/x) := log_pos (by linarith [one_div_pos.mpr hx])
+  have h := Real.self_lt_sinh_iff.mpr hh
+  rw [sinh_eq,exp_neg,exp_log (by positivity)] at h
+  apply h.trans_eq
+  field_simp
+  ring
+
+theorem a_deriv {x : ℝ} (hx : 0 < x) :
+    HasDerivAt aVal (-(1/(x*(x+1)))) x := by
+  have h := ((hasDerivAt_inv hx.ne').const_add (1:ℝ)).log (by positivity : 1+x⁻¹ ≠ 0)
+  unfold aVal
+  simp only [one_div]
+  apply HasDerivAt.congr_deriv h
+  field_simp
+
+def rate (x : ℝ) := (aVal x - 1/(x+1))/(x*aVal x)
+
+theorem fnpos {x : ℝ} (hx : 0 < x) : 0 < Fnval x := mul_pos hx (aVal_pos hx)
+
+theorem fn_deriv {x : ℝ} (hx : 0 < x) :
+    HasDerivAt (fun u => log (Fnval u)) (rate x) x :=
+  (hasDerivAt_Fnval x hx).log (fnpos hx).ne'
+
+theorem rate_lower {x : ℝ} (hx : 0 < x) :
+    1/x - 1/(x+1) < 2*rate x := by
+  have ha := aVal_pos hx
+  have ht : 2/(2*x+1) < aVal x := log_lower hx
+  unfold rate
+  field_simp at ht ⊢
+  nlinarith only [ht]
+
+theorem rate_upper {x : ℝ} (hx : 0 < x) :
+    rate x < 1/(x*(2*x+1)) := by
+  have ha := aVal_pos hx
+  have ht : aVal x < (2*x+1)/(2*x*(x+1)) := log_upper hx
+  unfold rate
+  field_simp at ht ⊢
+  nlinarith only [ht]
+
+theorem D_eq {m n : ℝ} (hm : 0 < m) (hn : m < n) :
+    DVal m n = log (Fnval n) - log (Fnval m) :=
+  Real.log_div (fnpos (hm.trans hn)).ne' (fnpos hm).ne'
+
+theorem lower_D {m n : ℝ} (hm : 0 < m) (hn : m < n) :
+    UVal m n - LVal m n < 2*DVal m n := by
+  let f := fun x => 2*log (Fnval x) - log x + log (x+1)
+  have hd (x : ℝ) (hx : 0 < x) :
+      HasDerivAt f (2*rate x - 1/x + 1/(x+1)) x := by
+    have h := hasDerivAt_id' x
+    exact (((fn_deriv hx).const_mul 2).sub (h.log hx.ne')).add
+      ((h.add_const 1).log (by positivity : x+1 ≠ 0))
+  have hi : StrictMonoOn f (Ioi 0) := by
+    refine strictMonoOn_of_deriv_pos (convex_Ioi _) (fun x hx =>
+      (hd x hx).continuousAt.continuousWithinAt) ?_
+    intro x hx
+    have hp : 0 < x := interior_subset hx
+    rw [(hd x hp).deriv]
+    linarith only [rate_lower hp]
+  have hs := hi hm (hm.trans hn) hn
+  unfold f at hs
+  unfold UVal LVal
+  rw [D_eq hm hn,log_div (hm.trans hn).ne' hm.ne',log_div (by linarith) (by positivity)]
+  linarith only [hs]
+
+theorem upper_D {m n : ℝ} (hm : 0 < m) (hn : m < n) :
+    4*m*DVal m n < UVal m n + LVal m n := by
+  let f := fun x => 4*m*log (Fnval x) - log x - log (x+1)
+  have hd (x : ℝ) (hx : 0 < x) :
+      HasDerivAt f (4*m*rate x - 1/x - 1/(x+1)) x := by
+    have h := hasDerivAt_id' x
+    exact (((fn_deriv hx).const_mul (4*m)).sub (h.log hx.ne')).sub
+      ((h.add_const 1).log (by positivity : x+1 ≠ 0))
+  have hi : StrictAntiOn f (Ici m) := by
+    refine strictAntiOn_of_deriv_neg (convex_Ici _) (fun x hx =>
+      (hd x (hm.trans_le hx)).continuousAt.continuousWithinAt) ?_
+    intro x hx
+    rw [interior_Ici,mem_Ioi] at hx
+    have hp := hm.trans hx
+    rw [(hd x hp).deriv]
+    have he : 4*m*rate x < 1/x + 1/(x+1) := by
+      calc
+        _ < 4*m*(1/(x*(2*x+1))) := mul_lt_mul_of_pos_left (rate_upper hp) (by positivity)
+        _ ≤ 4*x*(1/(x*(2*x+1))) := by gcongr
+        _ < _ := by field_simp; nlinarith
+    linarith only [he]
+  have hs := hi (mem_Ici.mpr le_rfl) (mem_Ici.mpr hn.le) hn
+  unfold f at hs
+  unfold UVal LVal
+  rw [D_eq hm hn,log_div (hm.trans hn).ne' hm.ne',log_div (by linarith) (by positivity)]
+  linarith only [hs]
+
+theorem weighted_log_strict :
+    StrictAntiOn (fun x => (2*x+1)*aVal x) (Ioi 0) := by
+  have hd (x : ℝ) (hx : 0 < x) : HasDerivAt (fun t => (2*t+1)*aVal t)
+      (2*aVal x - (2*x+1)/(x*(x+1))) x := by
+    apply HasDerivAt.congr_deriv ((((hasDerivAt_id' x).const_mul 2).add_const 1).mul (a_deriv hx))
+    ring
+  refine strictAntiOn_of_deriv_neg (convex_Ioi _) (fun x hx =>
+    (hd x hx).continuousAt.continuousWithinAt) ?_
+  intro x hx
+  have hp : 0 < x := interior_subset hx
+  rw [(hd x hp).deriv]
+  have ht : aVal x < (2*x+1)/(2*x*(x+1)) := log_upper hp
+  field_simp at ht ⊢
+  linarith only [ht]
+
+theorem root_bounds {m g : ℝ} (hm : 0 < m) (hg : g ∈ Ioo (0:ℝ) 1)
+    (he : psi g m = psi g (m+1)) :
+    1/(2*(m+1)) < g ∧ g < 1/(2*m) := by
+  have hn := lt_add_one m
+  have hL := LVal_pos hm hn
+  have hU := UVal_pos hm hn
+  have hD := DVal_pos hm hn
+  constructor
+  · refine lt_trans ?_ (chord hm hn hg he)
+    have hh := weighted_log_strict hm (hm.trans hn) hn
+    have hu : aVal m = UVal m (m+1) := by
+      unfold aVal UVal
+      rw [add_div, div_self hm.ne']
+    have hl : aVal (m+1) = LVal m (m+1) := by
+      unfold aVal LVal
+      rw [add_div (m+1) 1, div_self (by positivity : m+1 ≠ 0)]
+    dsimp only at hh
+    rw [hu,hl] at hh
+    rw [div_lt_div_iff₀ (by positivity) (by positivity)]
+    linarith only [hh,mul_lt_mul_of_pos_left (lower_D hm hn) (by positivity : 0 < 2*m+1)]
+  · obtain ⟨r,hr,_,hu,_,hb⟩ := single_crossing hm hn
+    rw [hu g hg he]
+    refine hb.trans ?_
+    rw [div_lt_div_iff₀ (by positivity) (by positivity)]
+    linarith only [upper_D hm hn]
+
+theorem gamma_bracket (i : ℕ) :
+    1/(2*((i:ℝ)+2)) < gamma i ∧ gamma i < 1/(2*((i:ℝ)+1)) := by
+  have hm : (0:ℝ) < i+1 := by positivity
+  have hn : (i:ℝ)+1 < i+2 := by linarith
+  obtain ⟨r,hr,he,_⟩ := single_crossing hm hn
+  have eq : r = gamma i := (Classical.choose_spec (gamma_i_unique i)).2 _ ⟨hr.1,he⟩
+  rw [← eq]
+  have h := root_bounds hm hr (by rw [show (i:ℝ)+1+1=i+2 by ring];exact he)
+  rwa [show (i:ℝ)+1+1=i+2 by ring] at h
+
+#print axioms HalfIndex.gamma_bracket
+end
+end HalfIndex
+```
