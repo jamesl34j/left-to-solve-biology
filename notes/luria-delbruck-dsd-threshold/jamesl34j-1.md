@@ -642,3 +642,159 @@ end ThresholdArithmetic
 #print axioms ThresholdArithmetic.rational_distinct
 
 ```
+
+## Ordering every pair of crossing exponents
+
+Write C(a,b) for the unique positive crossing exponent for real indices 0 < a < b. For 0 < a < b < c the strict order is
+
+    C(b,c) < C(a,c) < C(a,b).
+
+Consequently moving both endpoints right decreases the crossing even for overlapping intervals. This gives strict antitonicity of the entire integer threshold sequence, including desk subgoal 2. The Lean proof works directly from the single-crossing result in PR #794 by @mattbromage, which formalizes the argument from desk #9481 reviewed in #9507. It uses no series hypothesis.
+
+The index derivative multiplied by (x+1)^(g+1) equals (1-g) x (((x+1)/x)^(g+1)-1) - 1. Strict convexity of the power g+1 makes this strictly decreasing in x for 0 < g < 1. Rolle's theorem between two tied indices locates a peak. The derivative sign gives strict ascent and descent on the respective sides. Every interior index therefore beats both endpoints at their crossing, while every exterior index loses. Apply the crossing sign rule twice to obtain the displayed inequalities.
+
+To reproduce, save the Lean block from #794 at 22d90b64a5d28d283ed764949a98314e89518e16 as CrossBase.lean and compile it with lean -o CrossBase.olean CrossBase.lean. Include its directory on LEAN_PATH and compile this block as CrossingOrder.lean with the pinned toolchain. The dependency and this block passed locally with Lean 4.33.1.
+
+```lean
+import CrossBase
+
+/-!
+Ordering of all pairwise crossing exponents.
+Uses the definitions and single crossing theorem from @mattbromage, PR #794.
+-/
+noncomputable section
+namespace CrossingOrder
+open Real Set LuriaCrossExt
+
+/-- A positive multiple of the derivative with respect to the index x. -/
+def turn (g x : ℝ) := (1-g) * (x * (((x+1)/x)^(g+1)-1)) - 1
+
+theorem turn_strict {g : ℝ} (hg : 0 < g) (h1 : g < 1) :
+    StrictAntiOn (turn g) (Ioi 0) := by
+  intro x hx y hy hxy
+  change 0 < x at hx
+  change 0 < y at hy
+  have hp : 0 < x/y := div_pos hx hy
+  have hq : 0 < 1-x/y := sub_pos.mpr ((div_lt_one hy).mpr hxy)
+  have hs := (strictConvexOn_rpow (show 1 < g+1 by linarith)).2
+    (mem_Ici.mpr (show 0 ≤ (x+1)/x by positivity)) (mem_Ici.mpr zero_le_one)
+    (ne_of_gt ((one_lt_div hx).mpr (lt_add_one x))) hp hq (by ring)
+  simp only [smul_eq_mul, mul_one, one_rpow] at hs
+  rw [show x/y*((x+1)/x)+(1-x/y)=(y+1)/y by field_simp; ring] at hs
+  unfold turn
+  apply sub_lt_sub_right
+  apply mul_lt_mul_of_pos_left _ (by linarith)
+  field_simp at hs
+  linarith only [hs]
+
+theorem index_deriv (g : ℝ) {x : ℝ} (hx : 0 < x) :
+    HasDerivAt (psi g) (turn g x / (x+1)^(g+1)) x := by
+  have ht : 0 < x+1 := by positivity
+  have f := hasDerivAt_id' x
+  have hh := f.mul ((f.rpow_const (p := -g) (Or.inl hx.ne')).sub
+      ((f.add_const 1).rpow_const (p := -g) (Or.inl ht.ne')))
+  apply HasDerivAt.congr_deriv hh
+  simp only [Pi.sub_apply]
+  unfold turn
+  rw [div_rpow ht.le hx.le, rpow_add_one ht.ne', rpow_add_one hx.ne',
+      rpow_sub_one hx.ne', rpow_sub_one ht.ne', rpow_neg ht.le, rpow_neg hx.le]
+  have ha := rpow_pos_of_pos hx g
+  have hb := rpow_pos_of_pos ht g
+  field_simp
+  ring
+
+theorem continuous_index (g : ℝ) {x y : ℝ} (hx : 0 < x) :
+    ContinuousOn (psi g) (Icc x y) :=
+  fun _ ht => (index_deriv g (hx.trans_le ht.1)).continuousAt.continuousWithinAt
+
+theorem peak_between {g a b : ℝ} (hg : 0 < g) (h1 : g < 1)
+    (ha : 0 < a) (hab : a < b) (he : psi g a = psi g b) :
+    ∃ p ∈ Ioo a b, turn g p = 0 ∧
+      StrictMonoOn (psi g) (Ioc 0 p) ∧ StrictAntiOn (psi g) (Ici p) := by
+  obtain ⟨p,hp,hz⟩ := exists_deriv_eq_zero hab (continuous_index g ha) he
+  have hpos := ha.trans hp.1
+  rw [(index_deriv g hpos).deriv] at hz
+  have ht := (div_eq_zero_iff.mp hz).resolve_right (by positivity)
+  refine ⟨p,hp,ht,?_,?_⟩
+  · apply strictMonoOn_of_deriv_pos (convex_Ioc ..)
+    · exact fun _ hx => (index_deriv g hx.1).continuousAt.continuousWithinAt
+    intro x hx
+    rw [interior_Ioc] at hx
+    rw [(index_deriv g hx.1).deriv]
+    exact div_pos (ht ▸ turn_strict hg h1 hx.1 hpos hx.2 : 0 < turn g x)
+      (rpow_pos_of_pos (by linarith [hx.1]) _)
+  · apply strictAntiOn_of_deriv_neg (convex_Ici ..)
+    · exact fun _ hx => (index_deriv g (hpos.trans_le hx)).continuousAt.continuousWithinAt
+    intro x hx
+    rw [interior_Ici] at hx
+    have hx' := hpos.trans hx
+    rw [(index_deriv g hx').deriv]
+    have hs : turn g x < turn g p := turn_strict hg h1 hpos hx' hx
+    exact div_neg_of_neg_of_pos (hs.trans_eq ht) (by positivity)
+
+theorem shape {g a b : ℝ} (hg : g ∈ Ioo (0:ℝ) 1)
+    (ha : 0 < a) (hab : a < b) (he : psi g a = psi g b) :
+    (∀ x ∈ Ioo a b, psi g a < psi g x) ∧
+    (∀ x ∈ Ioi b, psi g x < psi g b) ∧
+    (∀ x ∈ Ioo 0 a, psi g x < psi g a) := by
+  obtain ⟨p,hp,_,hl,hr⟩ := peak_between hg.1 hg.2 ha hab he
+  refine ⟨?_,?_,?_⟩
+  · intro x hx
+    rcases le_total x p with h|h
+    · exact hl ⟨ha,hp.1.le⟩ ⟨ha.trans hx.1,h⟩ hx.1
+    · rw [he]
+      exact hr h hp.2.le hx.2
+  · intro x hx
+    exact hr hp.2.le (hp.2.trans hx).le hx
+  · intro x hx
+    exact hl ⟨hx.1,(hx.2.trans hp.1).le⟩ ⟨ha,hp.1.le⟩ hx.2
+
+/-- The crossing for any two distinct positive real indices in increasing order. -/
+def cross (a b : ℝ) (ha : 0 < a) (hab : a < b) :=
+  Classical.choose (single_crossing ha hab)
+
+theorem spec {a b : ℝ} (ha : 0 < a) (hab : a < b) :
+    cross a b ha hab ∈ Ioo (0:ℝ) 1 ∧
+    psi (cross a b ha hab) a = psi (cross a b ha hab) b :=
+  ⟨(Classical.choose_spec (single_crossing ha hab)).1,
+    (Classical.choose_spec (single_crossing ha hab)).2.1⟩
+
+theorem win {a b g : ℝ} (ha : 0 < a) (hab : a < b) (hg : 0 < g) :
+    psi g b < psi g a ↔ cross a b ha hab < g :=
+  smaller_index_wins ha hab hg (spec ha hab).1 (spec ha hab).2
+
+theorem interlace {a b c : ℝ} (ha : 0 < a) (hab : a < b) (hbc : b < c) :
+    cross b c (ha.trans hab) hbc < cross a c ha (hab.trans hbc) ∧
+    cross a c ha (hab.trans hbc) < cross a b ha hab := by
+  constructor
+  · obtain ⟨hg,he⟩ := spec ha (hab.trans hbc)
+    apply (win (ha.trans hab) hbc hg.1).mp
+    rw [← he]
+    exact (shape hg ha (hab.trans hbc) he).1 b ⟨hab,hbc⟩
+  · obtain ⟨hg,he⟩ := spec ha hab
+    apply (win ha (hab.trans hbc) hg.1).mp
+    rw [he]
+    exact (shape hg ha hab he).2.1 c hbc
+
+/-- Simultaneously shifting both indices right decreases the crossing, even
+    for overlapping intervals. -/
+theorem shift {a b c d : ℝ} (ha : 0 < a) (hab : a < b) (hcd : c < d)
+    (hac : a < c) (hbd : b < d) :
+    cross c d (ha.trans hac) hcd < cross a b ha hab :=
+  (interlace ha hac hcd).1.trans (interlace ha hab hbd).2
+
+theorem gamma_eq (i : ℕ) :
+    gamma i = cross ((i:ℝ)+1) ((i:ℝ)+2) (by positivity) (by linarith) := by
+  have hs := spec (show (0:ℝ) < i+1 by positivity) (show (i:ℝ)+1 < i+2 by linarith)
+  exact ((Classical.choose_spec (gamma_i_unique i)).2 _ ⟨hs.1.1,hs.2⟩).symm
+
+theorem gamma_strict : StrictAnti gamma := by
+  intro i j hij
+  have h : (i:ℝ) < j := by exact_mod_cast hij
+  rw [gamma_eq,gamma_eq]
+  exact shift _ _ _ (by linarith) (by linarith)
+end CrossingOrder
+#print axioms CrossingOrder.interlace
+#print axioms CrossingOrder.shift
+#print axioms CrossingOrder.gamma_strict
+```
