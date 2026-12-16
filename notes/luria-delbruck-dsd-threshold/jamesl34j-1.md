@@ -1870,3 +1870,154 @@ end DyadicCheck
 #print axioms DyadicCheck.exact_cell
 #print axioms DyadicCheck.complete
 ```
+
+## Total executable solver for every requested depth
+
+This final step removes both the requirement of guessing a cell number and the minimum depth condition. For any positive integer pair m < n and any natural k, including zero, the executable Lean function
+
+    DyadicCheck.solve m n k
+
+returns a natural p such that the unique positive crossing is strictly between p/2^k and (p+1)/2^k. In particular p may be zero. The width is exactly 2^(-k). The theorem DyadicCheck.correct proves this for the actual recursive function. The algorithm can be evaluated in Lean, for example with the command `#eval DyadicCheck.solve 1 2 20`, which returns 297560.
+
+At each node the test asks for the sign at the midpoint, a positive dyadic rational. By irrational_root equality is impossible. Whichever sign holds, the bound in separate guarantees that a sufficiently large scale resolves it. Nat.find searches over successively doubled scales, using resolution as its termination proof. The starting scale is a speed heuristic. No bound on runtime is claimed. The optional bounded Python helper above remains a distinct certificate generator.
+
+Compile Complete.lean to Complete.olean and use this block as Solver.lean.
+
+```lean
+import Complete
+/-! Executable total bisection with an adaptive precision search at each midpoint. -/
+namespace DyadicCheck
+open LuriaCrossExt Filter Topology
+
+def leftSign (m n s k p : ℕ) : Bool :=
+  less m n (cell s m k p).1 (cell s (m+1) k p).1 (cell s n k p).1 (cell s (n+1) k p).1
+
+theorem leftSign_ok {m n s k p : ℕ} (hm : 0 < m) (hn : 0 < n) (hp : p < 2^k)
+    (h : leftSign m n s k p = true) : psi (point k p) m < psi (point k p) n :=
+  less_ok (cell_ok s m hm k p hp).1 (cell_ok s (m+1) (by omega) k p hp).1
+    (cell_ok s n hn k p hp).1 (cell_ok s (n+1) (by omega) k p hp).1 h
+
+/-- Increase the exponent of the precision scale on each retry. -/
+def scale (m n k r : ℕ) := 2^(k+16+4*(m.log2+n.log2)+r)
+
+theorem sign_exists {m n k p : ℕ} (hm : 0 < m) (hn : 0 < n) (hp : p < 2^k)
+    (h : psi (point k p) m < psi (point k p) n) :
+    ∃ r, leftSign m n (scale m n k r) k p = true := by
+  have ht : Tendsto (fun r : ℕ => (scale m n k r : ℝ)) atTop atTop := by
+    have ha : Tendsto (fun r : ℕ => k+16+4*(m.log2+n.log2)+r) atTop atTop :=
+      tendsto_atTop_mono (fun i => Nat.le_add_left i _) tendsto_id
+    simpa [scale,Function.comp_def] using
+      (tendsto_pow_atTop_atTop_of_one_lt (show (1:ℝ) < 2 by norm_num)).comp ha
+  obtain ⟨r,hr⟩ := (ht.eventually (eventually_gt_atTop
+    (budget k m n (point k p) / (psi (point k p) n - psi (point k p) m)))).exists
+  let s := scale m n k r
+  exact ⟨r,separate (cell_tight s m hm k p hp).1 (cell_tight s (m+1) (by omega) k p hp).1
+    (cell_tight s n hn k p hp).1 (cell_tight s (n+1) (by omega) k p hp).1
+    ((div_lt_iff₀ (sub_pos.mpr h)).mp hr)⟩
+
+def resolved (m n k p r : ℕ) : Bool :=
+  leftSign m n (scale m n k r) k p || leftSign n m (scale m n k r) k p
+
+theorem resolution {m n k p : ℕ} (hm : 0 < m) (hn : m < n) (hp : 0 < p) (hk : p < 2^k) :
+    ∃ r, resolved m n k p r = true := by
+  have hi : psi (point k p) m ≠ psi (point k p) n := by
+    intro h
+    have hir := irrational_root hm hn (show 0 < point k p by unfold point; positivity) h
+    apply hir
+    refine ⟨(p:ℚ)/2^k,?_⟩
+    push_cast
+    rfl
+  rcases hi.lt_or_gt with h|h
+  · obtain ⟨r,hr⟩ := sign_exists hm (hm.trans hn) hk h
+    exact ⟨r,by simp [resolved,hr]⟩
+  · obtain ⟨r,hr⟩ := sign_exists (hm.trans hn) hm hk h
+    rw [show scale n m k r = scale m n k r by unfold scale; rw [Nat.add_comm n.log2 m.log2]] at hr
+    exact ⟨r,by simp [resolved,hr]⟩
+
+def test (m n k p : ℕ) : Bool :=
+  if h : 0 < m ∧ m < n ∧ 0 < p ∧ p < 2^k then
+    leftSign m n (scale m n k (Nat.find (resolution h.1 h.2.1 h.2.2.1 h.2.2.2))) k p
+  else false
+
+theorem test_ok {m n k p : ℕ} (hm : 0 < m) (hn : m < n) (hp : 0 < p) (hk : p < 2^k) :
+    if test m n k p then psi (point k p) m < psi (point k p) n
+    else psi (point k p) n < psi (point k p) m := by
+  have hh := Nat.find_spec (resolution hm hn hp hk)
+  rw [resolved,Bool.or_eq_true] at hh
+  unfold test
+  rw [dif_pos (show 0 < m ∧ m < n ∧ 0 < p ∧ p < 2^k from ⟨hm,hn,hp,hk⟩)]
+  split
+  next h => exact leftSign_ok hm (hm.trans hn) hk h
+  next h => exact leftSign_ok (hm.trans hn) hm hk (hh.resolve_left h)
+
+def solve (m n : ℕ) : ℕ → ℕ
+  | 0 => 0
+  | k+1 =>
+    let a := 2 * solve m n k
+    if test m n (k+1) (a+1) then a+1 else a
+
+theorem solve_lt (m n k : ℕ) : solve m n k < 2^k := by
+  induction k with
+  | zero => simp [solve]
+  | succ k ih =>
+    rw [solve, pow_succ]
+    split <;> omega
+
+
+theorem contains {m n : ℕ} (hm : 0 < m) (hn : m < n) {g : ℝ}
+    (hg : g ∈ Set.Ioo (0:ℝ) 1) (he : psi g m = psi g n) (k : ℕ) :
+    point k (solve m n k) < g ∧ g < point k (solve m n k+1) := by
+  have hm' : (0:ℝ) < m := by exact_mod_cast hm
+  have hn' : (m:ℝ) < n := by exact_mod_cast hn
+  induction k with
+  | zero => simpa [solve,point] using hg
+  | succ k ih =>
+    let q := solve m n k
+    have hq := solve_lt m n k
+    have hp : 0 < 2*q+1 := Nat.succ_pos _
+    have hk : 2*q+1 < 2^(k+1) := by rw [pow_succ]; unfold q; omega
+    have htest := test_ok hm hn hp hk
+    have pos : 0 < point (k+1) (2*q+1) := by unfold point; positivity
+    have even (a : ℕ) : point (k+1) (2*a) = point k a := by
+      unfold point
+      push_cast
+      rw [pow_succ]
+      ring
+    have odd : point (k+1) (2*q+1+1) = point k (q+1) := by
+      rw [show 2*q+1+1=2*(q+1) by omega, even]
+    rw [solve]
+    by_cases ht : test m n (k+1) (2*q+1) = true
+    · rw [if_pos ht] at htest ⊢
+      rw [odd]
+      refine ⟨?_,ih.2⟩
+      rcases lt_trichotomy (point (k+1) (2*q+1)) g with h|h|h
+      · exact h
+      · rw [h,he] at htest
+        exact (lt_irrefl _ htest).elim
+      · exact (htest.not_ge ((smaller_index_wins hm' hn' pos hg he).mpr h).le).elim
+    · rw [if_neg ht] at htest ⊢
+      rw [even]
+      exact ⟨ih.1,(smaller_index_wins hm' hn' pos hg he).mp htest⟩
+
+theorem correct {m n : ℕ} (hm : 0 < m) (hn : m < n) (k : ℕ) :
+    ∃ g : ℝ, 0 < g ∧ psi g m = psi g n ∧
+      (∀ t : ℝ, 0 < t → psi t m = psi t n → t = g) ∧
+      point k (solve m n k) < g ∧ g < point k (solve m n k+1) ∧
+      point k (solve m n k+1) - point k (solve m n k) = 1/(2:ℝ)^k := by
+  have hm' : (0:ℝ) < m := by exact_mod_cast hm
+  have hn' : (m:ℝ) < n := by exact_mod_cast hn
+  obtain ⟨g,hg,he,_⟩ := single_crossing hm' hn'
+  obtain ⟨hl,hu⟩ := contains hm hn hg he k
+  refine ⟨g,hg.1,he,?_,hl,hu,?_⟩
+  · intro t ht htie
+    apply (Hval_strictMonoOn hm' hn').injOn ht hg.1
+    rw [← log_ratio hm' hn' ht, ← log_ratio hm' hn' hg.1,htie,he,
+      div_self (psi_pos ht (hm'.trans hn')).ne',div_self (psi_pos hg.1 (hm'.trans hn')).ne']
+  · unfold point
+    push_cast
+    ring
+
+end DyadicCheck
+#print axioms DyadicCheck.test_ok
+#print axioms DyadicCheck.correct
+```
