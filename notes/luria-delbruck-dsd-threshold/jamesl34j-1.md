@@ -2211,3 +2211,189 @@ theorem gamma_bracket (i : ℕ) :
 end
 end HalfIndex
 ```
+
+## An executable exact mode for any positive rational exponent
+
+RationalPeak.peak takes a positive rational r and returns the unique positive integer maximizing the original sequence. The Lean theorem RationalPeak.unique_peak gives strict comparison against every other positive integer. This implements a variant of the two-candidate strategy of @dhirabhishek in #392 using the bracket above, a different starting integer, and adaptive separation by dyadic bisection.
+
+Set a = max(1, floor(1/(2r))). The adjacent cutoff bounds place the maximizing argument in {a,a+1}. Compare r with the crossing for a and a+1 by computing successively finer dyadic enclosures. That crossing is irrational, so the comparison terminates. If r is below the crossing return a+1. Otherwise return a. The number of distinct adjacent pairs tested is one. The required precision depends on the input, and this implementation prioritizes the proof over speed.
+
+The Lean evaluations of peak at 2837755261699677/10^16 and 2837755261699678/10^16 return 2 and 1, respectively. These are the two inputs from #392.
+
+Compile the Solver and HalfIndex files first. Use the earlier CrossingOrder block with its import changed from CrossBase to CrossLite and save it as OrderLite.lean. Then use GridMode with its import changed from CrossingOrder to OrderLite and save it as GridLite.lean. Compile both in order before compiling the following RationalPeak.lean. This keeps a single copy of the #794 definitions in the import graph.
+
+```lean
+import Solver
+import HalfIndex
+import GridLite
+/-! Computing the integer maximizer at any positive rational exponent. -/
+namespace RationalPeak
+open Filter LuriaCrossExt DyadicCheck CrossingOrder HalfIndex
+
+def base (r : ℚ) : ℕ := max 1 ⌊1/(2*r)⌋₊
+
+def lo (m n k : ℕ) := (solve m n k : ℚ)/2^k
+def hi (m n k : ℕ) := ((solve m n k:ℚ)+1)/2^k
+
+theorem bounds {m n : ℕ} (hm : 0 < m) (hn : m < n)
+    {g : ℝ} (hg : g ∈ Set.Ioo (0:ℝ) 1) (he : psi g m = psi g n) (k : ℕ) :
+    (lo m n k : ℝ) < g ∧ g < (hi m n k : ℝ) ∧
+    (hi m n k : ℝ) - lo m n k = 1 / (2:ℝ)^k := by
+  obtain ⟨hl,hu⟩ := contains hm hn hg he k
+  unfold lo hi
+  unfold point at hl hu
+  push_cast at hl hu ⊢
+  exact ⟨hl,hu,by ring⟩
+
+def outside (m n : ℕ) (r : ℚ) (k : ℕ) := r ≤ lo m n k ∨ hi m n k ≤ r
+
+instance (m n k : ℕ) (r : ℚ) : Decidable (outside m n r k) := by
+  unfold outside
+  infer_instance
+
+theorem separates {m n : ℕ} (hm : 0 < m) (hn : m < n) (r : ℚ) :
+    ∃ k, outside m n r k := by
+  obtain ⟨g,hg,he,_⟩ := single_crossing (by exact_mod_cast hm : (0:ℝ) < m)
+    (by exact_mod_cast hn : (m:ℝ) < n)
+  have hne : (r:ℝ) ≠ g := fun h => irrational_root hm hn hg.1 he ⟨r,h⟩
+  obtain ⟨k,hk⟩ := exists_pow_lt_of_lt_one (abs_pos.mpr (sub_ne_zero.mpr hne))
+    (by norm_num : (1:ℝ)/2 < 1)
+  rw [div_pow,one_pow] at hk
+  obtain ⟨hl,hu,hw⟩ := bounds hm hn hg he k
+  refine ⟨k,?_⟩
+  unfold outside
+  by_contra! h
+  have h1 : (lo m n k:ℝ) < r := by exact_mod_cast h.1
+  have h2 : (r:ℝ) < hi m n k := by exact_mod_cast h.2
+  exact hk.not_ge (abs_le.mpr ⟨by linarith, by linarith⟩)
+
+def right (m n : ℕ) (r : ℚ) : Bool :=
+  if h : 0 < m ∧ m < n then
+    decide (r ≤ lo m n (Nat.find (separates h.1 h.2 r)))
+  else false
+
+theorem right_iff {m n : ℕ} (hm : 0 < m) (hn : m < n) (r : ℚ)
+    {g : ℝ} (hg : g ∈ Set.Ioo (0:ℝ) 1) (he : psi g m = psi g n) :
+    right m n r = true ↔ (r:ℝ) < g := by
+  unfold right
+  rw [dif_pos (show 0 < m ∧ m < n from ⟨hm,hn⟩),decide_eq_true_eq]
+  let k := Nat.find (separates hm hn r)
+  have hs : outside m n r k := Nat.find_spec (separates hm hn r)
+  have h := bounds hm hn hg he k
+  constructor
+  · intro hr
+    exact (show (r:ℝ) ≤ lo m n k by exact_mod_cast hr).trans_lt h.1
+  intro hr
+  exact hs.resolve_right fun hh => hr.not_ge
+    (h.2.1.le.trans (show (hi m n k:ℝ) ≤ r by exact_mod_cast hh))
+
+def peak (r : ℚ) : ℕ :=
+  let a := base r
+  if right a (a+1) r then a+1 else a
+
+noncomputable def integers : Grid where
+  x i := (i:ℝ)+1
+  pos i := by positivity
+  inc := by intro i j hij; exact add_lt_add_left (by exact_mod_cast hij) _
+  away := tendsto_atTop_mono (fun i => le_add_of_nonneg_right zero_le_one) tendsto_natCast_atTop_atTop
+
+theorem cut_gamma (i : ℕ) : integers.cut i = gamma i := by
+  rw [gamma_eq]
+  unfold Grid.cut
+  simp only [integers,Nat.cast_add,Nat.cast_one,add_assoc,one_add_one_eq_two]
+
+theorem base_bounds {r : ℚ} (hr : 0 < r) :
+    1 ≤ base r ∧ 1/(2*(r:ℝ)) < (base r:ℝ)+1 ∧
+    (1 < base r → (base r:ℝ) ≤ 1/(2*(r:ℝ))) := by
+  have h0 : 0 < 1/(2*r) := by positivity
+  have hh : 1/(2*r) < (base r:ℚ)+1 :=
+    (Nat.lt_floor_add_one _).trans_le (add_le_add_left
+      (Nat.cast_le.mpr (le_max_right 1 _)) _)
+  refine ⟨le_max_left ..,by exact_mod_cast hh,?_⟩
+  intro hb
+  have ha : base r = ⌊1/(2*r)⌋₊ := by unfold base at *;omega
+  rw [ha]
+  exact_mod_cast Nat.floor_le h0.le
+
+
+theorem first_range {r : ℚ} (hr : 0 < r) :
+    let i := integers.first r (Rat.cast_pos.mpr hr)
+    base r ≤ i+1 ∧ i ≤ base r := by
+  let i := integers.first r (Rat.cast_pos.mpr hr)
+  obtain ⟨ha,hl,hu⟩ := base_bounds hr
+  have hp : (0:ℝ) < r := Rat.cast_pos.mpr hr
+  constructor
+  · change base r ≤ i+1
+    by_contra! h
+    have hh : i+2 ≤ base r := h
+    have hx : (i:ℝ)+2 ≤ base r := by exact_mod_cast hh
+    have hz := hx.trans (hu (by omega))
+    rw [le_div_iff₀ (by positivity)] at hz
+    have hf : integers.cut i ≤ r := integers.first_spec hp
+    rw [cut_gamma] at hf
+    have hg := (gamma_bracket i).1.trans_le hf
+    rw [div_lt_iff₀ (by positivity)] at hg
+    linarith only [hg,hz]
+  · rw [integers.first_le_iff,cut_gamma]
+    apply le_of_lt
+    refine (gamma_bracket _).2.trans ?_
+    rw [div_lt_iff₀ (by positivity)] at hl ⊢
+    linarith only [hl]
+
+theorem index_eq {r : ℚ} (hr : 0 < r) :
+    peak r = integers.first r (Rat.cast_pos.mpr hr) + 1 := by
+  let a := base r
+  have ha : 1 ≤ a := (base_bounds hr).1
+  let i := integers.first r (Rat.cast_pos.mpr hr)
+  obtain ⟨hl,hu⟩ := first_range hr
+  change a ≤ i+1 at hl
+  change i ≤ a at hu
+  have eq : integers.x (a-1) = (a:ℝ) := by
+    change ((a-1:ℕ):ℝ)+1=a
+    rw [Nat.cast_sub ha,Nat.cast_one,sub_add_cancel]
+  have eq' : integers.x (a-1+1) = ((a+1:ℕ):ℝ) := by
+    rw [Nat.sub_add_cancel ha]
+    simp [integers]
+  have he := integers.cut_tie (a-1)
+  rw [eq,eq'] at he
+  have hg : integers.cut (a-1) ∈ Set.Ioo (0:ℝ) 1 :=
+    (spec (integers.pos _) (integers.inc (Nat.lt_succ_self _))).1
+  have htest := right_iff ha (Nat.lt_succ_self a) r hg he
+  have hfirst : i ≤ a-1 ↔ integers.cut (a-1) ≤ r :=
+    integers.first_le_iff (Rat.cast_pos.mpr hr) _
+  change (if right a (a+1) r then a+1 else a) = i+1
+  split
+  next h =>
+    have hh := mt hfirst.mp (htest.mp h).not_ge
+    omega
+  next h =>
+    have hh := hfirst.mpr (le_of_not_gt (mt htest.mpr h))
+    omega
+
+theorem unique_peak {r : ℚ} (hr : 0 < r) :
+    1 ≤ peak r ∧ ∀ n : ℕ, 1 ≤ n → n ≠ peak r →
+      psi r n < psi r (peak r) := by
+  have hp : (0:ℝ) < r := Rat.cast_pos.mpr hr
+  let i := integers.first r hp
+  have he : peak r = i+1 := index_eq hr
+  have top : ∀ k, psi r (integers.x k) ≤ psi r (integers.x i) :=
+    (integers.maximizers hp i).mpr (Or.inl rfl)
+  have ha : 1 ≤ peak r := by omega
+  refine ⟨ha,?_⟩
+  intro n hn hne
+  have hh := top (n-1)
+  have h1 : integers.x (n-1) = n := by
+    change ((n-1:ℕ):ℝ)+1=n
+    rw [Nat.cast_sub hn,Nat.cast_one,sub_add_cancel]
+  have h2 : integers.x i = (peak r:ℝ) := by rw [he];simp [integers]
+  rw [h1,h2] at hh
+  refine lt_of_le_of_ne hh ?_
+  rcases lt_or_gt_of_ne hne with h|h
+  · exact ThresholdArithmetic.rational_distinct n (peak r) hn h r hr
+  · exact (ThresholdArithmetic.rational_distinct (peak r) n ha h r hr).symm
+
+end RationalPeak
+#print axioms RationalPeak.right_iff
+#print axioms RationalPeak.index_eq
+#print axioms RationalPeak.unique_peak
+```
