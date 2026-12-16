@@ -1334,3 +1334,168 @@ end CrossingBounds
 
 #print axioms CrossingBounds.estimate
 ```
+
+## Integer certificates for actual numerical brackets
+
+The following checker avoids logarithms, exponentials and floating point entirely. If DyadicCheck.accepts m n s k p is true, DyadicCheck.sound proves that the unique positive crossing of the two integer indices lies strictly between p / 2^k and (p+1) / 2^k. The scale s is an arbitrary positive integer. The proof includes the exact interval width.
+
+For each base x in {m,m+1,n,n+1} the checker tracks enclosing integers for s times x^(-g). At exponent zero use the singleton s. At exponent one use floor(s/x) and its successor. At a midpoint the scaled power is the geometric mean of the two endpoint values. Integer square roots of the products give outward bounds, adding one on the upper side. Reading the binary digits of p selects the correct cell. The checker needs strict separated bounds at both endpoints and rejects if they overlap. Its soundness does not depend on the method of finding p, the choice of precision, the correctness of an external search program, or the Newton convergence proof.
+
+Save this block as Dyadic.lean and compile against the same CrossLite.olean. The theorem is a statement about the checker for arbitrary inputs. An individual certificate also requires establishing that the checker returns true on its five integers.
+
+```lean
+import CrossLite
+import Mathlib.Data.Nat.Sqrt
+/-! An integer checker for brackets with dyadic endpoints. -/
+namespace DyadicCheck
+open LuriaCrossExt Real
+
+structure Box where
+  lo : ℕ
+  hi : ℕ
+  deriving Repr
+
+def mid (a b : Box) : Box :=
+  ⟨Nat.sqrt (a.lo*b.lo), Nat.sqrt (a.hi*b.hi)+1⟩
+
+def cell (s x : ℕ) : ℕ → ℕ → Box × Box
+  | 0, _ => (⟨s,s⟩, ⟨s/x, s/x+1⟩)
+  | k+1, p =>
+    let (a,b) := cell s x k (p/2)
+    if p%2 = 0 then (a,mid a b) else (mid a b,b)
+
+def less (m n : ℕ) (a b c d : Box) : Bool :=
+  decide (m*a.hi + n*d.hi < n*c.lo + m*b.lo)
+
+def accepts (m n s k p : ℕ) : Bool :=
+  let a := cell s m k p
+  let b := cell s (m+1) k p
+  let c := cell s n k p
+  let d := cell s (n+1) k p
+  decide (0 < m ∧ m < n ∧ 0 < s ∧ 0 < p ∧ p < 2^k) &&
+    less m n a.1 b.1 c.1 d.1 && less n m c.2 d.2 a.2 b.2
+
+def OK (s x : ℕ) (g : ℝ) (a : Box) : Prop :=
+  (a.lo:ℝ) ≤ s * (x:ℝ)^(-g) ∧ (s:ℝ) * (x:ℝ)^(-g) ≤ a.hi
+
+noncomputable def point (k p : ℕ) : ℝ := (p:ℝ) / 2^k
+
+theorem mid_ok {s x : ℕ} (hx : 0 < x) {g h : ℝ} {a b : Box}
+    (ha : OK s x g a) (hb : OK s x h b) : OK s x ((g+h)/2) (mid a b) := by
+  have hx' : (0:ℝ) < x := by exact_mod_cast hx
+  have he : ((s:ℝ)*(x:ℝ)^(-((g+h)/2)))^2 =
+      ((s:ℝ)*(x:ℝ)^(-g))*((s:ℝ)*(x:ℝ)^(-h)) := by
+    rw [mul_pow, ← Real.rpow_mul_natCast hx'.le, mul_mul_mul_comm,
+        ← Real.rpow_add hx', show -((g+h)/2)*((2:ℕ):ℝ) = -g + -h by push_cast; ring, sq]
+  have hl : ((mid a b).lo:ℝ)^2 ≤ (a.lo:ℝ)*b.lo := by
+    exact_mod_cast Nat.sqrt_le' (a.lo*b.lo)
+  have hu : (a.hi:ℝ)*b.hi < ((mid a b).hi:ℝ)^2 := by
+    exact_mod_cast Nat.lt_succ_sqrt' (a.hi*b.hi)
+  constructor
+  · apply le_of_pow_le_pow_left₀ (by decide : (2:ℕ) ≠ 0) (by positivity)
+    rw [he]
+    exact hl.trans (mul_le_mul ha.1 hb.1 (by positivity) (by positivity))
+  · apply le_of_pow_le_pow_left₀ (by decide : (2:ℕ) ≠ 0) (by positivity)
+    rw [he]
+    exact (mul_le_mul ha.2 hb.2 (by positivity) (by positivity)).trans hu.le
+
+theorem cell_ok (s x : ℕ) (hx : 0 < x) (k p : ℕ) (hp : p < 2^k) :
+    OK s x (point k p) (cell s x k p).1 ∧
+    OK s x (point k (p+1)) (cell s x k p).2 := by
+  induction k generalizing p with
+  | zero =>
+    rw [pow_zero] at hp
+    have h : p = 0 := by omega
+    subst p
+    have hx' : (0:ℝ) < x := by exact_mod_cast hx
+    constructor
+    · simp [OK,cell,point]
+    · simp only [cell,OK,point,Nat.cast_add,Nat.cast_one,zero_add,pow_zero,div_one,
+        Real.rpow_neg hx'.le, Real.rpow_one, ← div_eq_mul_inv]
+      constructor
+      · rw [le_div_iff₀ hx']
+        exact_mod_cast Nat.div_mul_le_self s x
+      · rw [div_le_iff₀ hx']
+        exact_mod_cast (Nat.lt_mul_div_succ s hx).le.trans_eq (Nat.mul_comm _ _)
+  | succ k ih =>
+    rw [pow_succ] at hp
+    obtain ⟨ha,hb⟩ := ih (p/2) (by omega)
+    have hm := mid_ok hx ha hb
+    have he (q : ℕ) : point (k+1) (2*q) = point k q := by
+      unfold point
+      push_cast
+      rw [pow_succ]
+      ring
+    have ho (q : ℕ) : point (k+1) (2*q+1) = (point k q + point k (q+1))/2 := by
+      unfold point
+      push_cast
+      rw [pow_succ]
+      ring
+    rw [cell]
+    by_cases h : p%2=0
+    · simp only [if_pos h]
+      rw [show point (k+1) p = point k (p/2) by rw [← he];congr 1;omega,
+          show point (k+1) (p+1) = (point k (p/2) + point k (p/2+1))/2 by rw [← ho];congr 1;omega]
+      exact ⟨ha,hm⟩
+    · simp only [if_neg h]
+      rw [show point (k+1) p = (point k (p/2) + point k (p/2+1))/2 by rw [← ho];congr 1;omega,
+          show point (k+1) (p+1) = point k (p/2+1) by rw [← he];congr 1;omega]
+      exact ⟨hm,hb⟩
+
+theorem less_ok {s m n : ℕ} {g : ℝ} {a b c d : Box}
+    (ha : OK s m g a) (hb : OK s (m+1) g b) (hc : OK s n g c) (hd : OK s (n+1) g d)
+    (h : less m n a b c d = true) : psi g m < psi g n := by
+  have hh : (m:ℝ)*a.hi + n*d.hi < (n:ℝ)*c.lo + m*b.lo := by
+    exact_mod_cast of_decide_eq_true h
+  have h1 := mul_le_mul_of_nonneg_left ha.2 (Nat.cast_nonneg (α := ℝ) m)
+  have h2 := mul_le_mul_of_nonneg_left hb.1 (Nat.cast_nonneg (α := ℝ) m)
+  have h3 := mul_le_mul_of_nonneg_left hc.1 (Nat.cast_nonneg (α := ℝ) n)
+  have h4 := mul_le_mul_of_nonneg_left hd.2 (Nat.cast_nonneg (α := ℝ) n)
+  push_cast at h2 h4
+  by_contra! hn
+  have hm := mul_le_mul_of_nonneg_left hn (Nat.cast_nonneg (α := ℝ) s)
+  unfold psi at hm
+  linarith only [hh,h1,h2,h3,h4,hm]
+
+theorem signs {s m n k p : ℕ} (h : accepts m n s k p = true) :
+    0 < m ∧ m < n ∧ 0 < p ∧ p < 2^k ∧
+    psi (point k p) m < psi (point k p) n ∧
+    psi (point k (p+1)) n < psi (point k (p+1)) m := by
+  simp only [accepts,Bool.and_eq_true,decide_eq_true_eq] at h
+  obtain ⟨⟨⟨hm,hn,_,hp,hk⟩,hl⟩,hu⟩ := h
+  have A := cell_ok s m hm k p hk
+  have B := cell_ok s (m+1) (by omega) k p hk
+  have C := cell_ok s n (by omega) k p hk
+  have D := cell_ok s (n+1) (by omega) k p hk
+  exact ⟨hm,hn,hp,hk,less_ok A.1 B.1 C.1 D.1 hl,less_ok C.2 D.2 A.2 B.2 hu⟩
+
+theorem sound {s m n k p : ℕ} (h : accepts m n s k p = true) :
+    ∃ g ∈ Set.Ioo (point k p) (point k (p+1)),
+      psi g m = psi g n ∧
+      (∀ t : ℝ, 0 < t → psi t m = psi t n → t = g) ∧
+      point k (p+1) - point k p = 1 / (2:ℝ)^k := by
+  obtain ⟨hm,hn,hp,_,hl,hu⟩ := signs h
+  have hm' : (0:ℝ) < m := by exact_mod_cast hm
+  have hn' : (m:ℝ) < n := by exact_mod_cast hn
+  obtain ⟨g,hg,he,_⟩ := single_crossing hm' hn'
+  have uniq : ∀ t : ℝ, 0 < t → psi t m = psi t n → t = g := by
+    intro t ht htie
+    apply (Hval_strictMonoOn hm' hn').injOn ht hg.1
+    rw [← log_ratio hm' hn' ht, ← log_ratio hm' hn' hg.1,htie,he,
+      div_self (psi_pos ht (hm'.trans hn')).ne',div_self (psi_pos hg.1 (hm'.trans hn')).ne']
+  refine ⟨g,⟨?_,?_⟩,he,uniq,?_⟩
+  · have h0 : 0 < point k p := by unfold point; positivity
+    rcases lt_trichotomy (point k p) g with a|a|a
+    · exact a
+    · rw [a,he] at hl
+      exact (lt_irrefl _ hl).elim
+    · exact (hl.not_ge ((smaller_index_wins hm' hn' h0 hg he).mpr a).le).elim
+  · exact (smaller_index_wins hm' hn' (by unfold point; positivity) hg he).mp hu
+  · unfold point
+    push_cast
+    ring
+
+end DyadicCheck
+#print axioms DyadicCheck.cell_ok
+#print axioms DyadicCheck.sound
+```
