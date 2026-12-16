@@ -1771,3 +1771,102 @@ end DyadicCheck
 #print axioms DyadicCheck.cell_tight
 #print axioms DyadicCheck.eventually_accepts
 ```
+
+## Existence and uniqueness of arbitrarily fine certificates
+
+For every pair of positive integer indices m < n, at every sufficiently large depth k there is exactly one cell number p for which the checker accepts at every sufficiently large scale s. The accepted interval contains the unique positive root and has exact width 2^(-k). In fact any k with 2^k times the root at least one suffices.
+
+The proof joins the two independent arguments in this note. A crossing cannot be dyadic because the earlier radical argument rules out all rational exponents. Taking the floor of 2^k times the root therefore puts it strictly inside a cell. Strict endpoint signs imply eventual acceptance by the rounding estimate. Soundness and disjoint interiors give uniqueness. This is a completeness theorem for certificates. It does not promise that a particular bounded search will find one within a preset resource limit.
+
+Compile ErrorBound.lean to ErrorBound.olean. Save the earlier ThresholdArithmetic block containing rational_distinct as ArithmeticLite.lean, replacing its first import line by the following imports, then compile to ArithmeticLite.olean. The proof below is Complete.lean.
+
+```lean
+import CrossLite
+import Mathlib.FieldTheory.AlgebraicClosure
+import Mathlib.FieldTheory.Galois.Infinite
+import Mathlib.Analysis.Complex.Polynomial.Basic
+import Mathlib.NumberTheory.Real.Irrational
+```
+
+```lean
+import ErrorBound
+import ArithmeticLite
+
+namespace DyadicCheck
+open Real LuriaCrossExt Filter Topology
+
+theorem irrational_root {m n : ℕ} (hm : 0 < m) (hn : m < n) {g : ℝ}
+    (hg : 0 < g) (he : psi g m = psi g n) : Irrational g := by
+  rintro ⟨r,hr⟩
+  subst g
+  exact ThresholdArithmetic.rational_distinct m n hm hn r (Rat.cast_pos.mp hg) he
+
+theorem disjoint {k p q : ℕ} {g : ℝ}
+    (hp : g ∈ Set.Ioo (point k p) (point k (p+1)))
+    (hq : g ∈ Set.Ioo (point k q) (point k (q+1))) : p = q := by
+  have hmono : Monotone (point k) := fun _ _ hab =>
+    div_le_div_of_nonneg_right (by exact_mod_cast hab) (by positivity)
+  rcases lt_trichotomy p q with h|h|h
+  · exact ((hp.2.trans_le (hmono h)).not_ge hq.1.le).elim
+  · exact h
+  · exact ((hq.2.trans_le (hmono h)).not_ge hp.1.le).elim
+
+theorem exact_cell {m n : ℕ} (hm : 0 < m) (hn : m < n) {g : ℝ}
+    (hg : g ∈ Set.Ioo (0:ℝ) 1) (he : psi g m = psi g n) (k : ℕ)
+    (hk : 1 ≤ g * (2:ℝ)^k) :
+    ∀ᶠ s : ℕ in atTop, accepts m n s k ⌊g * (2:ℝ)^k⌋₊ = true := by
+  let p := ⌊g * (2:ℝ)^k⌋₊
+  have hp : 0 < p := Nat.floor_pos.mpr hk
+  have hm' : (0:ℝ) < m := by exact_mod_cast hm
+  have hn' : (m:ℝ) < n := by exact_mod_cast hn
+  have hi := irrational_root hm hn hg.1 he
+  have hl : (p:ℝ) ≤ g * (2:ℝ)^k := Nat.floor_le (by linarith)
+  have hp' : p < 2^k := by
+    have h := hl.trans_lt (mul_lt_mul_of_pos_right hg.2 (by positivity : 0 < (2:ℝ)^k))
+    rw [one_mul] at h
+    exact_mod_cast h
+  have ht : point k p < g := by
+    refine lt_of_le_of_ne ((div_le_iff₀ (by positivity : 0 < (2:ℝ)^k)).mpr hl) ?_
+    intro h
+    apply hi
+    refine ⟨(p:ℚ)/2^k,?_⟩
+    push_cast
+    exact h
+  have hu : g < point k (p+1) := by
+    unfold point
+    rw [lt_div_iff₀ (by positivity),Nat.cast_add,Nat.cast_one]
+    exact Nat.lt_floor_add_one _
+  have hpos : 0 < point k p := by unfold point; positivity
+  apply eventually_accepts hm hn hp hp'
+  · apply lt_of_le_of_ne
+    · exact le_of_not_gt fun h => ht.not_ge ((smaller_index_wins hm' hn' hpos hg he).mp h).le
+    · intro e
+      have hh := Hval_strictMonoOn hm' hn' hpos hg.1 ht
+      rw [← log_ratio hm' hn' hpos, ← log_ratio hm' hn' hg.1, he, e,
+        div_self (psi_pos hpos (hm'.trans hn')).ne',
+        div_self (psi_pos hg.1 (hm'.trans hn')).ne'] at hh
+      exact lt_irrefl _ hh
+  · exact (smaller_index_wins hm' hn' (hg.1.trans hu) hg he).mpr hu
+
+theorem complete {m n : ℕ} (hm : 0 < m) (hn : m < n) :
+    ∀ᶠ k : ℕ in atTop, ∃! p : ℕ, ∀ᶠ s : ℕ in atTop, accepts m n s k p = true := by
+  have hm' : (0:ℝ) < m := by exact_mod_cast hm
+  have hn' : (m:ℝ) < n := by exact_mod_cast hn
+  obtain ⟨g,hg,he,_⟩ := single_crossing hm' hn'
+  have ht := tendsto_pow_atTop_atTop_of_one_lt (show (1:ℝ) < 2 by norm_num)
+  filter_upwards [ht.eventually (eventually_ge_atTop (1/g))] with k hk
+  have h : 1 ≤ g*(2:ℝ)^k := by rw [mul_comm]; exact (div_le_iff₀ hg.1).mp hk
+  have ha := exact_cell hm hn hg he k h
+  refine ⟨_,ha,?_⟩
+  intro q hq
+  obtain ⟨s,hs⟩ := (ha.and hq).exists
+  obtain ⟨u,hu,_,uu,_⟩ := sound hs.1
+  obtain ⟨v,hv,_,vv,_⟩ := sound hs.2
+  rw [← uu g hg.1 he] at hu
+  rw [← vv g hg.1 he] at hv
+  exact disjoint hv hu
+end DyadicCheck
+#print axioms DyadicCheck.irrational_root
+#print axioms DyadicCheck.exact_cell
+#print axioms DyadicCheck.complete
+```
