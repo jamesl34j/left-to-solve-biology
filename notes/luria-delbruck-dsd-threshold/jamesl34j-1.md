@@ -1149,3 +1149,188 @@ end CrossingBounds
 #print axioms CrossingBounds.bracket
 #print axioms CrossingBounds.chord
 ```
+
+## A uniform quadratic error bound
+
+For every real pair 1 ≤ m < n, let g denote its crossing. Start at x(0) = 1 and apply the tangent update x(k+1) = upper(x(k)). In exact real arithmetic the Lean theorem CrossingBounds.estimate proves
+
+    0 < x(k)-g < 1 / 24^(2^k-1).
+
+Four updates therefore give absolute error below 2 × 10^(-21) for every such pair, including all adjacent integer thresholds. This bounds the exact iteration only. A numerical implementation must separately certify evaluation and rounding.
+
+The curvature estimate in #9507 suggests the coefficient K = (a²-b²)/12, with a = log(1+1/m) and b = log(1+1/n). Here is a short route to the bound H'' < K. For z>0, sinh(z)^3 exceeds 3(z cosh(z)-sinh(z)) since the derivative of their difference is 3 sinh(z)(sinh(z) cosh(z)-z)>0. Consequently, at fixed positive exponent u the function
+
+    t ↦ (t / (2 sinh(ut/2)))² + t²/12
+
+is strictly increasing. Comparing at b and a proves the curvature bound. Now 2L ≥ U for m ≥ 1 by (mn-1)(n-m) ≥ 0. Along with a+b < 3/2, this gives 24K < L+U. A Taylor bound at the upper point x gives upper(x)-g < K (x-g)²/(2 H'(x)) < (x-g)²/24. Induction completes the proof.
+
+Compile ConvexLite.lean with lean -o ConvexLite.olean ConvexLite.lean before compiling this block as Curvature.lean.
+
+```lean
+import Mathlib.Analysis.Complex.ExponentialBounds
+import ConvexLite
+noncomputable section
+namespace CrossingBounds
+open LuriaCrossExt Real Set Topology Filter
+
+private theorem gap (x : ℝ) (hx : 0 < x) :
+    3*(x*cosh x - sinh x) < (sinh x)^3 := by
+  let f : ℝ → ℝ := fun t => (sinh t)^3 - 3*(t*cosh t - sinh t)
+  have hf (t : ℝ) : HasDerivAt f (3*sinh t*(sinh t*cosh t-t)) t := by
+    apply HasDerivAt.congr_deriv (((Real.hasDerivAt_sinh t).pow 3).sub
+      ((((hasDerivAt_id' t).mul (Real.hasDerivAt_cosh t)).sub (Real.hasDerivAt_sinh t)).const_mul 3))
+    norm_num
+    ring
+  have hs : StrictMonoOn f (Ici 0) := by
+    apply strictMonoOn_of_deriv_pos (convex_Ici ..) (fun t _ => (hf t).continuousAt.continuousWithinAt)
+    intro t ht
+    rw [interior_Ici,mem_Ioi] at ht
+    rw [(hf t).deriv]
+    have hq := Real.self_lt_sinh_iff.mpr (show 0 < 2*t by positivity)
+    rw [Real.sinh_two_mul] at hq
+    exact mul_pos (mul_pos (by norm_num) (Real.sinh_pos_iff.mpr ht)) (by linarith only [hq])
+  have hn := hs (mem_Ici.mpr le_rfl) (mem_Ici.mpr hx.le) hx
+  simpa [f,sub_pos] using hn
+
+private theorem weight_sq_deriv {g t : ℝ} (hg : 0 < g) (ht : 0 < t) :
+    HasDerivAt (fun a => (weight g a)^2)
+      (-(t/2) * ((g*t/2)*cosh (g*t/2) - sinh (g*t/2)) / sinh (g*t/2)^3) t := by
+  have h := hasDerivAt_id' t
+  have hs := Real.sinh_pos_iff.mpr (show 0 < g*t/2 by positivity)
+  have hd := ((((h.const_mul g).div_const 2).sinh).const_mul 2)
+  have hh := (h.div hd (by positivity : 2*sinh (g*t/2) ≠ 0)).pow 2
+  apply HasDerivAt.congr_deriv hh
+  norm_num
+  field_simp
+  ring
+
+theorem curvature_bound {m n g : ℝ} (hm : 0 < m) (hn : m < n) (hg : 0 < g) :
+    bend m n g < ((aVal m)^2 - (bVal n)^2)/12 := by
+  let f := fun t : ℝ => (weight g t)^2 + t^2/12
+  have hf (t : ℝ) (ht : 0 < t) : HasDerivAt f
+      (-(t/2) * ((g*t/2)*cosh (g*t/2) - sinh (g*t/2)) / sinh (g*t/2)^3 + t/6) t := by
+    apply HasDerivAt.congr_deriv ((weight_sq_deriv hg ht).add (((hasDerivAt_id' t).pow 2).div_const 12))
+    norm_num
+    ring
+  have hinc : StrictMonoOn f (Ioi 0) := by
+    refine strictMonoOn_of_deriv_pos (convex_Ioi _) (fun t ht => (hf t ht).continuousAt.continuousWithinAt) ?_
+    intro t ht
+    have hp : 0 < t := interior_subset ht
+    rw [(hf t hp).deriv]
+    have hz : 0 < g*t/2 := by positivity
+    have hh := Real.sinh_pos_iff.mpr hz
+    rw [neg_mul,neg_div,neg_add_eq_sub,sub_pos,div_lt_iff₀ (by positivity)]
+    linarith only [mul_lt_mul_of_pos_left (gap _ hz) hp]
+  have hs := hinc (bVal_pos (hm.trans hn)) (aVal_pos hm) (aVal_lt_bVal hm hn)
+  unfold f at hs
+  unfold bend
+  linarith only [hs]
+
+variable {m n g x : ℝ}
+
+def cap (m n : ℝ) := ((aVal m)^2 - (bVal n)^2)/12
+
+theorem slope_change (hm : 0 < m) (hn : m < n) (hg : 0 < g) (hx : g < x) :
+    slopeH m n x - slopeH m n g < cap m n * (x-g) := by
+  obtain ⟨t,ht,he⟩ := exists_hasDerivAt_eq_slope (slopeH m n) (bend m n) hx
+    (fun _ h => (slope_deriv hm hn (hg.trans_le h.1)).continuousAt.continuousWithinAt)
+    (fun _ h => slope_deriv hm hn (hg.trans h.1))
+  apply (div_lt_iff₀ (sub_pos.mpr hx)).mp
+  rw [← he]
+  exact curvature_bound hm hn (hg.trans ht.1)
+
+theorem taylor (hm : 0 < m) (hn : m < n) (hg : 0 < g) (hx : g < x) :
+    (x-g)*slopeH m n x - (Hval m n x - Hval m n g) < cap m n / 2 * (x-g)^2 := by
+  let f := fun t => Hval m n t - slopeH m n x * t - cap m n / 2 * (x-t)^2
+  have hf (t : ℝ) (ht : 0 < t) : HasDerivAt f
+      (slopeH m n t - slopeH m n x + cap m n * (x-t)) t := by
+    have hi := hasDerivAt_id' t
+    apply HasDerivAt.congr_deriv (((Hval_hasDerivAt hm hn ht).sub
+      (hi.const_mul (slopeH m n x))).sub (((hi.const_sub x).pow 2).const_mul (cap m n / 2)))
+    unfold slopeH
+    norm_num
+    ring
+  have hi : StrictMonoOn f (Icc g x) := by
+    apply strictMonoOn_of_deriv_pos (convex_Icc ..) (fun _ ht =>
+      (hf _ (hg.trans_le ht.1)).continuousAt.continuousWithinAt)
+    intro t ht
+    rw [interior_Icc] at ht
+    have hp := hg.trans ht.1
+    rw [(hf t hp).deriv]
+    linarith only [slope_change hm hn hp ht.2]
+  have he := hi (left_mem_Icc.mpr hx.le) (right_mem_Icc.mpr hx.le) hx
+  unfold f at he
+  linarith only [he]
+
+theorem ratio_bound (hm : 1 ≤ m) (hn : m < n) :
+    24 * cap m n < LVal m n + UVal m n := by
+  have h0 : 0 < m := by linarith
+  have h1 := h0.trans hn
+  have ha : aVal m < 3/4 := by
+    have he : 1 + 1/m ≤ 2 := by linarith only [(div_le_one h0).mpr hm]
+    exact (Real.log_le_log (by positivity) he).trans_lt (by linarith only [log_two_lt_d9])
+  have hb := aVal_lt_bVal h0 hn
+  have hu : UVal m n ≤ 2*LVal m n := by
+    unfold UVal LVal
+    rw [show 2*log ((n+1)/(m+1)) = log (((n+1)/(m+1))^2) by rw [Real.log_pow];norm_num]
+    apply Real.log_le_log (by positivity)
+    field_simp
+    have hmn : 1 ≤ m*n := one_le_mul_of_one_le_of_one_le hm (hm.trans hn.le)
+    nlinarith only [mul_nonneg (sub_nonneg.mpr hmn) (sub_nonneg.mpr hn.le)]
+  have he := U_add_b_sub_a h0 hn
+  unfold cap
+  nlinarith only [hu,he,mul_pos (sub_pos.mpr hb)
+    (show 0 < 3/2-(aVal m+bVal n) by linarith only [ha,hb])]
+
+theorem quadratic (hm : 1 ≤ m) (hn : m < n) (hg : 0 < g) (he : psi g m = psi g n)
+    (hx : g < x) :
+    upper m n x - g < (x-g)^2 / 24 := by
+  have h0 : 0 < m := by linarith
+  have hs := slope_sandwich h0 hn (hg.trans hx)
+  rw [Hval_deriv h0 hn (hg.trans hx)] at hs
+  have hp : 0 < slopeH m n x := by
+    unfold slopeH
+    linarith only [hs.1, LVal_pos h0 hn,UVal_pos h0 hn]
+  have hk : cap m n / 2 < slopeH m n x / 24 := by
+    unfold slopeH
+    linarith only [hs.1,ratio_bound hm hn]
+  have ht := taylor h0 hn hg hx
+  rw [root_zero h0 hn hg he,sub_zero] at ht
+  unfold upper
+  rw [sub_right_comm,sub_lt_comm,lt_div_iff₀ hp]
+  linarith only [ht,mul_lt_mul_of_pos_right hk (pow_pos (sub_pos.mpr hx) 2)]
+
+def iterate (m n : ℝ) : ℕ → ℝ
+  | 0 => 1
+  | k+1 => upper m n (iterate m n k)
+
+theorem estimate (hm : 1 ≤ m) (hn : m < n) (hg : g ∈ Ioo (0:ℝ) 1)
+    (he : psi g m = psi g n) (k : ℕ) :
+    g < iterate m n k ∧ iterate m n k ≤ 1 ∧
+    iterate m n k - g < 1 / (24:ℝ) ^ (2^k-1 : ℕ) := by
+  have h0 : 0 < m := by linarith
+  induction k with
+  | zero =>
+    simp only [iterate,pow_zero, Nat.sub_self, div_one]
+    exact ⟨hg.2,le_rfl,sub_lt_self _ hg.1⟩
+  | succ k ih =>
+    obtain ⟨hx, h1, hδ⟩ := ih
+    have h := bracket h0 hn hg.1 he hx h1
+    rw [iterate]
+    refine ⟨h.2.1,by linarith only [h.2.2.1,h1,hg.2], ?_⟩
+    apply (quadratic hm hn hg.1 he hx).trans
+    have ht := pow_lt_pow_left₀ hδ (sub_nonneg.mpr hx.le) (show (2:ℕ) ≠ 0 by decide)
+    refine (div_lt_div_of_pos_right ht (by norm_num : (0:ℝ)<24)).trans_eq ?_
+    have hv : 2^(k+1)-1 = (2^k-1)*2+1 := by
+      rw [pow_succ]
+      have : 0 < (2:ℕ)^k := by positivity
+      omega
+    rw [hv,pow_succ (24:ℝ) ((2^k-1)*2),pow_mul,div_pow,one_pow]
+    field_simp
+
+end CrossingBounds
+#print axioms CrossingBounds.curvature_bound
+#print axioms CrossingBounds.quadratic
+
+#print axioms CrossingBounds.estimate
+```
