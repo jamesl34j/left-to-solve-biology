@@ -1499,3 +1499,112 @@ end DyadicCheck
 #print axioms DyadicCheck.cell_ok
 #print axioms DyadicCheck.sound
 ```
+
+## Kernel-checked example for the first threshold
+
+For indices 1 and 2, the first positive crossing lies strictly between
+
+    0.283775526169967795924507
+    0.283775526169967795924509
+
+The proof below verifies a depth-80 certificate by kernel reduction. The axiom audit gives only propext, Classical.choice and Quot.sound. The displayed interval has width 2 × 10^(-24) and separates the two close decimal examples in PR #392. Compile Dyadic.lean to Dyadic.olean first. The following optional Python helper searches for certificates. It uses integer square roots and bounded retries, and can return inconclusive. The Lean theorem checks the actual example independently of this script.
+
+```python
+"""Find dyadic certificates for DyadicCheck.sound. Only integer arithmetic."""
+from math import isqrt
+from argparse import ArgumentParser
+
+def mid(a, b):
+    return isqrt(a[0]*b[0]), isqrt(a[1]*b[1])+1
+
+def sign(m, n, boxes):
+    a, b, c, d = boxes
+    if m*a[1]+n*d[1] < n*c[0]+m*b[0]:
+        return -1
+    if n*c[1]+m*b[1] < m*a[0]+n*d[0]:
+        return 1
+    return 0
+
+def initial(m, n, s):
+    return [(s,s)]*4, [(s//x, s//x+1) for x in (m,m+1,n,n+1)]
+
+def accepts(m,n,s,k,p):
+    if not (0<m<n and s>0 and k>0 and 0<p<1<<k):
+        return False
+    left,right = initial(m,n,s)
+    for j in reversed(range(k)):
+        middle = list(map(mid,left,right))
+        if (p >> j)&1:
+            left = middle
+        else:
+            right = middle
+    return sign(m,n,left)<0 and sign(m,n,right)>0
+
+def find(m,n,bits):
+    if not 0<m<n or bits<1:
+        raise ValueError("Expected 0 < m < n and a positive bit count")
+    precision = bits + 5*n.bit_length()+24
+    for _ in range(6):
+        s = 1<<precision
+        left,right = initial(m,n,s)
+        p = 0
+        for k in range(1,bits+2*n.bit_length()+16):
+            middle = list(map(mid,left,right))
+            z = sign(m,n,middle)
+            if not z:
+                break
+            p = p*2 + (z<0)
+            if z < 0:
+                left = middle
+            else:
+                right = middle
+            if k>=bits and p>0 and accepts(m,n,s,k,p):
+                return m,n,s,k,p
+        precision *= 2
+    raise ArithmeticError("Inconclusive. Increase the precision or depth budget.")
+
+def describe(cert):
+    m,n,s,k,p = cert
+    if not accepts(*cert):
+        raise ValueError("Rejected certificate")
+    # Exact terminating decimals for a dyadic cell.
+    def decimal(j):
+        return "0."+str(j*5**k).zfill(k) if j<1<<k else "1"
+    return (f"DyadicCheck.accepts {m} {n} {s} {k} {p} = true\n"
+            f"{decimal(p)} < g < {decimal(p+1)}")
+
+if __name__ == "__main__":
+    parser=ArgumentParser(description=__doc__)
+    parser.add_argument("m", type=int)
+    parser.add_argument("n", type=int)
+    parser.add_argument("--bits", type=int, default=80)
+    args=parser.parse_args()
+    print(describe(find(args.m,args.n,args.bits)))
+
+```
+
+Save the following Lean file as FirstInterval.lean.
+
+```lean
+import Dyadic
+namespace DyadicCheck
+open LuriaCrossExt
+set_option maxRecDepth 3000 in
+set_option maxHeartbeats 1500000 in
+theorem first_check :
+    accepts 1 2 20769187434139310514121985316880384 80 343063560561600968343318 = true := by
+  decide +kernel
+
+theorem first_interval :
+    ∃ g : ℝ, 283775526169967795924507 / 10^24 < g ∧
+      g < 283775526169967795924509 / 10^24 ∧
+      psi g 1 = psi g 2 ∧ (∀ t : ℝ, 0 < t → psi t 1 = psi t 2 → t = g) := by
+  obtain ⟨g,⟨hl,hu⟩,he,hi,_⟩ := sound first_check
+  refine ⟨g,lt_trans ?_ hl,lt_trans hu ?_,?_,?_⟩
+  · norm_num [point]
+  · norm_num [point]
+  · simpa using he
+  · simpa using hi
+end DyadicCheck
+#print axioms DyadicCheck.first_interval
+```
