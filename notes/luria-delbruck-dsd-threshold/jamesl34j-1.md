@@ -1608,3 +1608,166 @@ theorem first_interval :
 end DyadicCheck
 #print axioms DyadicCheck.first_interval
 ```
+
+## Effect of rounding at every bisection depth
+
+The integer checker also admits an error bound. At depth k, base x and endpoint t in [0,1], either outward endpoint of the box differs from s times x^(-t) by at most
+
+    (k+1) x x^(-t).
+
+Thus the relative error is at most (k+1)x/s. The proof uses the homogeneity of the geometric mean. If both input boxes are within a common multiplicative allowance then their geometric mean inherits that allowance. Rounding the square root enlarges the allowance by at most x since x x^(-t) ≥ 1. This leads to an explicit sufficient precision condition in separate, and eventually_accepts proves that any cell with strictly correct endpoint signs passes at every sufficiently large scale. In particular, an initially inconclusive scale need not be trusted.
+
+Compile this block as ErrorBound.lean after Dyadic.lean.
+
+```lean
+import Dyadic
+namespace DyadicCheck
+open LuriaCrossExt Real Filter Topology
+
+/-- Relative error with an unscaled allowance of (k+1)x. -/
+def Tight (s x k : ℕ) (g : ℝ) (a : Box) : Prop :=
+  ((s:ℝ) - ((k:ℝ)+1)*x) * (x:ℝ)^(-g) ≤ a.lo ∧
+  (a.hi:ℝ) ≤ ((s:ℝ) + ((k:ℝ)+1)*x) * (x:ℝ)^(-g)
+
+theorem weaken {s x k : ℕ} {g : ℝ} {a : Box} (h : Tight s x k g a) :
+    Tight s x (k+1) g a := by
+  unfold Tight
+  push_cast
+  exact ⟨le_trans (mul_le_mul_of_nonneg_right (by linarith [Nat.cast_nonneg (α := ℝ) x])
+    (by positivity)) h.1, h.2.trans (mul_le_mul_of_nonneg_right
+    (by linarith [Nat.cast_nonneg (α := ℝ) x]) (by positivity))⟩
+
+theorem mid_tight {s x k : ℕ} (hx : 0 < x) {g h : ℝ} (hg : g ≤ 1) (hh : h ≤ 1)
+    {a b : Box} (ha : Tight s x k g a) (hb : Tight s x k h b) :
+    Tight s x (k+1) ((g+h)/2) (mid a b) := by
+  have hx' : (0:ℝ) < x := by exact_mod_cast hx
+  have hx1 : (1:ℝ) ≤ x := by exact_mod_cast hx
+  let y := (x:ℝ)^(-((g+h)/2))
+  have hy : 0 < y := by unfold y; positivity
+  have hxy : 1 ≤ x*y := by
+    have hu : (x:ℝ)^(-(1:ℝ)) ≤ y :=
+      Real.rpow_le_rpow_of_exponent_le hx1 (by linarith)
+    rw [Real.rpow_neg hx'.le,Real.rpow_one] at hu
+    simpa only [mul_comm] using (inv_le_iff_one_le_mul₀ hx').mp hu
+  have iden (t : ℝ) : (t*y)^2 = (t*(x:ℝ)^(-g))*(t*(x:ℝ)^(-h)) := by
+    unfold y
+    rw [mul_pow, ← Real.rpow_mul_natCast hx'.le, mul_mul_mul_comm,
+        ← Real.rpow_add hx', show -((g+h)/2)*((2:ℕ):ℝ) = -g + -h by push_cast; ring, sq]
+  let r := ((k:ℝ)+1)*x
+  have low : (s-r)*y ≤ ((mid a b).lo:ℝ)+1 := by
+    by_cases hp : 0 ≤ (s:ℝ)-r
+    · apply le_of_pow_le_pow_left₀ (by decide : (2:ℕ) ≠ 0) (by positivity)
+      rw [iden]
+      have hs : (a.lo:ℝ)*b.lo < (((mid a b).lo:ℝ)+1)^2 := by
+        exact_mod_cast Nat.lt_succ_sqrt' (a.lo*b.lo)
+      exact (mul_le_mul ha.1 hb.1 (mul_nonneg hp (by positivity)) (by positivity)).trans hs.le
+    · exact le_trans (mul_nonpos_of_nonpos_of_nonneg (le_of_not_ge hp) hy.le) (by positivity)
+  have high : ((mid a b).hi:ℝ) ≤ (s+r)*y + 1 := by
+    change ((Nat.sqrt (a.hi*b.hi)+1:ℕ):ℝ) ≤ _
+    push_cast
+    apply add_le_add_left
+    have hp : 0 < (s:ℝ)+r := by unfold r; positivity
+    apply le_of_pow_le_pow_left₀ (by decide : (2:ℕ) ≠ 0) (by positivity)
+    rw [iden]
+    have hs : (Nat.sqrt (a.hi*b.hi):ℝ)^2 ≤ (a.hi:ℝ)*b.hi := by
+      exact_mod_cast Nat.sqrt_le' (a.hi*b.hi)
+    exact hs.trans (mul_le_mul ha.2 hb.2 (by positivity) (mul_nonneg hp.le (by positivity)))
+  unfold r at low high
+  unfold Tight
+  push_cast
+  change ((s:ℝ) - (k+1+1:ℝ)*x)*y ≤ _ ∧ _ ≤ ((s:ℝ)+(k+1+1:ℝ)*x)*y
+  constructor <;> linarith only [low,high,hxy]
+theorem cell_tight (s x : ℕ) (hx : 0 < x) (k p : ℕ) (hp : p < 2^k) :
+    Tight s x k (point k p) (cell s x k p).1 ∧
+    Tight s x k (point k (p+1)) (cell s x k p).2 := by
+  induction k generalizing p with
+  | zero =>
+    rw [pow_zero] at hp
+    have h : p = 0 := by omega
+    subst p
+    have hx' : (0:ℝ) < x := by exact_mod_cast hx
+    constructor
+    · simp [Tight,cell,point]
+    · simp only [cell,Tight,point,Nat.cast_add,Nat.cast_zero,Nat.cast_one,zero_add,pow_zero,div_one,
+        Real.rpow_neg hx'.le, Real.rpow_one, one_mul, ← div_eq_mul_inv]
+      have hl : (s:ℝ) < ((↑(s/x):ℝ)+1)*x := by
+        exact_mod_cast (Nat.lt_mul_div_succ s hx).trans_eq (Nat.mul_comm _ _)
+      have hu : (↑(s/x):ℝ)*x ≤ s := by exact_mod_cast Nat.div_mul_le_self s x
+      rw [div_le_iff₀ hx',le_div_iff₀ hx']
+      constructor <;> linarith only [hl,hu]
+  | succ k ih =>
+    rw [pow_succ] at hp
+    obtain ⟨ha,hb⟩ := ih (p/2) (by omega)
+    have hpt (q : ℕ) (hq : q ≤ 2^k) : point k q ≤ 1 := by
+      unfold point
+      exact (div_le_one (by positivity)).mpr (by exact_mod_cast hq)
+    have hm := mid_tight hx (hpt _ (by omega : p/2 ≤ 2^k)) (hpt _ (by omega : p/2+1 ≤ 2^k)) ha hb
+    have he (q : ℕ) : point (k+1) (2*q) = point k q := by
+      unfold point
+      push_cast
+      rw [pow_succ]
+      ring
+    have ho (q : ℕ) : point (k+1) (2*q+1) = (point k q + point k (q+1))/2 := by
+      unfold point
+      push_cast
+      rw [pow_succ]
+      ring
+    rw [cell]
+    by_cases h : p%2=0
+    · simp only [if_pos h]
+      rw [show point (k+1) p = point k (p/2) by rw [← he];congr 1;omega,
+          show point (k+1) (p+1) = (point k (p/2) + point k (p/2+1))/2 by rw [← ho];congr 1;omega]
+      exact ⟨weaken ha,hm⟩
+    · simp only [if_neg h]
+      rw [show point (k+1) p = (point k (p/2) + point k (p/2+1))/2 by rw [← ho];congr 1;omega,
+          show point (k+1) (p+1) = point k (p/2+1) by rw [← he];congr 1;omega]
+      exact ⟨hm,weaken hb⟩
+
+
+noncomputable def loss (k x : ℕ) (t : ℝ) :=
+  ((k:ℝ)+1)*x*(x:ℝ)^(-t)
+
+noncomputable def budget (k m n : ℕ) (t : ℝ) :=
+  (m:ℝ)*(loss k m t + loss k (m+1) t) + (n:ℝ)*(loss k n t + loss k (n+1) t)
+
+theorem sharp {s x k : ℕ} {t : ℝ} {a : Box} (h : Tight s x k t a) :
+    s * (x:ℝ)^(-t) - loss k x t ≤ a.lo ∧
+    (a.hi:ℝ) ≤ s * (x:ℝ)^(-t) + loss k x t := by
+  simpa only [Tight,loss,sub_mul,add_mul] using h
+
+theorem separate {s m n k : ℕ} {t : ℝ} {a b c d : Box}
+    (ha : Tight s m k t a) (hb : Tight s (m+1) k t b)
+    (hc : Tight s n k t c) (hd : Tight s (n+1) k t d)
+    (h : budget k m n t < s*(psi t n - psi t m)) : less m n a b c d = true := by
+  have h1 := mul_le_mul_of_nonneg_left (sharp ha).2 (Nat.cast_nonneg (α := ℝ) m)
+  have h2 := mul_le_mul_of_nonneg_left (sharp hb).1 (Nat.cast_nonneg (α := ℝ) m)
+  have h3 := mul_le_mul_of_nonneg_left (sharp hc).1 (Nat.cast_nonneg (α := ℝ) n)
+  have h4 := mul_le_mul_of_nonneg_left (sharp hd).2 (Nat.cast_nonneg (α := ℝ) n)
+  push_cast at h2 h4
+  unfold budget psi at h
+  have e : (m:ℝ)*a.hi + n*d.hi < (n:ℝ)*c.lo + m*b.lo := by
+    linarith only [h1,h2,h3,h4,h]
+  unfold less
+  exact decide_eq_true (by exact_mod_cast e)
+
+theorem eventually_accepts {m n k p : ℕ} (hm : 0 < m) (hn : m < n) (hp : 0 < p)
+    (hk : p < 2^k) (hl : psi (point k p) m < psi (point k p) n)
+    (hu : psi (point k (p+1)) n < psi (point k (p+1)) m) :
+    ∀ᶠ s : ℕ in atTop, accepts m n s k p = true := by
+  have aux (a b : ℕ) (t : ℝ) (he : psi t a < psi t b) :
+      ∀ᶠ s : ℕ in atTop, budget k a b t < s*(psi t b - psi t a) := by
+    have ht : Tendsto (fun s : ℕ => (s:ℝ)) atTop atTop := tendsto_natCast_atTop_atTop
+    filter_upwards [ht.eventually (eventually_gt_atTop
+      (budget k a b t / (psi t b - psi t a)))] with s hs
+    exact (div_lt_iff₀ (sub_pos.mpr he)).mp hs
+  filter_upwards [eventually_gt_atTop 0, aux _ _ _ hl, aux _ _ _ hu] with s hs h1 h2
+  have A := cell_tight s m hm k p hk
+  have B := cell_tight s (m+1) (by omega) k p hk
+  have C := cell_tight s n (by omega) k p hk
+  have D := cell_tight s (n+1) (by omega) k p hk
+  simp only [accepts, Bool.and_eq_true,decide_eq_true_eq]
+  exact ⟨⟨⟨hm,hn,hs,hp,hk⟩,separate A.1 B.1 C.1 D.1 h1⟩,separate C.2 D.2 A.2 B.2 h2⟩
+end DyadicCheck
+#print axioms DyadicCheck.cell_tight
+#print axioms DyadicCheck.eventually_accepts
+```
