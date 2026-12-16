@@ -798,3 +798,161 @@ end CrossingOrder
 #print axioms CrossingOrder.shift
 #print axioms CrossingOrder.gamma_strict
 ```
+
+## Modes on unevenly spaced grids
+
+Let x(0), x(1), ... be any strictly increasing sequence of positive real numbers tending to infinity. Write c(i) = C(x(i), x(i+1)). These cutoffs strictly decrease to zero. Given any g > 0, let j be the least index with c(j) ≤ g. The values of psi increase strictly through j and decrease strictly from j+1 onwards. The set of maximizing indices is exactly
+
+* {j} if c(j) < g,
+* {j, j+1} if c(j) = g.
+
+The first maximizing index is nonincreasing as a function of g. This covers sparse subsequences and nonuniform real grids. For x(i) = i+1, the cutoffs are gamma i by CrossingOrder.gamma_eq. Between gamma(i+1) and gamma(i), the first maximizing index is i+1 on this zero-based grid, hence the maximizing argument is i+2.
+
+For the proof, compare any sufficiently late pair of grid points with a fixed integer pair using CrossingOrder.shift. This dominates the late cutoffs by an arbitrarily small integer cutoff. The crossing sign rules on either side of the first qualifying index give the two strict chains. Equality at that index accounts for the entire tie case.
+
+Compile the preceding file with lean -o CrossingOrder.olean CrossingOrder.lean and save this block as GridMode.lean in the same environment.
+
+```lean
+import CrossingOrder
+
+/-! Modes on strictly increasing, unbounded sequences of positive real indices. -/
+noncomputable section
+open LuriaCrossExt CrossingOrder Set Filter Topology
+
+namespace CrossingOrder
+
+theorem lose {a b g : ℝ} (ha : 0 < a) (hab : a < b) (hg : 0 < g)
+    (h : g < cross a b ha hab) : psi g a < psi g b := by
+  obtain ⟨hc,he⟩ := spec ha hab
+  have hh := Hval_strictMonoOn ha hab (mem_Ioi.mpr hg) (mem_Ioi.mpr hc.1) h
+  rw [← log_ratio ha hab hg, ← log_ratio ha hab hc.1, he,
+    div_self (psi_pos hc.1 (ha.trans hab)).ne', Real.log_one] at hh
+  exact (div_lt_one (psi_pos hg (ha.trans hab))).mp
+    ((Real.log_neg_iff (div_pos (psi_pos hg ha) (psi_pos hg (ha.trans hab)))).mp hh)
+
+structure Grid where
+  x : ℕ → ℝ
+  pos : ∀ i, 0 < x i
+  inc : StrictMono x
+  away : Tendsto x atTop atTop
+
+namespace Grid
+variable (s : Grid)
+
+def cut (i : ℕ) := cross (s.x i) (s.x (i+1)) (s.pos i) (s.inc (Nat.lt_succ_self i))
+
+theorem cut_pos (i : ℕ) : 0 < s.cut i :=
+  (spec (s.pos i) (s.inc (Nat.lt_succ_self i))).1.1
+
+theorem cut_tie (i : ℕ) : psi (s.cut i) (s.x i) = psi (s.cut i) (s.x (i+1)) :=
+  (spec (s.pos i) (s.inc (Nat.lt_succ_self i))).2
+
+theorem cut_strict : StrictAnti s.cut := by
+  intro i j hij
+  exact shift (s.pos i) (s.inc (Nat.lt_succ_self i)) (s.inc (Nat.lt_succ_self j))
+    (s.inc hij) (s.inc (Nat.succ_lt_succ hij))
+
+theorem cut_limit : Tendsto s.cut atTop (𝓝 0) := by
+  refine tendsto_order.2 ⟨fun a ha => Eventually.of_forall fun i => ha.trans (s.cut_pos i), ?_⟩
+  intro b hb
+  obtain ⟨k,hk⟩ := (gamma_i_tendsto_zero.eventually (gt_mem_nhds hb)).exists
+  change gamma k < b at hk
+  rw [gamma_eq] at hk
+  filter_upwards [s.away.eventually (eventually_gt_atTop ((k:ℝ)+2))] with i hi
+  exact lt_trans (shift _ _ (s.inc (Nat.lt_succ_self i)) (by linarith)
+    (hi.trans (s.inc (Nat.lt_succ_self i)))) hk
+
+theorem exists_cut {g : ℝ} (hg : 0 < g) : ∃ i, s.cut i ≤ g := by
+  obtain ⟨i,hi⟩ := (s.cut_limit.eventually (gt_mem_nhds hg)).exists
+  exact ⟨i,le_of_lt hi⟩
+
+/-- Leftmost maximizing index. -/
+def first (g : ℝ) (hg : 0 < g) := Nat.find (s.exists_cut hg)
+
+theorem first_spec {g : ℝ} (hg : 0 < g) : s.cut (s.first g hg) ≤ g :=
+  Nat.find_spec (s.exists_cut hg)
+
+theorem first_le_iff {g : ℝ} (hg : 0 < g) (i : ℕ) :
+    s.first g hg ≤ i ↔ s.cut i ≤ g :=
+  ⟨fun h => (s.cut_strict.antitone h).trans (s.first_spec hg),
+    fun h => Nat.find_min' (s.exists_cut hg) h⟩
+
+theorem first_antitone {g h : ℝ} (hg : 0 < g) (hh : 0 < h) (hgh : g ≤ h) :
+    s.first h hh ≤ s.first g hg :=
+  (s.first_le_iff hh _).mpr ((s.first_spec hg).trans hgh)
+
+theorem rise {g : ℝ} (hg : 0 < g) :
+    StrictMonoOn (fun i => psi g (s.x i)) (Iic (s.first g hg)) := by
+  intro i _ j hj hij
+  change j ≤ s.first g hg at hj
+  have step (k : ℕ) (h : k < s.first g hg) : psi g (s.x k) < psi g (s.x (k+1)) := by
+    apply lose (s.pos k) (s.inc (Nat.lt_succ_self k)) hg
+    exact lt_of_not_ge (mt (s.first_le_iff hg k).mpr (not_le.mpr h))
+  change psi g (s.x i) < psi g (s.x j)
+  induction j,hij using Nat.le_induction with
+  | base => exact step i hj
+  | succ k _ ih => exact (ih (by omega)).trans (step k hj)
+
+theorem fall {g : ℝ} (hg : 0 < g) :
+    StrictAntiOn (fun i => psi g (s.x i)) (Ioi (s.first g hg)) := by
+  intro i hi j hj hij
+  clear hj
+  have step (k : ℕ) (h : s.first g hg < k) : psi g (s.x (k+1)) < psi g (s.x k) :=
+    (win (s.pos k) (s.inc (Nat.lt_succ_self k)) hg).mpr
+      ((s.cut_strict h).trans_le (s.first_spec hg))
+  change s.first g hg < i at hi
+  change psi g (s.x j) < psi g (s.x i)
+  induction j,hij using Nat.le_induction with
+  | base => exact step i hi
+  | succ k _ ih => exact (step k (by omega)).trans ih
+
+theorem top_step {g : ℝ} (hg : 0 < g) :
+    let i := s.first g hg
+    psi g (s.x (i+1)) ≤ psi g (s.x i) ∧
+    (psi g (s.x (i+1)) = psi g (s.x i) ↔ g = s.cut i) := by
+  dsimp only
+  rcases (s.first_spec hg).eq_or_lt with he|he
+  · have ht := s.cut_tie (s.first g hg)
+    rw [he] at ht
+    exact ⟨ht.ge,iff_of_true ht.symm he.symm⟩
+  · have ht := (win (s.pos _) (s.inc (Nat.lt_succ_self _)) hg).mpr he
+    exact ⟨ht.le,iff_of_false ht.ne he.ne'⟩
+
+theorem maximizers {g : ℝ} (hg : 0 < g) (j : ℕ) :
+    let i := s.first g hg
+    (∀ k, psi g (s.x k) ≤ psi g (s.x j)) ↔
+    j = i ∨ (j = i+1 ∧ g = s.cut i) := by
+  let i := s.first g hg
+  obtain ⟨ht,he⟩ := s.top_step hg
+  have left (k : ℕ) (h : k < i) : psi g (s.x k) < psi g (s.x i) :=
+    s.rise hg h.le (mem_Iic.mpr le_rfl) h
+  have right (k : ℕ) (h : i+1 < k) : psi g (s.x k) < psi g (s.x i) :=
+    (s.fall hg (Nat.lt_succ_self i) (by exact Nat.lt_trans (Nat.lt_succ_self i) h) h).trans_le ht
+  have top (k : ℕ) : psi g (s.x k) ≤ psi g (s.x i) := by
+    rcases lt_trichotomy k i with h|h|h
+    · exact (left k h).le
+    · exact h ▸ le_rfl
+    · rcases Nat.eq_or_lt_of_le h with e|e
+      · rw [← e]; exact ht
+      · exact (right k e).le
+  constructor
+  · intro h
+    have hh := h i
+    rcases lt_trichotomy j i with e|e|e
+    · exact ((left j e).not_ge hh).elim
+    · exact Or.inl e
+    · rcases Nat.eq_or_lt_of_le e with a|a
+      · subst j
+        exact Or.inr ⟨rfl,he.mp (le_antisymm ht hh)⟩
+      · exact ((right j a).not_ge hh).elim
+  · rintro (rfl | ⟨rfl,h⟩)
+    · exact top
+    · intro k
+      exact (top k).trans_eq (he.mpr h).symm
+
+end Grid
+end CrossingOrder
+#print axioms CrossingOrder.Grid.cut_limit
+#print axioms CrossingOrder.Grid.first_antitone
+#print axioms CrossingOrder.Grid.maximizers
+```
