@@ -1,6 +1,6 @@
 # Random-Edge upper bounds from overlapping suffixes
 
-**Update.** The [latest proof](https://github.com/lefttosolve-bio/left-to-solve-biology/pull/696/commits/546db78e46fca4ca80dab7a91c63cfd7e0efbd16) gives a 1.729 base. The [distribution section](#updated-proof-and-the-full-distribution-of-walk-lengths) derives probability and moment bounds from this version. The [face argument](#restricting-to-faces-with-and-without-exits) gives bounds in the number of free coordinates. Earlier sections record the original method.
+**Update.** The [current Lean proof](https://github.com/lefttosolve-bio/left-to-solve-biology/pull/696/commits/84714583ac2386a1e44bb27e586b811a654e4436) gives a uniform base of 1.696. The [standalone board lemmas](#standalone-board-lemmas) require only Mathlib and statement #12. The [December 16 proof](https://github.com/lefttosolve-bio/left-to-solve-biology/pull/696/commits/546db78e46fca4ca80dab7a91c63cfd7e0efbd16) gives a 1.729 base. The [distribution section](#updated-proof-and-the-full-distribution-of-walk-lengths) derives probability and moment bounds from this version. The [face argument](#restricting-to-faces-with-and-without-exits) gives bounds in the number of free coordinates. Earlier sections record the original method.
 
 
 This research note gives an argument for the all-dimension bound (177/100)^n and an asymptotic upper bound with leading term (e² ln 2 / 5) n (5/4)^n. The problem of subexponential growth remains open.
@@ -2264,4 +2264,193 @@ end FaceWalk
 #print axioms FaceWalk.face_by_set
 #print axioms FaceWalk.before_exit
 #print axioms FaceWalk.open_face_bound
+```
+
+## Standalone board lemmas
+
+These are the three outstanding lemmas from @ChaloupeMusic's board plan for #12. Save the block as DeskWalk.lean. Only Mathlib and the statement from [#12 at 60baa70](https://github.com/lefttosolve-bio/left-to-solve-biology/pull/12/commits/60baa7061e77abb1676c47226794c9710334fd8f) are needed. Each audit at the end uses only propext, Classical.choice and Quot.sound.
+
+* DeskWalk.expAux_stable compares two arbitrary fuel values by induction on the first. Each permitted move strictly increases the rank, so both budgets stay sufficient.
+* DeskWalk.expSteps_bellman uses one extra unit of fuel and unfolds just one step. These first two statements also follow from @DataCraftsmanAU's stronger rank bound in #441 and #447, used in #696.
+* DeskWalk.face_orientation restricts to arbitrary free axes S. Outside S use the bits specified by p, defaulting to false if unspecified. A fresh rank counts earlier face vertices even if ambient ranks have ties. The resulting orientation agrees with the ambient orientation on every free axis. DeskWalk.face_restrict is the immediate existence statement requested by the board. This is a standalone adaptation of the preceding FaceWalk construction.
+
+```lean
+import Mathlib
+import Statements.«random-edge-auso-semismooth-fitness-landscape»
+
+namespace DeskWalk
+open Bio.RandomEdgeAUSO Finset
+noncomputable section
+variable {n : ℕ} (O : AUSO n)
+
+lemma expAux_stable : ∀ k v, 2^n - O.rank v ≤ k → expAux O k v = expSteps O v := by
+  have stable (k : ℕ) : ∀ l v, 2^n - O.rank v ≤ k → 2^n - O.rank v ≤ l →
+      expAux O k v = expAux O l v := by
+    induction k with
+    | zero =>
+      intro l v hk
+      have := O.rank_lt v
+      omega
+    | succ k ih =>
+      intro l v hk hl
+      have := O.rank_lt v
+      cases l with
+      | zero => omega
+      | succ l =>
+        simp only [expAux]
+        split
+        · rfl
+        congr 1
+        congr 1
+        apply Finset.sum_congr rfl
+        intro i hi
+        have h := O.rank_mono v i (Finset.mem_filter.mp hi).2
+        exact ih l _ (by omega) (by omega)
+  intro k v hk
+  exact stable k (2^n) v hk (Nat.sub_le _ _)
+
+lemma expSteps_bellman : ∀ v, (outIdx O v).card ≠ 0 →
+    expSteps O v = 1 + (∑ i ∈ outIdx O v, expSteps O (flipAt v i)) / (outIdx O v).card := by
+  intro v hv
+  have h := expAux_stable O (2^n+1) v ((Nat.sub_le _ _).trans (Nat.le_succ _))
+  rw [expAux,if_neg hv] at h
+  exact h.symm
+
+section
+lemma flipAt_self {n : ℕ} (v : Cube n) (i : Fin n) :
+    flipAt v i i = !(v i) := by
+  simp [flipAt]
+
+lemma flipAt_ne_coord {n : ℕ} (v : Cube n) {i j : Fin n} (h : j ≠ i) :
+    flipAt v i j = v j := by
+  simp [flipAt, h]
+
+lemma card_cube (n : ℕ) : Fintype.card (Cube n) = 2 ^ n := by
+  simp [Cube]
+
+variable {m n : ℕ} (e : Fin m ↪ Fin n) (b : Cube n)
+
+def fill {α : Type} (base : Fin n → α) (x : Fin m → α) (j : Fin n) : α :=
+  if h : ∃ i, e i = j then x h.choose else base j
+
+theorem read {α : Type} (base : Fin n → α) (x : Fin m → α) (i : Fin m) :
+    fill e base x (e i) = x i := by
+  have h : ∃ j, e j = e i := ⟨i,rfl⟩
+  rw [fill,dif_pos h,e.injective h.choose_spec]
+
+theorem away {α : Type} (base : Fin n → α) (x : Fin m → α) (j : Fin n)
+    (h : ¬ ∃ i, e i = j) : fill e base x j = base j := by
+  rw [fill,dif_neg h]
+
+theorem inj (x y : Cube m) (h : fill e b x = fill e b y) : x = y := by
+  funext i
+  rw [← read e b x i,← read e b y i,h]
+
+theorem flip (x : Cube m) (i : Fin m) :
+    fill e b (flipAt x i) = flipAt (fill e b x) (e i) := by
+  funext j
+  by_cases h : ∃ k, e k = j
+  · obtain ⟨k,rfl⟩ := h
+    by_cases hk : k = i
+    · subst k; rw [read,flipAt_self,flipAt_self,read]
+    rw [read,flipAt_ne_coord _ hk,flipAt_ne_coord _ (show e k ≠ e i from fun h => hk (e.injective h)),read]
+  have he : j ≠ e i := fun h' => h ⟨i,h'.symm⟩
+  rw [away _ _ _ _ h,flipAt_ne_coord _ he,away _ _ _ _ h]
+
+def orient (O : AUSO n) (x : Cube m) (i : Fin m) := O.orient (fill e b x) (e i)
+
+theorem induced (O : AUSO n) (p : Fin m → Option Bool) :
+    ∃! x, IsSinkIn (orient e b O) p x := by
+  let q := fill e (fun j => some (b j)) p
+  have qe (i : Fin m) : q (e i) = p i := read e _ _ _
+  obtain ⟨v,hv,uniq⟩ := O.face_unique_sink q
+  let x : Cube m := fun i => v (e i)
+  have eq : fill e b x = v := by
+    funext j
+    by_cases h : ∃ i, e i = j
+    · obtain ⟨i,rfl⟩ := h
+      exact read e b x i
+    rw [away _ _ _ _ h]
+    exact (hv.1 j _ (away _ _ _ _ h)).symm
+  refine ⟨x,⟨?_,?_⟩,?_⟩
+  · intro i a ha
+    exact hv.1 (e i) a ((qe i).trans ha)
+  · intro i hi
+    unfold orient
+    rw [eq]
+    exact hv.2 (e i) ((qe i).trans hi)
+  · intro y hy
+    apply inj e b
+    rw [eq]
+    apply uniq
+    constructor
+    · intro j a ha
+      by_cases h : ∃ i, e i = j
+      · obtain ⟨i,rfl⟩ := h
+        rw [read]
+        exact hy.1 i a ((qe i).symm.trans ha)
+      rw [away _ _ _ _ h]
+      exact Option.some.inj ((show q j = some (b j) from away _ _ _ _ h).symm.trans ha)
+    · intro j hj
+      by_cases h : ∃ i, e i = j
+      · obtain ⟨i,rfl⟩ := h
+        exact hy.2 i ((qe i).symm.trans hj)
+      have h' : some (b j) = none := (show q j = some (b j) from away _ _ _ _ h).symm.trans hj
+      contradiction
+
+def prior (O : AUSO n) (x : Cube m) :=
+  univ.filter (fun y : Cube m => O.rank (fill e b y) < O.rank (fill e b x))
+
+def restrict (O : AUSO n) : AUSO m where
+  orient := orient e b O
+  consistent := by
+    intro v i
+    unfold orient
+    rw [flip,O.consistent]
+  rank := fun x => (prior e b O x).card
+  rank_lt := by
+    intro x
+    rw [← card_cube m]
+    apply card_lt_card
+    refine ⟨subset_univ _,?_⟩
+    intro h
+    have u := (mem_filter.mp (h (mem_univ x))).2
+    exact (lt_irrefl _) u
+  rank_mono := by
+    intro v i hi
+    have lt : O.rank (fill e b v) < O.rank (fill e b (flipAt v i)) := by
+      rw [flip]
+      exact O.rank_mono _ _ hi
+    apply card_lt_card
+    constructor
+    · intro x hx
+      exact mem_filter.mpr ⟨mem_univ _,lt_trans (mem_filter.mp hx).2 lt⟩
+    · intro h
+      have u := (mem_filter.mp (h (mem_filter.mpr ⟨mem_univ v,lt⟩))).2
+      exact (lt_irrefl _) u
+  face_unique_sink := induced e b O
+
+def axes (S : Finset (Fin n)) : Fin S.card ↪ Fin n :=
+  S.equivFin.symm.toEmbedding.trans (Function.Embedding.subtype (fun i => i ∈ S))
+
+end
+
+lemma face_orientation (p : Fin n → Option Bool) (S : Finset (Fin n)) :
+    ∃ P : AUSO S.card, ∀ x i, P.orient x i =
+      O.orient (fill (axes S) (fun j => (p j).getD false) x) (axes S i) :=
+  ⟨restrict (axes S) (fun j => (p j).getD false) O, fun _ _ => rfl⟩
+
+include O in
+lemma face_restrict : ∀ (_p : Fin n → Option Bool) (S : Finset (Fin n)), ∃ _O' : AUSO S.card, True := by
+  intro p S
+  obtain ⟨P,_⟩ := face_orientation O p S
+  exact ⟨P,trivial⟩
+
+end
+end DeskWalk
+
+#print axioms DeskWalk.expAux_stable
+#print axioms DeskWalk.expSteps_bellman
+#print axioms DeskWalk.face_orientation
+#print axioms DeskWalk.face_restrict
 ```
