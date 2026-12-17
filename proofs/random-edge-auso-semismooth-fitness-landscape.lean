@@ -5,7 +5,7 @@ import Statements.«random-edge-auso-semismooth-fitness-landscape»
 Random-Edge upper bound by @jamesl34j. See TiltNumbers.both at the end.
 The AUSO core below is adapted from @DataCraftsmanAU (#441, #447), for
 @ChaloupeMusic's definitions in #12. The small-dimension argument uses
-a cubic potential on the remaining probability vector. The larger dimensions
+a cubic potential with an adjacent-pair term. The larger dimensions
 use the suffix entropy method with a quadratic remainder and the unused mass
 of each label at the sink.
 
@@ -1412,85 +1412,16 @@ theorem geom (n : ℕ) (hn : 54 ≤ n) :
     nlinarith [mul_le_mul_of_nonneg_right h (Nat.cast_nonneg n : (0:ℝ) ≤ n)]
 
 end EarlierCutoff
-/-! Cubic probability potential by @jamesl34j.
-Process one vertex in topological order. Moving its probability mass to its
-out-neighbors changes the potential by an amount controlled by the degree
-and the mass already on those neighbors. -/
-namespace CubicWalk
+/-! The adjacent-pair term is inspired by @darbybailey's distance
+potential (#13139, 682cf893). We keep only distance one and use a
+cubic single-site term. This needs neither a prefix search nor a spline.
+For a degree d move, an outside vertex other than the sender can interact
+with at most min(d,2) recipients. The charges telescope in AdjWalk.sweep. -/
+namespace AdjWalk
 open Finset Bio.RandomEdgeAUSO SuffixAUSO
 noncomputable section
 
-def F (x : ℝ) := 19/5*x^2 - 37/20*x^3
-def cost : ℕ → ℝ
-  | 1 => 1009/1000
-  | 2 => 561/1000
-  | 3 => 354/1000
-  | 4 => 304/1000
-  | 5 => 285/1000
-  | _ => 0
-
-def center : ℕ → ℝ
-  | 1 => 79645/100000
-  | 2 => 53850/100000
-  | 3 => 38186/100000
-  | 4 => 33605/100000
-  | 5 => 31151/100000
-  | _ => 0
-
-def incr (d q y : ℝ) :=
-  2*q - (19/5*(1-1/d)+1)*q^2 + 37/20*(1-1/d^2)*q^3 +
-    q*y*((38/5/d-2)-111/20/d^2*(q+y))
-
-theorem poly (A D Q u q c : ℝ) (hq : 0 ≤ q) (h1 : q ≤ 1)
-    (hp : 0 ≤ Q) (hm : Q*(1+2*u) ≤ D)
-    (h0 : D*u^2-2*Q*u^3 ≤ c)
-    (he : D*u^2-2*Q*u^3+A-2*D*u+3*Q*u^2 ≤ c) :
-    A*q-D*q^2+Q*q^3 ≤ c := by
-  have h : 0 ≤ D-Q*(q+2*u) := by linarith only [hm,mul_le_mul_of_nonneg_left h1 hp]
-  linarith only [mul_le_mul_of_nonneg_left he hq,
-    mul_le_mul_of_nonneg_left h0 (sub_nonneg.mpr h1),mul_nonneg h (sq_nonneg (q-u))]
-
-theorem cap (d : ℕ) (hd : 1 ≤ d) (hn : d ≤ 5)
-    (q y : ℝ) (hq : 0 ≤ q) (h1 : q ≤ 1) (hy : 0 ≤ y) :
-    incr d q y ≤ cost d := by
-  let k := (111:ℝ)/20/(d:ℝ)^2
-  let g := max (38/5/(d:ℝ)-2) 0
-  have hd' : 0 < (d:ℝ) := by exact_mod_cast (show 0 < d by omega)
-  have hk : 0 < k := by unfold k; positivity
-  have e : y*((38/5/(d:ℝ)-2)-k*(q+y)) ≤ g^2/(4*k) - g*q/2 + (if d ≤ 3 then k else 0)/4*q^2 := by
-    by_cases h : d ≤ 3
-    · rw [if_pos h]
-      refine le_trans (mul_le_mul_of_nonneg_left
-      (show (38/5/(d:ℝ)-2)-k*(q+y) ≤ g-k*(q+y) by
-        linarith only [show 38/5/(d:ℝ)-2 ≤ g from le_max_left _ _]) hy) ?_
-      apply sub_nonneg.mp
-      field_simp
-      nlinarith only [sq_nonneg (g-k*q-2*k*y)]
-    · have h4 : (4:ℝ) ≤ d := by exact_mod_cast (show 4 ≤ d by omega)
-      have hg : 38/5/(d:ℝ)-2 ≤ 0 := by rw [sub_nonpos,div_le_iff₀ hd']; linarith
-      rw [if_neg h,show g=0 from max_eq_right hg]
-      simp only [zero_pow (by decide : (2:ℕ) ≠ 0),zero_div,zero_mul,sub_zero,add_zero]
-      exact mul_nonpos_of_nonneg_of_nonpos hy (sub_nonpos.mpr (hg.trans (by positivity)))
-  let u := center d
-  let A := 2+g^2/(4*k)
-  let D := 19/5*(1-1/(d:ℝ))+1+g/2
-  let Q := 37/20*(1-1/(d:ℝ)^2)+(if d ≤ 3 then k else 0)/4
-  have a : 0 ≤ Q ∧ Q*(1+2*u) ≤ D ∧ D*u^2-2*Q*u^3 ≤ cost d ∧
-      D*u^2-2*Q*u^3+A-2*D*u+3*Q*u^2 ≤ cost d := by
-    unfold Q A D k g u
-    interval_cases d <;> norm_num [center,cost,max_def]
-  refine le_trans ?_ (poly A D Q u q (cost d) hq h1 a.1 a.2.1 a.2.2.1 a.2.2.2)
-  unfold incr A D Q
-  unfold k at e ⊢
-  linarith only [mul_le_mul_of_nonneg_left e hq]
-
-end
-end CubicWalk
-
-namespace CubicWalk
-open Finset Bio.RandomEdgeAUSO SuffixAUSO
-noncomputable section
-
+def F (x : ℝ) := 4*x^2 - 37/20*x^3
 def send {n : ℕ} (p : Cube n → ℝ) (v : Cube n) (T : Finset (Cube n)) (u : Cube n) :=
   if u = v then 0 else if u ∈ T then p u + p v / (T.card:ℝ) else p u
 
@@ -1511,24 +1442,6 @@ theorem effect {n : ℕ} (p : Cube n → ℝ) (v : Cube n) (T : Finset (Cube n))
   rw [sum_add_distrib,sum_add_distrib,sum_ite_eq',← sum_filter]
   simp
 
-def side {n : ℕ} (p : Cube n → ℝ) (b : Bool) :=
-  ∑ u, if parity u = b then p u else 0
-
-def pot {n : ℕ} (p : Cube n → ℝ) :=
-  (∑ u, F (p u)) + side p true * side p false
-
-theorem pot_eq {n : ℕ} (p : Cube n → ℝ) (b : Bool) :
-    pot p = (∑ u, F (p u)) + side p b * side p (!b) := by
-  cases b <;> simp [pot,mul_comm]
-
-theorem sides {n : ℕ} (p : Cube n → ℝ) (b : Bool) :
-    side p b + side p (!b) = ∑ u, p u := by
-  unfold side
-  rw [← sum_add_distrib]
-  apply sum_congr rfl
-  intro i _
-  cases b <;> cases parity i <;> simp
-
 theorem linear {n : ℕ} (p : Cube n → ℝ) (v : Cube n) (T : Finset (Cube n))
     (hv : v ∉ T) (f : Cube n → ℝ) :
     (∑ u, send p v T u * f u) = (∑ u, p u * f u) - p v * f v +
@@ -1536,24 +1449,224 @@ theorem linear {n : ℕ} (p : Cube n → ℝ) (v : Cube n) (T : Finset (Cube n))
   rw [effect p v T hv (fun u x => x * f u),mul_sum]
   simp [add_mul,sub_eq_add_neg]
 
-theorem spread {n : ℕ} (p : Cube n → ℝ) (v : Cube n) (T : Finset (Cube n))
-    (hv : v ∉ T) (hd : 0 < (T.card:ℝ)) (hp : ∑ u, p u = 1)
-    (hT : ∀ u ∈ T, parity u = !(parity v)) :
-    (∑ u, send p v T u) = 1 ∧
-    side (send p v T) (parity v) = side p (parity v)-p v ∧
-    side (send p v T) (!(parity v)) = side p (!(parity v))+p v := by
-  have tot := linear p v T hv (fun _ => 1)
-  simp only [mul_one,sum_const,nsmul_eq_mul,hp,div_mul_cancel₀ _ hd.ne',sub_add_cancel] at tot
-  have s : side (send p v T) (parity v) = side p (parity v) - p v := by
-    unfold side
-    rw [effect p v T hv (fun u x => if parity u = parity v then x else 0)]
-    rw [sum_eq_zero (s := T)]
-    · simp [sub_eq_add_neg]
+
+/- Two distinct vertices of a cube have at most two common neighbors.
+Look at a coordinate on which they differ. Each common neighbor is
+obtained by flipping that coordinate from one of the two ends. -/
+def Near {n : ℕ} (u v : Cube n) : Prop := ∃ i, flipAt u i = v
+
+theorem rev {n : ℕ} {u v : Cube n} (h : Near u v) : Near v u := by
+  obtain ⟨i,rfl⟩ := h
+  exact ⟨i,flipAt_involutive u i⟩
+
+theorem different {n : ℕ} {u v : Cube n} (h : Near u v) : parity v ≠ parity u := by
+  obtain ⟨i,rfl⟩ := h
+  rw [parity_flipAt]
+  cases parity u <;> decide
+
+open Classical in
+def K {n : ℕ} (u v : Cube n) : ℝ := if Near u v then 1 else 0
+
+theorem symmK {n : ℕ} (u v : Cube n) : K u v = K v u := by
+  unfold K
+  by_cases h : Near u v
+  · rw [if_pos h,if_pos (rev h)]
+  · rw [if_neg h,if_neg (mt rev h)]
+
+theorem zeroK {n : ℕ} {u v : Cube n} (h : parity u = parity v) : K u v = 0 :=
+  if_neg (fun e => different e h.symm)
+
+theorem common {n : ℕ} (T : Finset (Cube n)) (v w : Cube n)
+    (hT : ∀ u ∈ T, Near v u) (hw : w ≠ v) :
+    ∑ u ∈ T, K u w ≤ min (T.card:ℝ) 2 := by
+  classical
+  obtain ⟨i,hi⟩ : ∃ i, w i ≠ v i := by
+    by_contra! h
+    exact hw (funext h)
+  let S := T.filter (fun u => Near u w)
+  have hs : S ⊆ {flipAt w i, flipAt v i} := by
     intro u hu
-    have g : parity u ≠ parity v := by rw [hT u hu]; cases parity v <;> decide
-    simp [g]
-  refine ⟨tot,s,?_⟩
-  linarith only [sides (send p v T) (parity v),sides p (parity v),s,tot,hp]
+    obtain ⟨h,e⟩ := mem_filter.mp hu
+    obtain ⟨j,hj⟩ := hT u h
+    obtain ⟨k,hk⟩ := rev e
+    by_cases a : i = j
+    · exact mem_insert.mpr (Or.inr (mem_singleton.mpr (a.symm ▸ hj.symm)))
+    by_cases b : i = k
+    · exact mem_insert.mpr (Or.inl (b.symm ▸ hk.symm))
+    have eq := congrFun (hk.trans hj.symm) i
+    simp [flipAt,a,b] at eq
+    exact (hi eq).elim
+  have small : S.card ≤ 2 := (Finset.card_le_card hs).trans (by
+    refine (card_insert_le _ _).trans ?_
+    simp)
+  have sub : S.card ≤ T.card := card_le_card (filter_subset _ _)
+  unfold K
+  rw [← sum_filter,sum_const,nsmul_eq_mul,mul_one]
+  exact le_min (by exact_mod_cast sub) (by exact_mod_cast small)
+
+def weight {n : ℕ} (p : Cube n → ℝ) (v : Cube n) := ∑ u, p u * K v u
+
+def pair {n : ℕ} (p r : Cube n → ℝ) := ∑ u, p u * weight r u
+
+theorem pair_comm {n : ℕ} (p r : Cube n → ℝ) : pair p r = pair r p := by
+  unfold pair weight
+  simp_rw [mul_sum]
+  rw [sum_comm]
+  exact sum_congr rfl fun i _ => sum_congr rfl fun j _ => by rw [symmK]; ring
+
+theorem vanish {n : ℕ} {p : Cube n → ℝ}
+    (h : ∀ u w, p u ≠ 0 → p w ≠ 0 → parity u = parity w) : pair p p = 0 := by
+  apply sum_eq_zero
+  intro u _
+  by_cases hu : p u = 0
+  · simp [hu]
+  refine mul_eq_zero_of_right _ (sum_eq_zero fun w _ => ?_)
+  by_cases hw : p w = 0
+  · simp [hw]
+  rw [zeroK (h u w hu hw),mul_zero]
+
+def pot {n : ℕ} (p : Cube n → ℝ) := (∑ u, F (p u)) + 5/8 * pair p p
+
+theorem level {n : ℕ} {u v w : Cube n} (hu : Near v u) (hw : Near v w) :
+    parity u = parity w := by
+  obtain ⟨i,rfl⟩ := hu
+  obtain ⟨j,rfl⟩ := hw
+  rw [parity_flipAt,parity_flipAt]
+
+theorem neighbor_sum {n : ℕ} (p : Cube n → ℝ) (v : Cube n) (T : Finset (Cube n))
+    (hv : v ∉ T) (hp : ∑ u, p u = 1) (h0 : ∀ u, 0 ≤ p u)
+    (hT : ∀ u ∈ T, Near v u) :
+    ∑ u ∈ T, weight p u ≤ (T.card:ℝ)*p v +
+      min (T.card:ℝ) 2 * (1 - p v - ∑ u ∈ T, p u) := by
+  let m := min (T.card:ℝ) 2
+  have h (w : Cube n) : p w * (∑ u ∈ T, K u w) ≤
+      (if w = v then (T.card:ℝ)*p w else 0) +
+      m * (p w - (if w = v then p w else 0) - (if w ∈ T then p w else 0)) := by
+    by_cases hw : w = v
+    · subst w
+      have he : ∑ u ∈ T, K u v = (T.card:ℝ) := by
+        rw [sum_congr rfl (g := fun _ => (1:ℝ)) (fun u hu => show K u v = 1 from if_pos (rev (hT u hu)))]
+        simp
+      simp [he,hv,mul_comm]
+    by_cases ht : w ∈ T
+    · have he : ∑ u ∈ T, K u w = 0 :=
+        sum_eq_zero fun u hu => zeroK (level (hT u hu) (hT w ht))
+      simp [he,hw,ht]
+    simp only [if_neg hw,if_neg ht,sub_zero,zero_add]
+    rw [mul_comm m]
+    exact mul_le_mul_of_nonneg_left (common T v w hT hw) (h0 w)
+  unfold weight
+  rw [sum_comm]
+  simp_rw [← mul_sum]
+  refine (sum_le_sum (s := univ) fun w _ => h w).trans_eq ?_
+  rw [sum_add_distrib,← mul_sum,sum_sub_distrib,sum_sub_distrib,hp,sum_ite_eq',sum_ite_eq',
+    ← sum_filter,show univ.filter (fun u => u ∈ T) = T by ext; simp]
+  simp [m]
+
+
+theorem change_pair {n : ℕ} (p : Cube n → ℝ) (v : Cube n) (T : Finset (Cube n))
+    (hv : v ∉ T) (hd : 0 < (T.card:ℝ)) (hp : ∑ u, p u = 1) (h0 : ∀ u, 0 ≤ p u)
+    (hT : ∀ u ∈ T, Near v u) :
+    pair (send p v T) (send p v T) ≤ pair p p +
+      2 * p v * (min (T.card:ℝ) 2 / T.card * (1 - p v - ∑ u ∈ T, p u) -
+        ∑ u ∈ T, p u) := by
+  have hK (u : Cube n) (hu : u ∈ T) : K v u = 1 := if_pos (hT u hu)
+  have lo : (∑ u ∈ T, p u) ≤ weight p v := by
+    have eq : (∑ u ∈ T, p u) = ∑ u ∈ T, p u * K v u :=
+      sum_congr rfl fun i hi => by rw [hK i hi,mul_one]
+    rw [eq]
+    apply sum_le_sum_of_subset_of_nonneg (subset_univ _)
+    intro u _ _
+    exact mul_nonneg (h0 _) (by unfold K; split <;> norm_num)
+  have add (r : Cube n → ℝ) : pair (send p v T) r =
+      pair p r - p v * weight r v + p v / (T.card:ℝ) * ∑ u ∈ T, weight r u :=
+    linear p v T hv (weight r)
+  have src : weight (send p v T) v = weight p v + p v := by
+    unfold weight
+    rw [linear p v T hv (K v),zeroK (u := v) rfl, mul_zero,sub_zero,
+      sum_congr rfl hK,sum_const,nsmul_eq_mul,mul_one,div_mul_cancel₀ _ hd.ne']
+  have dst (u : Cube n) (hu : u ∈ T) : weight (send p v T) u = weight p u - p v := by
+    unfold weight
+    rw [linear p v T hv (K u),symmK u v,hK u hu,mul_one,
+      sum_eq_zero (s := T) (fun i hi => zeroK (level (hT u hu) (hT i hi))),mul_zero,add_zero]
+  have hsum : (∑ u ∈ T, weight (send p v T) u) =
+      (∑ u ∈ T, weight p u) - T.card * p v := by
+    rw [sum_congr rfl dst,sum_sub_distrib,sum_const,nsmul_eq_mul]
+  rw [add,pair_comm p (send p v T),add,src,hsum]
+  have h := mul_le_mul_of_nonneg_left (neighbor_sum p v T hv hp h0 hT)
+    (div_nonneg (h0 v) hd.le)
+  have eq : p v / (T.card:ℝ) * (T.card * p v) = p v * p v := by field_simp
+  simp only [div_eq_mul_inv] at h eq ⊢
+  linarith only [h,eq,mul_le_mul_of_nonneg_left lo (h0 v)]
+
+
+def cost : ℕ → ℝ
+  | 1 => 10454/10000
+  | 2 => 5449/10000
+  | 3 => 3027/10000
+  | 4 => 2091/10000
+  | 5 => 1716/10000
+  | 6 => 1494/10000
+  | _ => 0
+
+def center : ℕ → ℝ
+  | 1 => 725268/1000000
+  | 2 => 484767/1000000
+  | 3 => 344294/1000000
+  | 4 => 279903/1000000
+  | 5 => 246425/1000000
+  | 6 => 225460/1000000
+  | _ => 0
+
+def extra (d : ℝ) := 5/4*(min d 2 / d)
+
+def incr (d q y : ℝ) :=
+  (1+extra d)*q - (4*(1-1/d)+extra d)*q^2 + 37/20*(1-1/d^2)*q^3 +
+    q*y*((8/d-5/4-extra d)-111/20/d^2*(q+y))
+
+theorem poly (A D Q u q c : ℝ) (hq : 0 ≤ q) (h1 : q ≤ 1)
+    (hp : 0 ≤ Q) (hm : Q*(1+2*u) ≤ D)
+    (h0 : D*u^2-2*Q*u^3 ≤ c)
+    (he : D*u^2-2*Q*u^3+A-2*D*u+3*Q*u^2 ≤ c) :
+    A*q-D*q^2+Q*q^3 ≤ c := by
+  have h : 0 ≤ D-Q*(q+2*u) := by linarith only [hm,mul_le_mul_of_nonneg_left h1 hp]
+  linarith only [mul_le_mul_of_nonneg_left he hq,
+    mul_le_mul_of_nonneg_left h0 (sub_nonneg.mpr h1),mul_nonneg h (sq_nonneg (q-u))]
+
+set_option maxHeartbeats 1000000 in
+theorem cap (d : ℕ) (hd : 1 ≤ d) (hn : d ≤ 6)
+    (q y : ℝ) (hq : 0 ≤ q) (h1 : q ≤ 1) (hy : 0 ≤ y) :
+    incr d q y ≤ cost d := by
+  let k := (111:ℝ)/20/(d:ℝ)^2
+  let g := max (8/(d:ℝ)-5/4-extra d) 0
+  have hd' : 0 < (d:ℝ) := by exact_mod_cast (show 0 < d by omega)
+  have hk : 0 < k := by unfold k; positivity
+  have e : y*((8/(d:ℝ)-5/4-extra d)-k*(q+y)) ≤ g^2/(4*k) - g*q/2 + (if d ≤ 4 then k else 0)/4*q^2 := by
+    by_cases h : d ≤ 4
+    · rw [if_pos h]
+      refine le_trans (mul_le_mul_of_nonneg_left
+      (show (8/(d:ℝ)-5/4-extra d)-k*(q+y) ≤ g-k*(q+y) by
+        linarith only [show 8/(d:ℝ)-5/4-extra d ≤ g from le_max_left _ _]) hy) ?_
+      apply sub_nonneg.mp
+      field_simp
+      nlinarith only [sq_nonneg (g-k*q-2*k*y)]
+    · have hg : 8/(d:ℝ)-5/4-extra d ≤ 0 := by
+        interval_cases d <;> first | omega | norm_num [extra]
+      rw [if_neg h,show g=0 from max_eq_right hg]
+      simp only [zero_pow (by decide : (2:ℕ) ≠ 0),zero_div,zero_mul,sub_zero,add_zero]
+      exact mul_nonpos_of_nonneg_of_nonpos hy (sub_nonpos.mpr (hg.trans (by positivity)))
+  let u := center d
+  let A := 1+extra d+g^2/(4*k)
+  let D := 4*(1-1/(d:ℝ))+extra d+g/2
+  let Q := 37/20*(1-1/(d:ℝ)^2)+(if d ≤ 4 then k else 0)/4
+  have a : 0 ≤ Q ∧ Q*(1+2*u) ≤ D ∧ D*u^2-2*Q*u^3 ≤ cost d ∧
+      D*u^2-2*Q*u^3+A-2*D*u+3*Q*u^2 ≤ cost d := by
+    unfold Q A D k g u
+    interval_cases d <;> norm_num [center,cost,max_def,extra,min_def]
+  refine le_trans ?_ (poly A D Q u q (cost d) hq h1 a.1 a.2.1 a.2.2.1 a.2.2.2)
+  unfold incr A D Q
+  unfold k at e ⊢
+  linarith only [mul_le_mul_of_nonneg_left e hq]
 
 theorem cubic_sum {n : ℕ} (p : Cube n → ℝ) (T : Finset (Cube n))
     (hd : 0 < (T.card:ℝ)) (q : ℝ) (hq : 0 ≤ q) :
@@ -1563,7 +1676,7 @@ theorem cubic_sum {n : ℕ} (p : Cube n → ℝ) (T : Finset (Cube n))
   intro y
   let m := y / (T.card:ℝ)
   let a := q / (T.card:ℝ)
-  let r := (38:ℝ)/5*a - 111/20*a^2 - 111/10*a*m
+  let r := (8:ℝ)*a - 111/20*a^2 - 111/10*a*m
   have ha : 0 ≤ a := div_nonneg hq hd.le
   have h (u : Cube n) : F (p u+a)-F (p u) ≤ F (m+a)-F m+r*(p u-m) := by
     unfold F r
@@ -1574,52 +1687,42 @@ theorem cubic_sum {n : ℕ} (p : Cube n → ℝ) (T : Finset (Cube n))
       sub_self,mul_zero,add_zero]
 
 end
-end CubicWalk
+end AdjWalk
 
-namespace CubicWalk
+namespace AdjWalk
 open Finset Bio.RandomEdgeAUSO SuffixAUSO
 noncomputable section
 
 theorem local_cost {n : ℕ} (p : Cube n → ℝ) (v : Cube n) (T : Finset (Cube n))
-    (hv : v ∉ T) (hd : 1 ≤ T.card) (hn : T.card ≤ 5)
+    (hv : v ∉ T) (hd : 1 ≤ T.card) (hn : T.card ≤ 6)
     (hp : ∑ u, p u = 1) (h0 : ∀ u, 0 ≤ p u)
-    (hT : ∀ u ∈ T, parity u = !(parity v)) :
+    (hT : ∀ u ∈ T, Near v u) :
     p v + pot (send p v T) ≤ cost T.card + pot p := by
   have hdp : 0 < (T.card:ℝ) := by exact_mod_cast (show 0 < T.card by omega)
-  obtain ⟨_,a,b⟩ := spread p v T hv hdp hp hT
-  have hm := (sides p (parity v)).trans hp
   let y := ∑ u ∈ T, p u
   have hy : 0 ≤ y := sum_nonneg fun _ _ => h0 _
-  have hyb : y ≤ side p (!(parity v)) := by
-    unfold side
-    rw [← sum_filter]
-    apply sum_le_sum_of_subset_of_nonneg
-    · intro u hu; exact mem_filter.mpr ⟨mem_univ _,hT u hu⟩
-    · exact fun u _ _ => h0 u
   have hq : p v ≤ 1 := (single_le_sum (s := univ) (f := p)
     (fun u _ => h0 u) (mem_univ v)).trans_eq hp
   have eq : p v + (F 0-F (p v)) +
       T.card * (F (y/(T.card:ℝ)+p v/(T.card:ℝ))-F (y/(T.card:ℝ))) +
-      (side p (parity v)-p v)*(side p (!(parity v))+p v) -
-      side p (parity v)*side p (!(parity v)) =
-      incr T.card (p v) y - 2*p v*(side p (!(parity v))-y) := by
-    rw [show side p (parity v) = 1-side p (!(parity v)) by linarith only [hm]]
-    unfold F incr
+      5/4 * p v * (min (T.card:ℝ) 2 / T.card * (1-p v-y) - y) =
+      incr T.card (p v) y := by
+    unfold F incr extra
     field_simp
     ring
-  rw [pot_eq _ (parity v),pot_eq p (parity v),a,b,effect p v T hv (fun _ x => F x)]
+  unfold pot
+  rw [effect p v T hv (fun _ x => F x)]
   have z := cubic_sum p T hdp (p v) (h0 v)
   dsimp only at z
-  unfold y at eq
   have c := cap T.card hd hn (p v) y (h0 v) hq hy
-  have g := mul_nonneg (h0 v) (sub_nonneg.mpr hyb)
-  unfold y at c g
+  have g := change_pair p v T hv hdp hp h0 hT
+  unfold y at eq c
   linarith only [eq,z,c,g]
 
 end
-end CubicWalk
+end AdjWalk
 
-namespace CubicWalk
+namespace AdjWalk
 open Finset Bio.RandomEdgeAUSO SuffixAUSO
 noncomputable section
 
@@ -1650,15 +1753,18 @@ theorem terminal {n : ℕ} (O : AUSO n) (p : Cube n → ℝ) (hp : ∑ u, p u = 
   have h1 : p (globalSink O) = 1 := (hsum (fun _ x => x) (by simp)).symm.trans hp
   have he := expSteps_eq_zero_of_card_zero O
     ((card_outIdx_eq_zero_iff O (globalSink O)).mpr rfl)
-  have hside (b : Bool) : side p b = if parity (globalSink O) = b then (1:ℝ) else 0 := by
-    unfold side
-    rw [hsum (fun u x => if parity u = b then x else 0) (by simp),h1]
+  have hpair : pair p p = 0 := by
+    apply vanish
+    intro u w hu hw
+    have a : u = globalSink O := by by_contra h; exact hu (hs _ h)
+    have b : w = globalSink O := by by_contra h; exact hw (hs _ h)
+    rw [a,b]
   unfold pot
   rw [hsum (fun u x => x * expSteps O u) (by simp),hsum (fun _ x => F x) (by simp [F]),
-    h1,he,hside,hside]
-  cases parity (globalSink O) <;> simp
+    h1,he,hpair]
+  ring
 
-theorem sweep {n : ℕ} (O : AUSO n) (hn : n ≤ 5) (S : Finset (Cube n))
+theorem sweep {n : ℕ} (O : AUSO n) (hn : n ≤ 6) (S : Finset (Cube n))
     (p : Cube n → ℝ) (hp : ∑ u, p u = 1) (h0 : ∀ u, 0 ≤ p u)
     (hs : ∀ u, u ∉ S → u ≠ globalSink O → p u = 0)
     (hnos : globalSink O ∉ S)
@@ -1678,14 +1784,17 @@ theorem sweep {n : ℕ} (O : AUSO n) (hn : n ≤ 5) (S : Finset (Cube n))
       (((card_outIdx_eq_zero_iff O v).mp h) ▸ hv)
     let T := nextSet O v
     have hl : 1 ≤ T.card := by unfold T; rw [count_next]; omega
-    have hm : T.card ≤ 5 := by
+    have hm : T.card ≤ 6 := by
       unfold T
       rw [count_next]
       exact ((card_le_univ _).trans_eq (Fintype.card_fin n)).trans hn
     have hd' : 0 < (T.card:ℝ) := by exact_mod_cast (show 0 < T.card by omega)
     have hvt : v ∉ T := fun h => (lt_irrefl _) (ahead h).1
-    have hT (u : Cube n) (hu : u ∈ T) : parity u = !(parity v) := (ahead hu).2
-    have hp' := (spread p v T hvt hd' hp hT).1
+    have hT (u : Cube n) (hu : u ∈ T) : Near v u := by
+      obtain ⟨i,_,hi⟩ := mem_image.mp hu
+      exact ⟨i,hi⟩
+    have hp' := linear p v T hvt (fun _ => 1)
+    simp only [mul_one,sum_const,nsmul_eq_mul,hp,div_mul_cancel₀ _ hd'.ne',sub_add_cancel] at hp'
     have h0' (u : Cube n) : 0 ≤ send p v T u := by
       unfold send
       split
@@ -1722,13 +1831,13 @@ theorem sweep {n : ℕ} (O : AUSO n) (hn : n ≤ 5) (S : Finset (Cube n))
     linarith only [step,bills,z]
 
 end
-end CubicWalk
+end AdjWalk
 
-namespace CubicWalk
+namespace AdjWalk
 open Finset Bio.RandomEdgeAUSO SuffixAUSO
 noncomputable section
 
-theorem after_start {n : ℕ} (O : AUSO n) (hn : n ≤ 5)
+theorem after_start {n : ℕ} (O : AUSO n) (hn : n ≤ 6)
     (v : Cube n) (hd : (outIdx O v).card ≠ 0) :
     expSteps O v + F 1 ≤
       (∑ u ∈ (univ.filter (fun u => (topoRank O v).val < (topoRank O u).val)).erase
@@ -1755,15 +1864,15 @@ theorem after_start {n : ℕ} (O : AUSO n) (hn : n ≤ 5)
       (hw : (topoRank O u).val < (topoRank O w).val) (hg : w ≠ globalSink O) : w ∈ S :=
     mem_erase.mpr ⟨hg,mem_filter.mpr ⟨mem_univ _,lt_trans (mem_filter.mp (mem_erase.mp hu).2).2 hw⟩⟩
   have hz := sweep O hn S p hp h0 hs (notMem_erase _ _) hc
-  have hside : side p (parity v) = 0 := by
-    apply sum_eq_zero
-    intro u _
-    by_cases ht : u ∈ T
-    · have g : parity u ≠ parity v := by rw [(ahead ht).2]; cases parity v <;> decide
-      simp [g]
-    simp [p,ht]
+  have hpair : pair p p = 0 := by
+    apply vanish
+    intro u w hu hw
+    have a : u ∈ T := by by_contra h; exact hu (if_neg h)
+    have b : w ∈ T := by by_contra h; exact hw (if_neg h)
+    rw [(ahead a).2,(ahead b).2]
   have hpot : pot p = (outIdx O v).card * F (1/((outIdx O v).card:ℝ)) := by
-    rw [pot_eq p (parity v),hside,zero_mul,add_zero]
+    unfold pot
+    rw [hpair,mul_zero,add_zero]
     have he (u : Cube n) : F (p u) = if u ∈ T then F (1/(T.card:ℝ)) else 0 := by
       by_cases ht : u ∈ T <;> simp [p,ht,F]
     simp_rw [he]
@@ -1781,18 +1890,19 @@ theorem after_start {n : ℕ} (O : AUSO n) (hn : n ≤ 5)
   change _ ≤ (∑ u ∈ S, cost (outIdx O u).card) + 1 + _
   linarith only [hz,he]
 
-theorem cost_mono (d n : ℕ) (hd : 1 ≤ d) (hn : d ≤ n) (hn' : n ≤ 5) :
+theorem cost_mono (d n : ℕ) (hd : 1 ≤ d) (hn : d ≤ n) (hn' : n ≤ 6) :
     0 ≤ cost n ∧ cost n ≤ cost d := by
   interval_cases n <;> interval_cases d <;> norm_num [cost]
 
-theorem tabulate (n d : ℕ) (hn : 1 ≤ n) (hn' : n ≤ 5) (hd : 1 ≤ d) (hd' : d ≤ n) :
+set_option maxHeartbeats 1400000 in
+theorem tabulate (n d : ℕ) (hn : 1 ≤ n) (hn' : n ≤ 6) (hd : 1 ≤ d) (hd' : d ≤ n) :
     (∑ i ∈ Finset.Icc 1 n, (n.choose i:ℝ)*cost i) - (cost d + ((n-d:ℕ):ℝ)*cost n) +
-      1 + d*F (1/(d:ℝ)) - F 1 ≤ (1729/1000:ℝ)^n := by
+      1 + d*F (1/(d:ℝ)) - F 1 ≤ (1704/1000:ℝ)^n := by
   interval_cases n <;> interval_cases d <;>
     norm_num [Finset.sum_Icc_succ_top, Nat.choose, cost, F]
 
-theorem small {n : ℕ} (O : AUSO n) (hn : n ≤ 5) (v : Cube n) :
-    expSteps O v ≤ (1729/1000:ℝ)^n := by
+theorem small {n : ℕ} (O : AUSO n) (hn : n ≤ 6) (v : Cube n) :
+    expSteps O v ≤ (1704/1000:ℝ)^n := by
   classical
   by_cases hd : (outIdx O v).card = 0
   · rw [expSteps_eq_zero_of_card_zero O hd]
@@ -1873,7 +1983,7 @@ theorem small {n : ℕ} (O : AUSO n) (hn : n ≤ 5) (v : Cube n) :
   linarith only [total,step,t,group,hsaved]
 
 end
-end CubicWalk
+end AdjWalk
 
 /-!
 Quadratic entropy correction for Random-Edge by @jamesl34j.
@@ -2566,7 +2676,7 @@ theorem middle_bound {n : ℕ} (O : AUSO n) (v : Cube n) (hn : 6 ≤ n) (hu : n 
   ring
 
 theorem small_numbers (n : ℕ) (hl : 1 ≤ n) (hu : n ≤ 5) :
-    (1729/1000:ℝ)^n ≤ log 2 * exp 2 / 5 * ((n:ℝ)+199/200) * (5/4:ℝ)^n := by
+    (1704/1000:ℝ)^n ≤ log 2 * exp 2 / 5 * ((n:ℝ)+199/200) * (5/4:ℝ)^n := by
   have e2 : 7.389 ≤ exp 2 := by
     rw [show (2:ℝ) = 1+1 by norm_num, exp_add]
     nlinarith only [exp_one_gt_d9]
@@ -2588,40 +2698,15 @@ theorem all_dimensions {n : ℕ} (O : AUSO n) (v : Cube n) :
     norm_num at a
     have l := log_pos (by norm_num : (1:ℝ) < 2)
     exact a.trans (by positivity)
-  exact (CubicWalk.small O (by omega) v).trans (small_numbers n (by omega) (by omega))
+  exact (AdjWalk.small O (by omega) v).trans (small_numbers n (by omega) (by omega))
 
 end TiltNumbers
 
 namespace TiltNumbers
 open Real TiltEdge Bio.RandomEdgeAUSO
 
-theorem six (O : AUSO 6) (v : Cube 6) : expSteps O v ≤ (1729/1000:ℝ)^6 := by
-  let θ := log (1+2/3)
-  let r : ℝ := 2/5
-  have sl := admissible r le_rfl
-  have hp : 0 < slope r := by linarith only [sl]
-  have hu : slope r ≤ 0.61589 := by
-    unfold TiltEdge.slope r gain
-    linarith only [log_two_lt_d9]
-  have ht : 49/100 ≤ θ-loss r := by
-    have z := EarlierCutoff.log_lower_cubic (2/3) (by norm_num)
-    unfold θ loss gain r
-    linarith only [z]
-  have h := TiltFlow.estimate O v θ r (by unfold r; norm_num) le_rfl sl
-  rw [show exp θ = (1:ℝ)+2/3 by unfold θ; rw [exp_log (by norm_num)]] at h
-  have e1 : exp 1 ≤ 2.7183 := by linarith only [exp_one_lt_d9]
-  have e3 : 1/6*(exp 1)^3 ≤ 3.348 := by
-    linarith only [pow_le_pow_left₀ (exp_pos _).le e1 3]
-  apply le_of_mul_le_mul_left _ (show (0:ℝ) < 49/100 by norm_num)
-  refine le_trans (mul_le_mul_of_nonneg_right ht (SuffixAUSO.expSteps_nonneg O v)) (h.trans ?_)
-  refine le_trans (mul_le_mul_of_nonneg_left (add_le_add (add_le_add
-    (mul_le_mul_of_nonneg_right e1 (by norm_num)) (le_refl _))
-    (mul_le_mul_of_nonneg_right e3 (by norm_num))) hp.le) ?_
-  refine le_trans (mul_le_mul_of_nonneg_right hu (by norm_num)) ?_
-  norm_num
-
 theorem growth (n : ℕ) (hn : 7 ≤ n) :
-    log 2 * exp 2 / 5 * ((n:ℝ)+199/200) * (5/4:ℝ)^n ≤ (1729/1000:ℝ)^n := by
+    log 2 * exp 2 / 5 * ((n:ℝ)+199/200) * (5/4:ℝ)^n ≤ (1704/1000:ℝ)^n := by
   induction n,hn using Nat.le_induction with
   | base =>
     have h2 : log 2 ≤ 7/10 := by linarith only [log_two_lt_d9]
@@ -2639,7 +2724,7 @@ theorem growth (n : ℕ) (hn : 7 ≤ n) :
     rw [pow_succ,pow_succ]
     refine le_trans ?_ (mul_le_mul_of_nonneg_right ih (by norm_num))
     push_cast
-    have a : ((n:ℝ)+1+199/200)*(5/4) ≤ ((n:ℝ)+199/200)*(1729/1000) := by
+    have a : ((n:ℝ)+1+199/200)*(5/4) ≤ ((n:ℝ)+199/200)*(1704/1000) := by
       linarith only [nh]
     linarith only [mul_le_mul_of_nonneg_left a
       (show (0:ℝ) ≤ log 2 * exp 2 / 5 * (5/4:ℝ)^n by positivity)]
@@ -2650,17 +2735,13 @@ namespace TiltNumbers
 open Real Bio.RandomEdgeAUSO
 
 theorem uniform {n : ℕ} (O : AUSO n) (v : Cube n) :
-    expSteps O v ≤ (1729/1000:ℝ)^n := by
-  by_cases h : n ≤ 5
-  · exact CubicWalk.small O h v
-  by_cases h' : 7 ≤ n
-  · exact (all_dimensions O v).trans (growth n h')
-  have hn : n = 6 := by omega
-  subst n
-  exact six O v
+    expSteps O v ≤ (1704/1000:ℝ)^n := by
+  by_cases h : n ≤ 6
+  · exact AdjWalk.small O h v
+  exact (all_dimensions O v).trans (growth n (by omega))
 
 theorem both {n : ℕ} (O : AUSO n) (v : Cube n) :
-    expSteps O v ≤ min ((1729/1000:ℝ)^n)
+    expSteps O v ≤ min ((1704/1000:ℝ)^n)
       (log 2 * exp 2 / 5 * ((n:ℝ)+199/200) * (5/4:ℝ)^n) :=
   le_min (uniform O v) (all_dimensions O v)
 
@@ -2668,5 +2749,5 @@ end TiltNumbers
 
 theorem Bio.random_edge_auso_semismooth_fitness_landscape.proof :
     type_of% @Bio.random_edge_auso_semismooth_fitness_landscape.statement :=
-  Or.inr ⟨(1729:ℝ)/1000, by norm_num, by norm_num,
+  Or.inr ⟨(1704:ℝ)/1000, by norm_num, by norm_num,
     fun _ O v => (TiltNumbers.both O v).trans (min_le_left _ _)⟩
