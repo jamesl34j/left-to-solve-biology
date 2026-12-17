@@ -1,5 +1,8 @@
 # Random-Edge upper bounds from overlapping suffixes
 
+**Update.** The [latest proof](https://github.com/lefttosolve-bio/left-to-solve-biology/pull/696/commits/546db78e46fca4ca80dab7a91c63cfd7e0efbd16) gives a 1.729 base. The [final section](#updated-proof-and-the-full-distribution-of-walk-lengths) derives probability and moment bounds from this version. Earlier sections record the original method.
+
+
 This research note gives an argument for the all-dimension bound (177/100)^n and an asymptotic upper bound with leading term (e² ln 2 / 5) n (5/4)^n. The problem of subexponential growth remains open.
 
 The Lean file below proves supporting identities and a conditional large-dimension bound. The links from the walk to the hypotheses, the asymptotic formula and the small-dimension argument are mathematical arguments here. This is a standalone note for maintainer review. It does not claim a checked proof of the full statement.
@@ -1487,4 +1490,534 @@ end WalkTail
 #print axioms WalkTail.refined_tail
 
 
+```
+
+## Updated proof and the full distribution of walk lengths
+
+Use [#696 at 546db78](https://github.com/lefttosolve-bio/left-to-solve-biology/pull/696/commits/546db78e46fca4ca80dab7a91c63cfd7e0efbd16) for this section. The earlier blocks above refer to older commits. A cubic potential on the unprocessed probability distribution and an improved entropy estimate now give, in every dimension,
+
+    E[T] <= min(1.729^n, (ln(2) exp(2)/5) (n+199/200) (5/4)^n).
+
+The new block below includes the original tail arguments with the updated constants, so it can be compiled independently of the older blocks. Use the pinned Lean 4.33.1 environment and the unchanged statement from [#12](https://github.com/lefttosolve-bio/left-to-solve-biology/pull/12/commits/60baa7061e77abb1676c47226794c9710334fd8f). Build that statement first. Copy the proof from the exact #696 commit above to RandomEdgeProof.lean, compile it with `lean -o RandomEdgeProof.olean RandomEdgeProof.lean`, put its directory on LEAN_PATH and compile this block as WalkDistribution.lean.
+
+Let T be the integer time to the sink, mu its mean at the chosen start, M >= 1 a common mean bound at every vertex, q = 1-1/M and R = mu-Pr(T>0). At any nonsink, R = mu-1. At the sink, R = 0. WalkLaw.prob gives the exact mass at each time by differencing the survival function. The code proves its initial values, transition recursion, nonnegativity, finite support, total mass and first moment.
+
+For every function f on the natural numbers with nonnegative second differences,
+
+    E[f(T)] <= f(0) + mu Df(0) + R sum_{k=0}^{2^n-1} q^k D^2 f(k),
+
+where Df(k) = f(k+1)-f(k). Two summations by parts give an identity with E[(T-k-1)_+] in place of R q^k. Starting the contraction after one step gives the displayed inequality. In particular, for z >= 0 with q(1+z) < 1,
+
+    E[(1+z)^T] <= 1 + mu z + R z^2 / (1-q(1+z)).
+
+The following estimates use the same first-step saving. C(t,j) denotes a binomial coefficient. For all nonnegative integer m and r,
+
+    Var(T) <= 2 M R + mu - mu^2,
+    C(m,r+2) Pr(T >= m) <= E[C(T,r+2)] <= M R (M-1)^r.
+
+For a nonsink the variance bound saves 2(M-mu) over the estimate in the previous section. For the factorial moments, the local contraction implies E[(T-k-1)_+] <= (M-1) Pr(T>k). Summation against C(k,r) bounds consecutive moments. The first nontrivial moment uses E[(T-k-1)_+] <= M Pr(T>k+1). The tail estimate follows by keeping only times at least m.
+
+The supplemental results concern the abstract walk in #12. They leave subexponentiality open.
+
+```lean
+import RandomEdgeProof
+namespace WalkTail
+open Bio.RandomEdgeAUSO SuffixAUSO Finset Real
+noncomputable section
+variable {n : ℕ} (O : AUSO n)
+
+def remaining (k : ℕ) (v : Cube n) := expSteps O v - expAux O k v
+def survival (k : ℕ) (v : Cube n) := expAux O (k+1) v - expAux O k v
+
+theorem step (k : ℕ) (v : Cube n) :
+    remaining O (k+1) v =
+    (∑ i ∈ outIdx O v, remaining O k (flipAt v i)) / ((outIdx O v).card:ℝ) := by
+  unfold remaining
+  by_cases h : (outIdx O v).card = 0
+  · simp [expSteps_eq_zero_of_card_zero O h, expAux, h]
+  rw [expSteps_bellman O h, expAux, if_neg h, sum_sub_distrib, sub_div]
+  ring
+
+theorem decrease (k : ℕ) (v : Cube n) :
+    remaining O k v - remaining O (k+1) v = survival O k v := by
+  unfold remaining survival
+  ring
+
+theorem propagate (f g : ℕ → Cube n → ℝ)
+    (hf : ∀ k v, f (k+1) v =
+      (∑ i ∈ outIdx O v, f k (flipAt v i)) / ((outIdx O v).card:ℝ))
+    (hg : ∀ k v, g (k+1) v =
+      (∑ i ∈ outIdx O v, g k (flipAt v i)) / ((outIdx O v).card:ℝ))
+    (h : ∀ v, f 0 v ≤ g 0 v) (k : ℕ) (v : Cube n) : f k v ≤ g k v := by
+  induction k generalizing v with
+  | zero => exact h v
+  | succ k ih =>
+    rw [hf, hg]
+    exact div_le_div_of_nonneg_right (sum_le_sum fun i _ => ih _) (by positivity)
+
+theorem rem_pos (k : ℕ) (v : Cube n) : 0 ≤ remaining O k v := by
+  apply propagate O (fun _ _ => 0) _ (by simp) (step O) _ k v
+  intro u
+  simpa [remaining,expAux] using expSteps_nonneg O u
+
+theorem survival_step (k : ℕ) (v : Cube n) :
+    survival O (k+1) v =
+    (∑ i ∈ outIdx O v, survival O k (flipAt v i)) / ((outIdx O v).card:ℝ) := by
+  simp_rw [← decrease, sum_sub_distrib, sub_div]
+  rw [step O (k+1), step O k]
+
+theorem initial (v : Cube n) :
+    survival O 0 v = if (outIdx O v).card = 0 then 0 else 1 := by
+  simp [survival,expAux]
+
+theorem survival_mono (k l : ℕ) (h : k ≤ l) (v : Cube n) :
+    survival O l v ≤ survival O k v := by
+  obtain ⟨r,rfl⟩ := Nat.exists_eq_add_of_le h
+  apply propagate O (fun j => survival O (j+r)) _ _ (survival_step O) _ k v
+  · intro j u
+    rw [Nat.succ_add, survival_step]
+  intro u
+  rw [zero_add,initial]
+  clear h
+  induction r generalizing u with
+  | zero => exact (initial O u).le
+  | succ r ih =>
+    rw [survival_step]
+    split
+    next h => simp [h]
+    next h =>
+      have hd : (0:ℝ) < (outIdx O u).card := by exact_mod_cast Nat.pos_of_ne_zero h
+      rw [div_le_iff₀ hd,one_mul]
+      calc
+        _ ≤ ∑ _i ∈ outIdx O u, (1:ℝ) := by
+          apply sum_le_sum
+          intro i _
+          refine (ih (flipAt u i)).trans ?_
+          split <;> norm_num
+        _ = _ := by simp
+
+theorem contraction {M : ℝ} (hM : 1 ≤ M) (bound : ∀ u, expSteps O u ≤ M)
+    (k : ℕ) (v : Cube n) :
+    remaining O (k+1) v ≤ (1-1/M) * remaining O k v := by
+  apply propagate O (fun j => remaining O (j+1)) (fun j u => (1-1/M)*remaining O j u)
+    (fun j u => step O (j+1) u) _ _ k v
+  · intro j u
+    rw [step O j, ← mul_sum, mul_div_assoc]
+  intro u
+  have hs := decrease O 0 u
+  rw [initial] at hs
+  have hw : remaining O 0 u = expSteps O u := by simp [remaining, expAux]
+  by_cases h : (outIdx O u).card = 0
+  · rw [if_pos h, hw,expSteps_eq_zero_of_card_zero O h] at hs
+    rw [hw,expSteps_eq_zero_of_card_zero O h]
+    linarith
+  rw [if_neg h] at hs
+  have hpos : 0 < M := by linarith
+  have hb : remaining O 0 u / M ≤ 1 := (div_le_one hpos).mpr (hw.trans_le (bound u))
+  rw [sub_mul, one_mul, one_div, inv_mul_eq_div]
+  linarith
+
+theorem geometric {M : ℝ} (hM : 1 ≤ M) (bound : ∀ u, expSteps O u ≤ M)
+    (k : ℕ) (v : Cube n) :
+    remaining O k v ≤ (1-1/M)^k * expSteps O v := by
+  have hq : 0 ≤ 1-1/M := sub_nonneg.mpr ((div_le_one (by linarith : 0 < M)).mpr hM)
+  induction k with
+  | zero => simp [remaining,expAux]
+  | succ k ih =>
+    rw [pow_succ',mul_assoc]
+    exact (contraction O hM bound k v).trans (mul_le_mul_of_nonneg_left ih hq)
+
+theorem tail {M : ℝ} (hM : 1 ≤ M) (bound : ∀ u, expSteps O u ≤ M)
+    (k r : ℕ) (v : Cube n) :
+    (r+1:ℝ)*survival O (k+r) v ≤ (1-1/M)^k * expSteps O v := by
+  refine le_trans ?_ (geometric O hM bound k v)
+  have aux : (r+1:ℝ)*survival O (k+r) v ≤ remaining O k v - remaining O (k+r+1) v := by
+    induction r with
+    | zero => simpa using (decrease O k v).symm.le
+    | succ r ih =>
+      push_cast
+      have h := survival_mono O (k+r) (k+r+1) (by omega) v
+      rw [← Nat.add_assoc k r 1]
+      linarith only [ih, mul_le_mul_of_nonneg_left h (by positivity : (0:ℝ) ≤ r+1),
+        decrease O (k+r+1) v]
+  exact aux.trans (sub_le_self _ (rem_pos O _ _))
+
+theorem second_moment {M : ℝ} (hM : 1 ≤ M) (bound : ∀ u, expSteps O u ≤ M)
+    (N : ℕ) (v : Cube n) :
+    2 * (∑ k ∈ range N, remaining O k v) - expSteps O v ≤
+      (2*M-1)*expSteps O v := by
+  have hm : 0 < M := by linarith
+  have h : ∑ k ∈ range N, remaining O k v ≤
+      M * (remaining O 0 v - remaining O N v) := by
+    rw [← sum_range_sub' (fun k => remaining O k v) N, mul_sum]
+    apply sum_le_sum
+    intro k _
+    have hh := contraction O hM bound k v
+    rw [sub_mul, one_mul, one_div, inv_mul_eq_div] at hh
+    rw [mul_comm, ← div_le_iff₀ hm]
+    linarith
+  have h0 : remaining O 0 v = expSteps O v := by simp [remaining,expAux]
+  rw [h0] at h
+  linarith only [h, mul_nonneg hm.le (rem_pos O N v)]
+
+theorem tail_sum (v : Cube n) :
+    ∑ k ∈ range (2^n), survival O k v = expSteps O v := by
+  unfold survival
+  rw [sum_range_sub (fun k => expAux O k v), expAux, sub_zero]
+  rfl
+
+theorem moment_identity (N : ℕ) (v : Cube n) :
+    ∑ k ∈ range N, (2*(k:ℝ)+1)*survival O k v =
+    2 * (∑ k ∈ range N, remaining O k v) - expSteps O v -
+    (2*(N:ℝ)-1)*remaining O N v := by
+  induction N with
+  | zero => simp [remaining,expAux]
+  | succ N ih =>
+    rw [sum_range_succ, sum_range_succ, ih, ← decrease]
+    push_cast
+    ring
+
+theorem variance_bound {M : ℝ} (hM : 1 ≤ M) (bound : ∀ u, expSteps O u ≤ M)
+    (v : Cube n) :
+    (∑ k ∈ range (2^n), (2*(k:ℝ)+1)*survival O k v) - (expSteps O v)^2 ≤
+      expSteps O v * (2*M-1-expSteps O v) := by
+  have hz : remaining O (2^n) v = 0 := by simp [remaining,expSteps]
+  rw [moment_identity, hz, mul_zero, sub_zero]
+  linarith only [second_moment O hM bound (2^n) v]
+
+theorem refined_tail (k r : ℕ) (v : Cube n) :
+    let M := max 1 (log 2 * exp 2 / 5 * (n+199/200) * (5/4:ℝ)^n)
+    (r+1:ℝ)*survival O (k+r) v ≤ (1-1/M)^k * expSteps O v :=
+  tail O (le_max_left _ _) (fun u => (TiltNumbers.all_dimensions O u).trans (le_max_right _ _)) k r v
+
+theorem exp_tail {M : ℝ} (hM : 1 ≤ M) (bound : ∀ u, expSteps O u ≤ M)
+    (k r : ℕ) (hr : M ≤ (r:ℝ)+1) (v : Cube n) :
+    survival O (k+r) v ≤ exp (-(k:ℝ)/M) := by
+  have hp : 0 < M := by linarith
+  have hq : 0 ≤ 1-1/M := sub_nonneg.mpr ((div_le_one hp).mpr hM)
+  have he : 1-1/M ≤ exp (-(1/M)) := by
+    linarith only [add_one_le_exp (-(1/M))]
+  have hh := pow_le_pow_left₀ hq he k
+  rw [← exp_nat_mul, show (k:ℝ) * -(1/M) = -(k:ℝ)/M by ring] at hh
+  apply le_of_mul_le_mul_left _ (hp.trans_le hr)
+  rw [mul_comm ((r:ℝ)+1) (exp _)]
+  exact (tail O hM bound k r v).trans
+    (mul_le_mul hh ((bound v).trans hr) (expSteps_nonneg O v) (exp_pos _).le)
+
+theorem uniform_tail (k r : ℕ) (v : Cube n) :
+    (r+1:ℝ)*survival O (k+r) v ≤ (1-1/(1729/1000:ℝ)^n)^k * expSteps O v :=
+  tail O (one_le_pow₀ (by norm_num : (1:ℝ) ≤ 1729/1000)) (TiltNumbers.uniform O) k r v
+end
+end WalkTail
+
+namespace WalkLaw
+open Bio.RandomEdgeAUSO SuffixAUSO Finset Real WalkTail
+noncomputable section
+variable {n : ℕ} (O : AUSO n)
+
+def prob : ℕ → Cube n → ℝ
+  | 0, v => 1 - survival O 0 v
+  | k+1, v => survival O k v - survival O (k+1) v
+
+def mean (v : Cube n) (f : ℕ → ℝ) :=
+  ∑ k ∈ range (2^n+1), prob O k v * f k
+
+def delta (f : ℕ → ℝ) (k : ℕ) := f (k+1)-f k
+
+theorem prob_zero (v : Cube n) :
+    prob O 0 v = if (outIdx O v).card = 0 then 1 else 0 := by
+  rw [prob,initial]
+  split <;> norm_num
+
+theorem prob_step (k : ℕ) (v : Cube n) :
+    prob O (k+1) v =
+    (∑ i ∈ outIdx O v, prob O k (flipAt v i)) / ((outIdx O v).card:ℝ) := by
+  cases k with
+  | zero =>
+    rw [prob,initial O v,survival_step]
+    by_cases h : (outIdx O v).card = 0
+    · simp [h]
+    simp_rw [prob,sum_sub_distrib,sum_const,nsmul_eq_mul,mul_one,sub_div]
+    rw [div_self (by exact_mod_cast h : ((outIdx O v).card:ℝ) ≠ 0),if_neg h]
+  | succ k =>
+    simp_rw [prob, sum_sub_distrib,sub_div]
+    rw [survival_step O (k+1),survival_step O k]
+
+theorem prob_nonneg (k : ℕ) (v : Cube n) : 0 ≤ prob O k v := by
+  cases k with
+  | zero => rw [prob_zero]; split <;> norm_num
+  | succ k => exact sub_nonneg.mpr (survival_mono O k _ (by omega) v)
+
+theorem fuel (k : ℕ) (hk : 2^n ≤ k) (v : Cube n) : survival O k v = 0 := by
+  unfold survival
+  rw [expAux_eq_expSteps O (by omega),expAux_eq_expSteps O (by omega),sub_self]
+
+theorem prob_cutoff (k : ℕ) (hk : 2^n < k) (v : Cube n) : prob O k v = 0 := by
+  cases k with
+  | zero => exact False.elim (Nat.not_lt_zero _ hk)
+  | succ k => rw [prob,fuel O k (by omega),fuel O (k+1) (by omega),sub_self]
+
+theorem first_sum (v : Cube n) (f : ℕ → ℝ) :
+    mean O v f = f 0 + ∑ k ∈ range (2^n), survival O k v * delta f k := by
+  have eq (N : ℕ) :
+      (∑ k ∈ range (N+1), prob O k v * f k) + survival O N v * f N =
+        f 0 + ∑ k ∈ range N, survival O k v * delta f k := by
+    induction N with
+    | zero => simp [prob]; ring
+    | succ N ih =>
+      rw [sum_range_succ,sum_range_succ (n := N) (f := fun k => survival O k v * delta f k),
+          prob,delta]
+      linarith only [ih]
+  simpa only [mean,fuel O (2^n) le_rfl,mul_zero,zero_mul,add_zero] using eq (2^n)
+
+theorem total (v : Cube n) : ∑ k ∈ range (2^n+1), prob O k v = 1 := by
+  simpa [mean,delta] using first_sum O v (fun _ => 1)
+
+theorem first_moment (v : Cube n) : mean O v (fun k => k) = expSteps O v := by
+  rw [first_sum]
+  simp [delta,tail_sum]
+
+theorem summation (v : Cube n) (f : ℕ → ℝ) :
+    (∑ k ∈ range (2^n), survival O k v * f k) =
+    expSteps O v * f 0 + ∑ k ∈ range (2^n), remaining O (k+1) v * delta f k := by
+  have eq (N : ℕ) :
+      (∑ k ∈ range N, survival O k v * f k) + remaining O N v * f N =
+      expSteps O v * f 0 + ∑ k ∈ range N, remaining O (k+1) v * delta f k := by
+    induction N with
+    | zero => simp [remaining,expAux]
+    | succ N ih =>
+      rw [sum_range_succ,sum_range_succ,← decrease,delta]
+      linarith only [ih]
+  have hz : remaining O (2^n) v = 0 := by simp [remaining,expSteps]
+  simpa only [hz,zero_mul,add_zero] using eq (2^n)
+
+end
+end WalkLaw
+
+namespace WalkLaw
+open Bio.RandomEdgeAUSO SuffixAUSO Finset Real WalkTail
+noncomputable section
+variable {n : ℕ} (O : AUSO n)
+
+theorem convex_bound {M : ℝ} (hM : 1 ≤ M) (bound : ∀ u, expSteps O u ≤ M)
+    (v : Cube n) (f : ℕ → ℝ) (hf : ∀ k, 0 ≤ delta (delta f) k) :
+    mean O v f ≤ f 0 + expSteps O v * delta f 0 +
+      remaining O 1 v * ∑ k ∈ range (2^n), (1-1/M)^k * delta (delta f) k := by
+  have hq : 0 ≤ 1-1/M := sub_nonneg.mpr ((div_le_one (by linarith : 0 < M)).mpr hM)
+  have e (k : ℕ) : remaining O (k+1) v ≤ remaining O 1 v * (1-1/M)^k := by
+    induction k with
+    | zero => simp
+    | succ k ih =>
+      rw [pow_succ,← mul_assoc,mul_comm _ (1-1/M)]
+      exact (contraction O hM bound (k+1) v).trans (mul_le_mul_of_nonneg_left ih hq)
+  rw [first_sum,summation,← add_assoc,mul_sum]
+  refine add_le_add le_rfl (sum_le_sum fun k _ => ?_)
+  rw [← mul_assoc]
+  exact mul_le_mul_of_nonneg_right (e k) (hf k)
+
+theorem excess {M : ℝ} (hM : 1 ≤ M) (bound : ∀ u, expSteps O u ≤ M)
+    (k : ℕ) (v : Cube n) :
+    remaining O (k+1) v ≤ (M-1)*survival O k v := by
+  have h := mul_le_mul_of_nonneg_left (contraction O hM bound k v)
+    (by linarith : (0:ℝ) ≤ M)
+  rw [← mul_assoc,mul_sub, mul_one,mul_div_cancel₀ _ (by linarith : M ≠ 0)] at h
+  rw [← decrease]
+  linarith only [h]
+
+theorem binomial_identity (r : ℕ) (v : Cube n) :
+    mean O v (fun k => (k.choose (r+1):ℝ)) =
+      ∑ k ∈ range (2^n), survival O k v * (k.choose r:ℝ) := by
+  rw [first_sum]
+  simp [delta,Nat.choose_succ_succ]
+
+theorem consecutive {M : ℝ} (hM : 1 ≤ M) (bound : ∀ u, expSteps O u ≤ M)
+    (r : ℕ) (v : Cube n) :
+    mean O v (fun k => (k.choose (r+2):ℝ)) ≤
+      (M-1) * mean O v (fun k => (k.choose (r+1):ℝ)) := by
+  rw [binomial_identity,binomial_identity,summation O v (fun k => (k.choose (r+1):ℝ)),mul_sum]
+  simp only [Nat.choose_zero_succ,Nat.cast_zero,mul_zero,zero_add]
+  refine sum_le_sum fun k _ => ?_
+  simp only [delta,Nat.choose_succ_succ,Nat.cast_add,add_sub_cancel_right,← mul_assoc]
+  exact mul_le_mul_of_nonneg_right (excess O hM bound k v) (by positivity)
+
+theorem binomial_bound {M : ℝ} (hM : 1 ≤ M) (bound : ∀ u, expSteps O u ≤ M)
+    (r : ℕ) (v : Cube n) :
+    mean O v (fun k => (k.choose (r+1):ℝ)) ≤ expSteps O v * (M-1)^r := by
+  induction r with
+  | zero => simp [first_moment]
+  | succ r ih =>
+    rw [pow_succ,← mul_assoc,mul_comm _ (M-1)]
+    exact (consecutive O hM bound r v).trans
+      (mul_le_mul_of_nonneg_left ih (sub_nonneg.mpr hM))
+
+end
+end WalkLaw
+
+namespace WalkLaw
+open Bio.RandomEdgeAUSO SuffixAUSO Finset Real WalkTail
+noncomputable section
+variable {n : ℕ} (O : AUSO n)
+
+theorem generating {M : ℝ} (hM : 1 ≤ M) (bound : ∀ u, expSteps O u ≤ M)
+    (v : Cube n) (z : ℝ) (hz : 0 ≤ z) (hc : (1-1/M)*(1+z) < 1) :
+    mean O v (fun k => (1+z)^k) ≤
+      1 + expSteps O v*z + remaining O 1 v * (z^2/(1-(1-1/M)*(1+z))) := by
+  let f : ℕ → ℝ := fun k => (1+z)^k
+  let r := (1-1/M)*(1+z)
+  have hq : 0 ≤ 1-1/M := sub_nonneg.mpr ((div_le_one (by linarith : 0 < M)).mpr hM)
+  have hr : 0 ≤ r := mul_nonneg hq (by positivity)
+  have hr' : r < 1 := hc
+  have df (k : ℕ) : delta f k = (1+z)^k*z := by unfold delta f; rw [pow_succ]; ring
+  have ddf (k : ℕ) : delta (delta f) k = (1+z)^k*z^2 := by
+    rw [delta,df,df,pow_succ]
+    ring
+  have h := convex_bound O hM bound v f (fun k => by rw [ddf]; positivity)
+  rw [df,show f 0 = 1 from pow_zero _,pow_zero,one_mul] at h
+  refine h.trans (add_le_add le_rfl (mul_le_mul_of_nonneg_left ?_ (rem_pos O 1 v)))
+  have g (k : ℕ) : (1-1/M)^k * delta (delta f) k = r^k*z^2 := by
+    rw [ddf,← mul_assoc,← mul_pow]
+  simp_rw [g]
+  rw [← sum_mul,le_div_iff₀ (sub_pos.mpr hc)]
+  have key (N : ℕ) : (∑ i ∈ range N, r^i)*(1-r) = 1-r^N := by
+    induction N with
+    | zero => simp
+    | succ N ih =>
+      rw [sum_range_succ,add_mul,ih,pow_succ]
+      ring
+  change _ * (1-r) ≤ _
+  rw [mul_right_comm,key]
+  exact mul_le_of_le_one_left (sq_nonneg _) (sub_le_self _ (pow_nonneg hr _))
+
+def limit (n : ℕ) : ℝ := max 1 (min ((1729/1000:ℝ)^n)
+  (log 2 * exp 2 / 5 * ((n:ℝ)+199/200) * (5/4:ℝ)^n))
+
+theorem current (v : Cube n) : expSteps O v ≤ limit n :=
+  (TiltNumbers.both O v).trans (le_max_right _ _)
+
+theorem uniform_binomial (r : ℕ) (v : Cube n) :
+    mean O v (fun k => (k.choose (r+1):ℝ)) ≤ expSteps O v * (limit n-1)^r :=
+  binomial_bound O (le_max_left _ _) (current O) r v
+
+theorem uniform_generating (v : Cube n) (z : ℝ) (hz : 0 ≤ z)
+    (hc : (1-1/limit n)*(1+z) < 1) :
+    mean O v (fun k => (1+z)^k) ≤
+      1 + expSteps O v*z + remaining O 1 v * (z^2/(1-(1-1/limit n)*(1+z))) :=
+  generating O (le_max_left _ _) (current O) v z hz hc
+
+end
+end WalkLaw
+
+namespace WalkLaw
+open Bio.RandomEdgeAUSO SuffixAUSO Finset Real WalkTail
+noncomputable section
+variable {n : ℕ} (O : AUSO n)
+
+theorem second_choice (v : Cube n) :
+    mean O v (fun k => (k.choose 2:ℝ)) =
+      ∑ k ∈ range (2^n), remaining O (k+1) v := by
+  rw [binomial_identity O 1,summation]
+  simp [delta]
+
+theorem shifted_second {M : ℝ} (hM : 1 ≤ M) (bound : ∀ u, expSteps O u ≤ M)
+    (v : Cube n) :
+    mean O v (fun k => (k.choose 2:ℝ)) ≤ M * remaining O 1 v := by
+  rw [second_choice]
+  have point (k : ℕ) : remaining O (k+1) v ≤ M * survival O (k+1) v := by
+    linarith only [decrease O (k+1) v,excess O hM bound (k+1) v]
+  refine (sum_le_sum (s := range (2^n)) fun i _ => point i).trans ?_
+  rw [← mul_sum]
+  apply mul_le_mul_of_nonneg_left _ (by linarith only [hM])
+  have eq (N : ℕ) :
+      (∑ i ∈ range N, survival O (i+1) v) + remaining O (N+1) v = remaining O 1 v := by
+    induction N with
+    | zero => simp
+    | succ N ih => rw [sum_range_succ,← decrease]; linarith only [ih]
+  linarith only [eq (2^n),rem_pos O (2^n+1) v]
+
+theorem shifted {M : ℝ} (hM : 1 ≤ M) (bound : ∀ u, expSteps O u ≤ M)
+    (r : ℕ) (v : Cube n) :
+    mean O v (fun k => (k.choose (r+2):ℝ)) ≤ M * remaining O 1 v * (M-1)^r := by
+  induction r with
+  | zero => simpa using shifted_second O hM bound v
+  | succ r ih =>
+    rw [pow_succ,← mul_assoc,mul_comm _ (M-1)]
+    exact (consecutive O hM bound (r+1) v).trans
+      (mul_le_mul_of_nonneg_left ih (sub_nonneg.mpr hM))
+
+theorem variance {M : ℝ} (hM : 1 ≤ M) (bound : ∀ u, expSteps O u ≤ M)
+    (v : Cube n) :
+    mean O v (fun k => ((k:ℝ)-expSteps O v)^2) ≤
+      2*M*remaining O 1 v + expSteps O v - (expSteps O v)^2 := by
+  let μ := expSteps O v
+  let f := fun k : ℕ => ((k:ℝ)-μ)^2
+  have df (k : ℕ) : delta f k = 2*(k:ℝ)+1-2*μ := by
+    unfold delta f
+    push_cast
+    ring
+  have ddf (k : ℕ) : delta (delta f) k = 2 := by
+    rw [delta,df,df]
+    push_cast
+    ring
+  have h := shifted_second O hM bound v
+  rw [second_choice] at h
+  change mean O v f ≤ 2*M*remaining O 1 v + μ - μ^2
+  rw [first_sum,summation,df,show f 0 = μ^2 by simp [f]]
+  simp_rw [ddf]
+  rw [← sum_mul,Nat.cast_zero]
+  unfold μ
+  linarith only [h]
+
+def tailMass (v : Cube n) (m : ℕ) :=
+  ∑ k ∈ (range (2^n+1)).filter (fun k => m ≤ k), prob O k v
+
+theorem at_least (m : ℕ) (v : Cube n) : tailMass O v (m+1) = survival O m v := by
+  let f := fun k : ℕ => if m < k then (1:ℝ) else 0
+  have eq : tailMass O v (m+1) = mean O v f := by
+    unfold tailMass mean f
+    rw [sum_filter]
+    simp [mul_ite]
+  have df (k : ℕ) : delta f k = if k=m then 1 else 0 := by
+    unfold delta f
+    split_ifs <;> first | omega | norm_num
+  rw [eq,first_sum,show f 0 = 0 by simp [f]]
+  simp_rw [df,mul_ite,mul_one,mul_zero]
+  rw [zero_add,sum_ite_eq']
+  split
+  · rfl
+  · next h => exact (fuel O m (le_of_not_gt (fun g => h (mem_range.mpr g))) v).symm
+
+theorem binomial_tail {M : ℝ} (hM : 1 ≤ M) (bound : ∀ u, expSteps O u ≤ M)
+    (m r : ℕ) (v : Cube n) :
+    tailMass O v m * (m.choose (r+2):ℝ) ≤ M * remaining O 1 v * (M-1)^r := by
+  refine le_trans ?_ (shifted O hM bound r v)
+  unfold mean tailMass
+  rw [sum_mul,sum_filter]
+  refine sum_le_sum fun k _ => ?_
+  split
+  · next h =>
+    exact mul_le_mul_of_nonneg_left
+      (Nat.cast_le.mpr (Nat.choose_le_choose (r+2) h)) (prob_nonneg O k v)
+  · exact mul_nonneg (prob_nonneg O k v) (Nat.cast_nonneg _)
+
+end
+end WalkLaw
+
+#print axioms WalkLaw.prob_zero
+#print axioms WalkLaw.prob_step
+#print axioms WalkLaw.prob_nonneg
+#print axioms WalkLaw.prob_cutoff
+#print axioms WalkLaw.total
+#print axioms WalkLaw.first_moment
+#print axioms WalkLaw.convex_bound
+#print axioms WalkLaw.consecutive
+#print axioms WalkLaw.binomial_bound
+#print axioms WalkLaw.generating
+#print axioms WalkLaw.uniform_binomial
+#print axioms WalkLaw.uniform_generating
+#print axioms WalkLaw.second_choice
+#print axioms WalkLaw.shifted_second
+#print axioms WalkLaw.shifted
+#print axioms WalkLaw.variance
+#print axioms WalkLaw.at_least
+#print axioms WalkLaw.binomial_tail
 ```
