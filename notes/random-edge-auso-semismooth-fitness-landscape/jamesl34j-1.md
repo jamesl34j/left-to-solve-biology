@@ -1,6 +1,6 @@
 # Random-Edge upper bounds from overlapping suffixes
 
-**Update.** The [latest proof](https://github.com/lefttosolve-bio/left-to-solve-biology/pull/696/commits/546db78e46fca4ca80dab7a91c63cfd7e0efbd16) gives a 1.729 base. The [final section](#updated-proof-and-the-full-distribution-of-walk-lengths) derives probability and moment bounds from this version. Earlier sections record the original method.
+**Update.** The [latest proof](https://github.com/lefttosolve-bio/left-to-solve-biology/pull/696/commits/546db78e46fca4ca80dab7a91c63cfd7e0efbd16) gives a 1.729 base. The [distribution section](#updated-proof-and-the-full-distribution-of-walk-lengths) derives probability and moment bounds from this version. The [face argument](#restricting-to-faces-with-and-without-exits) gives bounds in the number of free coordinates. Earlier sections record the original method.
 
 
 This research note gives an argument for the all-dimension bound (177/100)^n and an asymptotic upper bound with leading term (e² ln 2 / 5) n (5/4)^n. The problem of subexponential growth remains open.
@@ -2020,4 +2020,248 @@ end WalkLaw
 #print axioms WalkLaw.variance
 #print axioms WalkLaw.at_least
 #print axioms WalkLaw.binomial_tail
+```
+
+## Restricting to faces, with and without exits
+
+This addresses the face restriction task on the Random-Edge board. The code below imports the same RandomEdgeProof.lean from [#696 at 546db78](https://github.com/lefttosolve-bio/left-to-solve-biology/pull/696/commits/546db78e46fca4ca80dab7a91c63cfd7e0efbd16) as the previous section. Save it as FaceWalk.lean and check it separately.
+
+For any injection of m coordinates into the n coordinates, fix all other bits to a background vector. The induced orientation is an AUSO in dimension m. Count how many face vertices have smaller ambient rank to obtain a rank strictly below 2^m. A partial assignment on the free coordinates extends to an ambient face by fixing the remaining coordinates. Its unique sink projects to the required unique sink. FaceWalk.face_by_set specializes this construction to a finite set of coordinates.
+
+If no outgoing edge leaves the chosen face, the ambient and induced walks agree at every fuel value, and therefore have the same expected number of steps. Both bounds from TiltNumbers.both then apply with m in place of n.
+
+Without closure, FaceWalk.internal counts only moves inside the face before the first exit, up to a fuel limit. An exit contributes zero and ends this count. The denominator still includes every ambient outgoing edge. At each vertex it is at least the number of internal outgoing edges. Induction gives FaceWalk.before_exit and the explicit dimension-m estimate FaceWalk.open_face_bound. This last estimate covers every fuel, including the full ambient horizon, and makes no assertion about time spent outside or after a return.
+
+```lean
+import RandomEdgeProof
+
+/- Restriction to an arbitrary embedded face. The induced orientation needs no
+closure assumption. Equality with the ambient walk requires no outgoing exits. -/
+namespace FaceWalk
+open Bio.RandomEdgeAUSO SuffixAUSO Finset
+noncomputable section
+variable {m n : ℕ} (e : Fin m ↪ Fin n) (b : Cube n)
+
+def fill {α : Type} (base : Fin n → α) (x : Fin m → α) (j : Fin n) : α :=
+  if h : ∃ i, e i = j then x h.choose else base j
+
+theorem read {α : Type} (base : Fin n → α) (x : Fin m → α) (i : Fin m) :
+    fill e base x (e i) = x i := by
+  have h : ∃ j, e j = e i := ⟨i,rfl⟩
+  rw [fill,dif_pos h,e.injective h.choose_spec]
+
+theorem away {α : Type} (base : Fin n → α) (x : Fin m → α) (j : Fin n)
+    (h : ¬ ∃ i, e i = j) : fill e base x j = base j := by
+  rw [fill,dif_neg h]
+
+theorem inj (x y : Cube m) (h : fill e b x = fill e b y) : x = y := by
+  funext i
+  rw [← read e b x i,← read e b y i,h]
+
+theorem flip (x : Cube m) (i : Fin m) :
+    fill e b (flipAt x i) = flipAt (fill e b x) (e i) := by
+  funext j
+  by_cases h : ∃ k, e k = j
+  · obtain ⟨k,rfl⟩ := h
+    by_cases hk : k = i
+    · subst k; rw [read,flipAt_self,flipAt_self,read]
+    rw [read,flipAt_ne_coord _ hk,flipAt_ne_coord _ (show e k ≠ e i from fun h => hk (e.injective h)),read]
+  have he : j ≠ e i := fun h' => h ⟨i,h'.symm⟩
+  rw [away _ _ _ _ h,flipAt_ne_coord _ he,away _ _ _ _ h]
+
+def orient (O : AUSO n) (x : Cube m) (i : Fin m) := O.orient (fill e b x) (e i)
+
+theorem induced (O : AUSO n) (p : Fin m → Option Bool) :
+    ∃! x, IsSinkIn (orient e b O) p x := by
+  let q := fill e (fun j => some (b j)) p
+  have qe (i : Fin m) : q (e i) = p i := read e _ _ _
+  obtain ⟨v,hv,uniq⟩ := O.face_unique_sink q
+  let x : Cube m := fun i => v (e i)
+  have eq : fill e b x = v := by
+    funext j
+    by_cases h : ∃ i, e i = j
+    · obtain ⟨i,rfl⟩ := h
+      exact read e b x i
+    rw [away _ _ _ _ h]
+    exact (hv.1 j _ (away _ _ _ _ h)).symm
+  refine ⟨x,⟨?_,?_⟩,?_⟩
+  · intro i a ha
+    exact hv.1 (e i) a ((qe i).trans ha)
+  · intro i hi
+    unfold orient
+    rw [eq]
+    exact hv.2 (e i) ((qe i).trans hi)
+  · intro y hy
+    apply inj e b
+    rw [eq]
+    apply uniq
+    constructor
+    · intro j a ha
+      by_cases h : ∃ i, e i = j
+      · obtain ⟨i,rfl⟩ := h
+        rw [read]
+        exact hy.1 i a ((qe i).symm.trans ha)
+      rw [away _ _ _ _ h]
+      exact Option.some.inj ((show q j = some (b j) from away _ _ _ _ h).symm.trans ha)
+    · intro j hj
+      by_cases h : ∃ i, e i = j
+      · obtain ⟨i,rfl⟩ := h
+        exact hy.2 i ((qe i).symm.trans hj)
+      have h' : some (b j) = none := (show q j = some (b j) from away _ _ _ _ h).symm.trans hj
+      contradiction
+
+def prior (O : AUSO n) (x : Cube m) :=
+  univ.filter (fun y : Cube m => O.rank (fill e b y) < O.rank (fill e b x))
+
+def restrict (O : AUSO n) : AUSO m where
+  orient := orient e b O
+  consistent := by
+    intro v i
+    unfold orient
+    rw [flip,O.consistent]
+  rank := fun x => (prior e b O x).card
+  rank_lt := by
+    intro x
+    rw [← card_cube m]
+    apply card_lt_card
+    refine ⟨subset_univ _,?_⟩
+    intro h
+    have u := (mem_filter.mp (h (mem_univ x))).2
+    exact (lt_irrefl _) u
+  rank_mono := by
+    intro v i hi
+    have lt : O.rank (fill e b v) < O.rank (fill e b (flipAt v i)) := by
+      rw [flip]
+      exact O.rank_mono _ _ hi
+    apply card_lt_card
+    constructor
+    · intro x hx
+      exact mem_filter.mpr ⟨mem_univ _,lt_trans (mem_filter.mp hx).2 lt⟩
+    · intro h
+      have u := (mem_filter.mp (h (mem_filter.mpr ⟨mem_univ v,lt⟩))).2
+      exact (lt_irrefl _) u
+  face_unique_sink := induced e b O
+
+theorem face_restrict (O : AUSO n) :
+    ∃ P : AUSO m, ∀ x i, P.orient x i = O.orient (fill e b x) (e i) :=
+  ⟨restrict e b O,fun _ _ => rfl⟩
+
+def Closed (O : AUSO n) : Prop :=
+  ∀ x j, O.orient (fill e b x) j = true → ∃ i, e i = j
+
+theorem outgoing (O : AUSO n) (h : Closed e b O) (x : Cube m) :
+    outIdx O (fill e b x) = (outIdx (restrict e b O) x).image e := by
+  ext j
+  constructor
+  · intro hj
+    obtain ⟨i,rfl⟩ := h x j ((mem_outIdx_iff O _ _).mp hj)
+    exact mem_image.mpr ⟨i,(mem_outIdx_iff _ _ _).mpr ((mem_outIdx_iff O _ _).mp hj),rfl⟩
+  · intro hj
+    obtain ⟨i,hi,rfl⟩ := mem_image.mp hj
+    exact (mem_outIdx_iff O _ _).mpr ((mem_outIdx_iff (restrict e b O) x i).mp hi)
+
+theorem fuel_eq (O : AUSO n) (h : Closed e b O) (k : ℕ) (x : Cube m) :
+    expAux O k (fill e b x) = expAux (restrict e b O) k x := by
+  induction k generalizing x with
+  | zero => simp [expAux]
+  | succ k ih =>
+    rw [expAux,expAux,outgoing e b O h,card_image_of_injective _ e.injective,
+      sum_image (fun _ _ _ _ he => e.injective he)]
+    simp_rw [← flip,ih]
+
+theorem steps_eq (O : AUSO n) (h : Closed e b O) (x : Cube m) :
+    expSteps O (fill e b x) = expSteps (restrict e b O) x := by
+  have a := fuel_eq e b O h (2^n+2^m) x
+  rw [expAux_eq_expSteps O ((Nat.sub_le _ _).trans ((Nat.sub_le _ _).trans (Nat.le_add_right _ _))),
+    expAux_eq_expSteps (restrict e b O) ((Nat.sub_le _ _).trans
+      ((Nat.sub_le _ _).trans (Nat.le_add_left _ _)))] at a
+  exact a
+
+theorem dimension_bound (O : AUSO n) (h : Closed e b O) (x : Cube m) :
+    expSteps O (fill e b x) ≤ min ((1729/1000:ℝ)^m)
+      (Real.log 2 * Real.exp 2 / 5 * ((m:ℝ)+199/200) * (5/4:ℝ)^m) := by
+  rw [steps_eq e b O h]
+  exact TiltNumbers.both _ _
+
+def axes (S : Finset (Fin n)) : Fin S.card ↪ Fin n :=
+  S.equivFin.symm.toEmbedding.trans (Function.Embedding.subtype (fun i => i ∈ S))
+
+theorem coordinates (S : Finset (Fin n)) (j : Fin n) :
+    (∃ i, axes S i = j) ↔ j ∈ S := by
+  constructor
+  · rintro ⟨i,rfl⟩
+    exact (S.equivFin.symm i).property
+  · intro hj
+    exact ⟨S.equivFin ⟨j,hj⟩, by simp [axes]⟩
+
+theorem face_by_set (O : AUSO n) (S : Finset (Fin n)) :
+    ∃ P : AUSO S.card,
+      (∀ x i, P.orient x i = O.orient (fill (axes S) b x) (axes S i)) ∧
+      (∀ x j, j ∉ S → fill (axes S) b x j = b j) ∧
+      ((∀ x j, j ∉ S → O.orient (fill (axes S) b x) j = false) →
+        ∀ x, expSteps O (fill (axes S) b x) = expSteps P x) := by
+  refine ⟨restrict (axes S) b O,fun _ _ => rfl,?_,?_⟩
+  · intro x j hj
+    exact away _ _ _ _ (fun h => hj ((coordinates S j).mp h))
+  · intro h
+    apply steps_eq
+    intro x j hj
+    apply (coordinates S j).mpr
+    by_contra he
+    rw [h x j he] at hj
+    contradiction
+
+/-- Count internal moves before the first exit, or before the local sink if
+it is visited first. The denominator counts all ambient choices. -/
+def internal (O : AUSO n) : ℕ → Cube m → ℝ
+  | 0, _ => 0
+  | k+1, x =>
+    (∑ i ∈ outIdx (restrict e b O) x, (1 + internal O k (flipAt x i))) /
+      ((outIdx O (fill e b x)).card:ℝ)
+
+theorem subdegree (O : AUSO n) (x : Cube m) :
+    (outIdx (restrict e b O) x).card ≤ (outIdx O (fill e b x)).card := by
+  have h : (outIdx (restrict e b O) x).image e ⊆ outIdx O (fill e b x) := by
+    intro j hj
+    obtain ⟨i,hi,rfl⟩ := mem_image.mp hj
+    exact (mem_outIdx_iff O _ _).mpr ((mem_outIdx_iff (restrict e b O) x i).mp hi)
+  have hz := card_le_card h
+  rwa [card_image_of_injective _ e.injective] at hz
+
+theorem before_exit (O : AUSO n) (k : ℕ) (x : Cube m) :
+    internal e b O k x ≤ expSteps (restrict e b O) x := by
+  induction k generalizing x with
+  | zero => rw [internal]; exact expSteps_nonneg _ _
+  | succ k ih =>
+    let P := restrict e b O
+    rw [internal]
+    by_cases hd : (outIdx P x).card = 0
+    · rw [show outIdx (restrict e b O) x = ∅ from card_eq_zero.mp hd,sum_empty,zero_div]
+      exact expSteps_nonneg _ _
+    have hp : (0:ℝ) < (outIdx P x).card := Nat.cast_pos.mpr (Nat.pos_of_ne_zero hd)
+    have hle : ((outIdx P x).card:ℝ) ≤ (outIdx O (fill e b x)).card :=
+      Nat.cast_le.mpr (subdegree e b O x)
+    have hnon : 0 ≤ ∑ i ∈ outIdx P x, (1 + expSteps P (flipAt x i)) :=
+      sum_nonneg fun i _ => add_nonneg zero_le_one (expSteps_nonneg _ _)
+    have a := sum_le_sum (s := outIdx P x) fun i _ =>
+      add_le_add (le_refl (1:ℝ)) (ih (flipAt x i))
+    refine le_trans (div_le_div_of_nonneg_right a (by positivity)) ?_
+    refine le_trans (div_le_div_of_nonneg_left hnon hp hle) ?_
+    rw [sum_add_distrib,sum_const,nsmul_eq_mul,mul_one,add_div,div_self hp.ne']
+    exact (expSteps_bellman P hd).ge
+
+theorem open_face_bound (O : AUSO n) (k : ℕ) (x : Cube m) :
+    internal e b O k x ≤ min ((1729/1000:ℝ)^m)
+      (Real.log 2 * Real.exp 2 / 5 * ((m:ℝ)+199/200) * (5/4:ℝ)^m) :=
+  (before_exit e b O k x).trans (TiltNumbers.both _ _)
+
+end
+end FaceWalk
+#print axioms FaceWalk.face_restrict
+#print axioms FaceWalk.fuel_eq
+#print axioms FaceWalk.steps_eq
+#print axioms FaceWalk.dimension_bound
+#print axioms FaceWalk.face_by_set
+#print axioms FaceWalk.before_exit
+#print axioms FaceWalk.open_face_bound
 ```
