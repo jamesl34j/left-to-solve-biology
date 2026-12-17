@@ -4,7 +4,7 @@ import Statements.«random-edge-auso-semismooth-fitness-landscape»
 -- Adapted from PR #441 by @DataCraftsmanAU (builds on #12 by @ChaloupeMusic).
 -- Uses the AUSO core and shear inequalities. The strict suffix estimate and
 -- deduction for the start and its incoming neighbors are new here.
--- Rechecked the finite inequalities for n <= 6 at the improved base 177/100.
+-- Rechecked the finite inequalities for n <= 5 at the improved base 1769163/1000000.
 namespace SuffixAUSO
 
 open Bio.RandomEdgeAUSO
@@ -910,10 +910,10 @@ lemma price_mono (d n : ℕ) (hd : 1 ≤ d) (hn : d ≤ n) (hn' : n ≤ 6) :
   interval_cases n <;> interval_cases d <;> norm_num [price]
 
 set_option maxHeartbeats 1000000 in
-lemma small_numbers (n d : ℕ) (hn : 3 ≤ n) (hn' : n ≤ 6) (hd : 1 ≤ d) (hd' : d ≤ n) :
+lemma small_numbers (n d : ℕ) (hn : 3 ≤ n) (hn' : n ≤ 5) (hd : 1 ≤ d) (hd' : d ≤ n) :
     (11/10:ℝ) - floorLog d +
       (∑ i ∈ Icc 1 n, (n.choose i : ℝ)*price i) -
-      (price d + ((n-d:ℕ):ℝ)*price n) ≤ (11/10)*(177/100:ℝ)^n := by
+      (price d + ((n-d:ℕ):ℝ)*price n) ≤ (11/10)*(1769163/1000000:ℝ)^n := by
   interval_cases n <;> interval_cases d <;>
     norm_num [Finset.sum_Icc_succ_top, Nat.choose, price, floorLog]
 
@@ -923,9 +923,10 @@ end SuffixAUSO
 namespace SuffixAUSO
 open Bio.RandomEdgeAUSO Finset Real
 
-lemma sharp_small {n : ℕ} (hn : n ≤ 6) (O : AUSO n) (v : Cube n) :
-    expSteps O v ≤ (177/100:ℝ)^n := by
+lemma sharp_small {n : ℕ} (hn5 : n ≤ 5) (O : AUSO n) (v : Cube n) :
+    expSteps O v ≤ (1769163/1000000:ℝ)^n := by
   classical
+  have hn : n ≤ 6 := by omega
   by_cases h2 : n ≤ 2
   · have htriv := expSteps_le_pow_sub_one O v
     interval_cases n <;> norm_num at htriv ⊢ <;> linarith
@@ -1006,7 +1007,7 @@ lemma sharp_small {n : ℕ} (hn : n ≤ 6) (O : AUSO n) (v : Cube n) :
   have main : (11/10:ℝ)*expSteps O v ≤ 11/10 - log (d v:ℝ) +
       ∑ u ∈ A, log (bipFactor (11/10) (d u)) := prefix_bound O v hd (by norm_num)
   have total := sum_sdiff sub (f := P)
-  have calcN := small_numbers n (d v) (by omega) hn hd1 (hdn v)
+  have calcN := small_numbers n (d v) (by omega) hn5 hd1 (hdn v)
   have hlog := floor_le (d v) hd1 ((hdn v).trans hn)
   linarith only [hsaved, group, htop, main, total, calcN, hlog]
 end SuffixAUSO
@@ -1406,14 +1407,14 @@ private theorem seven : exp (7/6) ≤ 33/10 := by
 
 theorem tail (n : ℕ) (hn : 7 ≤ n) (T : ℝ)
     (hp : (1/2)*T ≤ (log 2 / exp 1) * (exp (13/6) * (1+exp (1/2)/4)^n)) :
-    T ≤ (177/100:ℝ)^n := by
+    T ≤ (1769163/1000000:ℝ)^n := by
   have fac : (log 2 / exp 1) * exp (13/6) ≤ 231/100 := by
     rw [show (13:ℝ)/6 = 1 + 7/6 by norm_num, exp_add,
       ← mul_assoc, div_mul_cancel₀ _ (exp_pos 1).ne']
     have hl : log 2 ≤ 7/10 := by linarith only [log_two_lt_d9]
     exact (mul_le_mul hl seven (exp_pos _).le (by norm_num)).trans (by norm_num)
   have b : 1+exp (1/2)/4 ≤ 113/80 := by linarith only [half]
-  have geo : (231/100:ℝ)*(113/80)^n ≤ (1/2)*(177/100)^n := by
+  have geo : (231/100:ℝ)*(113/80)^n ≤ (1/2)*(1769163/1000000)^n := by
     clear hp
     induction n, hn using Nat.le_induction with
     | base => norm_num
@@ -1513,12 +1514,12 @@ theorem rowFull {x : ℕ → ℝ} (hx : ∀ i, 0 ≤ x i) {i m : ℕ} (hi : i �
 def drift {E : Type} [Fintype E] (x w : ℕ → ℝ) (p q : E → ℕ) (j : ℕ) :=
   ∑ e, w (p e)*b x (p e) j * log ((w (p e)*b x (p e) j)/(w (q e)*b x (q e) j))
 
-theorem transport {E : Type} [Fintype E] (m s : ℕ) (x w : ℕ → ℝ) (p q : E → ℕ)
-    (hx : ∀ i, 0 ≤ x i) (hw : 0 < w s) (h1 : w s ≤ 1) (sink : w m = 1)
+theorem transport_exact {E : Type} [Fintype E] (m s : ℕ) (x w : ℕ → ℝ) (p q : E → ℕ)
+    (hx : ∀ i, 0 ≤ x i) (sink : w m = 1)
     (hp : ∀ e, p e ≤ m) (ho : ∀ e, p e ≤ q e)
     (reach : ∀ e, w (p e) ≠ 0 → w (q e) ≠ 0)
     (balance : ∀ f : ℕ → ℝ, ∑ e, w (p e) * (f (p e) - f (q e)) = f s - f m) :
-    ∑ j ∈ range (m+1), c x j * drift x w p q j ≤ prefixCost x m := by
+    ∑ j ∈ range (m+1), c x j * drift x w p q j = prefixCost x m - (prefixCost x s - log (w s)) := by
   let f := fun i => log (w i) - prefixCost x i
   have he : ∀ e : E,
       ∑ j ∈ range (m+1), c x j * (w (p e)*b x (p e) j *
@@ -1544,10 +1545,19 @@ theorem transport {E : Type} [Fintype E] (m s : ℕ) (x w : ℕ → ℝ) (p q : 
   rw [sum_comm]
   simp_rw [he]
   rw [balance f]
-  have hs : 0 ≤ prefixCost x s :=
-    sum_nonneg fun i _ => log_nonneg (le_add_of_nonneg_right (hx _))
   dsimp [f]
   rw [sink, log_one]
+  ring
+
+theorem transport {E : Type} [Fintype E] (m s : ℕ) (x w : ℕ → ℝ) (p q : E → ℕ)
+    (hx : ∀ i, 0 ≤ x i) (hw : 0 < w s) (h1 : w s ≤ 1) (sink : w m = 1)
+    (hp : ∀ e, p e ≤ m) (ho : ∀ e, p e ≤ q e)
+    (reach : ∀ e, w (p e) ≠ 0 → w (q e) ≠ 0)
+    (balance : ∀ f : ℕ → ℝ, ∑ e, w (p e) * (f (p e) - f (q e)) = f s - f m) :
+    ∑ j ∈ range (m+1), c x j * drift x w p q j ≤ prefixCost x m := by
+  rw [transport_exact m s x w p q hx sink hp ho reach balance]
+  have hs : 0 ≤ prefixCost x s :=
+    sum_nonneg fun i _ => log_nonneg (le_add_of_nonneg_right (hx _))
   linarith only [hs, log_nonpos hw.le h1]
 
 def charge (x : ℕ → ℝ) (m j : ℕ) :=
@@ -2432,7 +2442,7 @@ theorem refined_prefactor {n : ℕ} (O : AUSO n) (v : Cube n) (hn : 0 < n) :
     _ ≤ _ := mul_le_mul_of_nonneg_right ht (by positivity)
 
 theorem overlap_bound {n : ℕ} (O : AUSO n) (v : Cube n) (hn : 7 ≤ n) :
-    expSteps O v ≤ (177/100:ℝ)^n :=
+    expSteps O v ≤ (1769163/1000000:ℝ)^n :=
   SuffixConstants.tail n hn _ (tilted O v (1/2))
 
 open Real in
@@ -2463,16 +2473,1189 @@ theorem linear_prefactor {n : ℕ} (O : AUSO n) (v : Cube n) (hn : 0 < n) :
       field_simp
     _ ≤ _ := mul_le_mul_of_nonneg_right ht (by positivity)
 
-theorem all_dimensions {n : ℕ} (O : AUSO n) (v : Cube n) :
-    expSteps O v ≤ (177/100:ℝ)^n := by
-  by_cases h : n ≤ 6
-  · exact sharp_small h O v
-  · exact overlap_bound O v (by omega)
 
 end
 end SuffixAUSO
 
+/-!
+Uniform refinement of the Random-Edge upper bound. Builds on the proof
+from PR #696 by @jamesl34j, LocalFlow from #9586 by @tgg6956g2z-bot,
+and #11228 and #11255 by @UplinkDimitri. Statement from #12.
+Keep both endpoints in the entropy accounting, and tighten the
+geometric remainder for large dimensions. The integral cases 1 to 53
+use a cubic lower bound on the logarithm and exact rational arithmetic.
+-/
+namespace LocalFlow
+open Real Finset SuffixRows SuffixTransport SuffixFlow EdgeEntropy FlowCube
+open Bio.RandomEdgeAUSO SuffixAUSO
+noncomputable section
+
+def penalty (x : ℝ) (k : ℕ) := log x + 2 * log 2 * k
+
+def bill (x w : ℕ → ℝ) (d : ℕ → ℕ) (m j : ℕ) :=
+  ∑ i ∈ range m, penalty (x (i+1)) (d (i+1)) * (w (i+1)*b x (i+1) j)
+
+theorem per_label {E : Type} [Fintype E] (n m j : ℕ) (r : Bio.RandomEdgeAUSO.Cube n ≃ Fin m)
+    (p q : E → ℕ) (d : ℕ → ℕ) (x w : ℕ → ℝ)
+    (hx : ∀ i, 0 ≤ x i) (hw : ∀ i, w i = log 2 * x i)
+    (ho : ∀ e, p e ≤ q e) (reach : ∀ e, w (p e) ≠ 0 → w (q e) ≠ 0)
+    (deg : ∀ f : ℕ → ℝ, ∑ e, f (p e) =
+      ∑ i ∈ range m, (d (i+1):ℝ) * f (i+1))
+    (graph : ∀ f : ℕ → ℝ, ∑ e, h (f (p e)) (f (q e)) =
+      cubeEdges n (fun v => f ((r v).val+1))) :
+    bill x w d m j ≤ charge x m j + log 2 * drift x w p q j := by
+  let a := fun i => w i * b x i j
+  let y := fun i => x i * b x i j
+  have hwp : ∀ i, 0 ≤ w i := fun i => (hw i).symm ▸ mul_nonneg (log_nonneg (by norm_num)) (hx i)
+  have ha : ∀ i, 0 ≤ a i := fun i => mul_nonneg (hwp i) (SuffixRows.nonneg hx i j)
+  have hy : ∀ i, 0 ≤ y i := fun i => mul_nonneg (hx i) (SuffixRows.nonneg hx i j)
+  have hs : ∀ i, 0 < a i → 0 < y i := by
+    intro i hi
+    unfold a at hi
+    rw [hw, mul_assoc] at hi
+    exact pos_of_mul_pos_right hi (log_nonneg (by norm_num))
+  have hg := cube_gibbs (fun v => a ((r v).val+1)) (fun v => y ((r v).val+1))
+    (fun _ => ha _) (fun _ => hy _) (fun _ => hs _)
+  have sumR (f : ℕ → ℝ) : (∑ v, f ((r v).val+1)) = ∑ i ∈ range m, f (i+1) := by
+    rw [← Fin.sum_univ_eq_sum_range]
+    exact Equiv.sum_comp r (fun i => f (i.val+1))
+  rw [sumR a, sumR y, sumR (fun i => a i * log (y i))] at hg
+  have he := edge_lower p q x w j hx hwp ho reach
+  rw [graph a] at he
+  have hc := mul_nonpos_of_nonneg_of_nonpos
+    (sum_nonneg (s := range m) fun i _ => ha (i+1))
+    (log_nonpos (sum_nonneg (s := range m) fun i _ => hy (i+1)) (capacity hx m j))
+  have eq : (∑ i ∈ range m, a (i+1) * log (y (i+1))) =
+      bill x w d m j - charge x m j - 2*log 2*steps x w p j := by
+    unfold steps bill charge
+    rw [deg (fun i => w i * b x i j), mul_sum, ← sum_sub_distrib, ← sum_sub_distrib]
+    apply sum_congr rfl
+    intro i _
+    dsimp only [a,y,penalty]
+    rw [hw]
+    by_cases hx0 : x (i+1) = 0
+    · simp [hx0]
+    by_cases hb0 : b x (i+1) j = 0
+    · simp [hb0]
+    rw [log_mul hx0 hb0]
+    ring
+  rw [eq] at hg
+  linarith only [hg,he,hc]
+
+theorem upper_log (x : ℝ) (hx : 0 ≤ x) :
+    log (1+x) ≤ x - x^2/(2*(1+x)) := by
+  apply le_of_mul_le_mul_left _ (show 0 < 2+x by positivity)
+  refine (SuffixConstants.log_cost x hx).trans ?_
+  field_simp
+  nlinarith only [pow_nonneg hx 3]
+
+theorem power_saving (n : ℕ) (hn : 0 < (n:ℝ)) :
+    (1+1/(n:ℝ))^n * (1+1/(2*(n+1:ℝ))) ≤ exp 1 := by
+  let r := 1/(2*((n:ℝ)+1))
+  have hr : 0 < r := by unfold r; positivity
+  have a := mul_le_mul_of_nonneg_left (upper_log (1/(n:ℝ)) (by positivity)) hn.le
+  have b : (n:ℝ) * log (1+1/(n:ℝ)) + r ≤ 1 := by
+    refine (add_le_add_left a r).trans_eq ?_
+    unfold r
+    field_simp; ring
+  have e := exp_le_exp.mpr b
+  rw [exp_add,exp_nat_mul,exp_log (by positivity)] at e
+  exact le_trans (mul_le_mul_of_nonneg_left (by linarith only [add_one_le_exp r] : 1+r ≤ exp r)
+    (by positivity)) e
+
+end
+end LocalFlow
+
+namespace EarlierCutoff
+open Real Set Bio.RandomEdgeAUSO
+
+theorem log_lower_cubic (x : ℝ) (hx : 0 ≤ x) :
+    2*x/(2+x) + 2/3*(x/(2+x))^3 ≤ log (1+x) := by
+  let f := fun t : ℝ => log (1+t) - (2*t/(2+t) + 2/3*(t/(2+t))^3)
+  have hd (t : ℝ) (ht : 0 ≤ t) : HasDerivAt f (t^4/((1+t)*(2+t)^4)) t := by
+    have a := hasDerivAt_id' t
+    have b := a.const_add (2:ℝ)
+    have nn : 2+t ≠ 0 := by positivity
+    have h := ((a.const_add 1).log (by positivity)).sub
+      (((a.const_mul 2).div b nn).add (((a.div b nn).pow 3).const_mul (2/3:ℝ)))
+    apply HasDerivAt.congr_deriv h
+    simp only [Pi.div_apply, show (3 : ℕ) - 1 = 2 by decide]
+    field_simp
+    ring
+  have hf : DifferentiableOn ℝ f (Ici 0) := fun t ht =>
+    (hd t ht).differentiableAt.differentiableWithinAt
+  have mono : MonotoneOn f (Ici 0) := by
+    refine monotoneOn_of_deriv_nonneg (convex_Ici _) hf.continuousOn
+      (hf.mono interior_subset) ?_
+    intro t ht
+    have ht' : 0 ≤ t := interior_subset ht
+    rw [(hd t ht').deriv]
+    positivity
+  have h := mono (mem_Ici.mpr (le_refl (0:ℝ))) (mem_Ici.mpr hx) hx
+  rw [show f 0 = 0 by norm_num [f]] at h
+  exact sub_nonneg.mp h
+
+end EarlierCutoff
+
+namespace AllSizes
+open Finset Real SuffixRows SuffixTransport LocalFlow OrderedWalk
+open SuffixAUSO Bio.RandomEdgeAUSO
+
+theorem end_entropy {x : ℕ → ℝ} (hx : ∀ i, 0 ≤ x i) (n : ℕ) (hn : 0 < n) :
+    ∑ i ∈ range n, x (i+1) * u x (i+1) + log (1+x n) ≤
+    ∑ i ∈ range n, (1+x (i+1)) * log (1+x (i+1)) := by
+  have hu : ∀ i, 0 ≤ u x i := by
+    intro i
+    induction i with
+    | zero => simp [u,c,b]
+    | succ i ih =>
+      rw [entropy_step hx]
+      exact add_nonneg (div_nonneg ih (positiveDen hx _).le)
+        (log_nonneg (le_add_of_nonneg_right (hx _)))
+  have eq : ∀ m, (∑ i ∈ range m, x (i+1) * u x (i+1)) + u x m =
+      ∑ i ∈ range m, (1+x (i+1)) * log (1+x (i+1)) := by
+    intro m
+    induction m with
+    | zero => simp [u,c,b]
+    | succ m ih =>
+      rw [sum_range_succ, sum_range_succ]
+      have h := congrArg (fun r => r * (1+x (m+1))) (entropy_step hx m)
+      rw [add_mul, div_mul_cancel₀ _ (positiveDen hx _).ne'] at h
+      linarith only [ih,h]
+  refine (add_le_add le_rfl ?_).trans_eq (eq n)
+  cases n with
+  | zero => omega
+  | succ k =>
+    rw [entropy_step hx]
+    exact le_add_of_nonneg_left (div_nonneg (hu k) (positiveDen hx _).le)
+
+theorem end_cost (x : ℝ) (hx : 0 < x) (hm : x ≤ 3/2) :
+    (2+x)*log (1+x) - log (1+x) - x*log x ≤ 7/4 := by
+  have h := log_le_sub_one_of_pos (show 0 < (1+x)/2 by positivity)
+  have g := log_le_sub_one_of_pos (show 0 < (1+x)/(2*x) by positivity)
+  rw [log_div (by positivity) (by norm_num)] at h
+  rw [log_div (by positivity) (by positivity),log_mul (by norm_num) hx.ne'] at g
+  have r := mul_le_mul_of_nonneg_left g hx.le
+  rw [mul_sub, mul_sub, show x * ((1+x)/(2*x)) = (1+x)/2 by field_simp] at r
+  have hl : log 2 ≤ 7/10 := by linarith only [log_two_lt_d9]
+  linarith only [h,r,hm, mul_le_mul_of_nonneg_left hl (show 0 ≤ 1+x by positivity)]
+
+theorem start (s : ℕ) (hs : 0 < s) (x w : ℕ → ℝ)
+    (hx : ∀ i, 0 ≤ x i) (hw : w s = log 2 * x s) (hp : 0 < w s) (h1 : w s ≤ 1) :
+    7/8 ≤ prefixCost x s - log (w s) := by
+  have pref : log (1+x s) ≤ prefixCost x s := by
+    cases s with
+    | zero => omega
+    | succ k =>
+      unfold prefixCost
+      rw [sum_range_succ]
+      exact le_add_of_nonneg_left (sum_nonneg fun i _ =>
+        log_nonneg (le_add_of_nonneg_right (hx _)))
+  have h2 : (17:ℝ)/7 ≤ (1+x s)/w s := by
+    rw [le_div_iff₀ hp]
+    have hxw : w s ≤ 7/10*x s := hw.trans_le
+      (mul_le_mul_of_nonneg_right (by linarith only [log_two_lt_d9]) (hx _))
+    linarith only [h1,hxw]
+  have h3 := log_le_log (by norm_num) h2
+  rw [log_div (add_pos_of_pos_of_nonneg zero_lt_one (hx s)).ne' hp.ne'] at h3
+  have h4 := EarlierCutoff.log_lower_cubic (10/7) (by norm_num)
+  norm_num at h4
+  linarith only [pref,h3,h4]
+
+theorem account {E : Type} [Fintype E] (m s : ℕ) (hm : 0 < m) (hs0 : 0 < s) (x w : ℕ → ℝ) (p q : E → ℕ) (d : ℕ → ℕ)
+    (hx : ∀ i, 0 ≤ x i) (hw : ∀ i, w i = log 2 * x i)
+    (hs : 0 < w s) (h1 : w s ≤ 1) (sink : w m = 1)
+    (hp : ∀ e, p e ≤ m) (ho : ∀ e, p e ≤ q e)
+    (reach : ∀ e, w (p e) ≠ 0 → w (q e) ≠ 0)
+    (balance : ∀ f : ℕ → ℝ, ∑ e, w (p e) * (f (p e) - f (q e)) = f s - f m)
+    (hl : ∀ j, bill x w d m j ≤ charge x m j + log 2 * drift x w p q j) :
+    ∑ i ∈ range m, x (i+1)*penalty (x (i+1)) (d (i+1)) + log (1+x m) + 7/8 ≤
+      ∑ i ∈ range m, (2+x (i+1))*log (1+x (i+1)) := by
+  have L := log_pos (show (1:ℝ)<2 by norm_num)
+  have hc (j : ℕ) : 0 ≤ c x j := by
+    unfold c
+    split
+    · exact zero_le_one
+    · exact hx _
+  have a := sum_le_sum (s := range (m+1)) fun j _ => mul_le_mul_of_nonneg_left (hl j) (hc j)
+  have eq : (∑ j ∈ range (m+1), c x j * bill x w d m j) =
+      log 2 * ∑ i ∈ range m, x (i+1)*penalty (x (i+1)) (d (i+1)) := by
+    unfold bill
+    simp_rw [mul_sum]
+    rw [sum_comm]
+    apply sum_congr rfl
+    intro i hi
+    conv_rhs => rw [← mul_one (log 2 * _), ← rowFull hx (show i+1 ≤ m from mem_range.mp hi), mul_sum]
+    apply sum_congr rfl
+    intro j _
+    rw [hw]
+    ring
+  simp only [eq, mul_add, mul_left_comm (c x _) (log 2), sum_add_distrib, ← mul_sum, charge_sum] at a
+  have b := (transport_exact m s x w p q hx sink hp ho reach balance).le
+  have g := start s hs0 x w hx (hw s) hs h1
+  apply le_of_mul_le_mul_left _ L
+  rw [mul_add]
+  have e := mul_le_mul_of_nonneg_left (end_entropy hx m hm) L.le
+  have t := mul_le_mul_of_nonneg_left b L.le
+  have comb : (∑ i ∈ range m, (2+x (i+1))*log (1+x (i+1))) =
+      (∑ i ∈ range m, (1+x (i+1))*log (1+x (i+1))) + prefixCost x m := by
+    unfold prefixCost
+    rw [← sum_add_distrib]
+    exact sum_congr rfl fun i _ => by ring
+  rw [comb]
+  linarith only [a,e,t,mul_le_mul_of_nonneg_left g L.le]
+
+set_option maxHeartbeats 800000 in
+theorem scalar (x t : ℝ) (hx : 0 ≤ x) (hm : x ≤ 3/2) (ht : 0 < t) :
+    (2+x)*log (1+x) - x*(log x + 1 - log t) ≤ t + 1/6*t^3 := by
+  rcases hx.eq_or_lt with h|h
+  · rw [← h]
+    simp only [add_zero, log_one, mul_zero, zero_mul, sub_zero]
+    positivity
+  have a := SuffixConstants.log_cost x hx
+  by_cases hs : x ≤ t
+  · have b := log_le_sub_one_of_pos (div_pos ht h)
+    rw [log_div ht.ne' h.ne'] at b
+    have c := mul_le_mul_of_nonneg_left b hx
+    rw [mul_sub, mul_sub, mul_div_cancel₀ _ h.ne'] at c
+    have e : x^3 / (6*(1+x)) ≤ 1/6*t^3 := by
+      rw [div_le_iff₀ (by positivity)]
+      nlinarith only [pow_le_pow_left₀ hx hs 3, mul_nonneg (pow_nonneg ht.le 3) hx]
+    linarith
+  have hu : 0 ≤ x-t := sub_nonneg.mpr (not_le.mp hs).le
+  have b : 2*(x-t)/(x+t) ≤ log x - log t := by
+    have g := EarlierCutoff.log_lower_cubic (x/t-1) (sub_nonneg.mpr ((one_le_div ht).mpr
+      (not_le.mp hs).le))
+    rw [show (1:ℝ)+(x/t-1) = x/t by ring, log_div h.ne' ht.ne'] at g
+    have dh : 0 ≤ x/t-1 := sub_nonneg.mpr ((one_le_div ht).mpr (not_le.mp hs).le)
+    refine le_trans ?_ g
+    refine le_trans (le_of_eq ?_) (le_add_of_nonneg_right (by positivity))
+    field_simp
+    ring
+  refine le_trans (sub_le_sub a (mul_le_mul_of_nonneg_left
+    (show 2*(x-t)/(x+t)+1 ≤ log x + 1 - log t by linarith only [b]) hx)) ?_
+  let C := 6 + 5*x^2
+  have hq : 0 ≤ 12-9*x+x^2 := by nlinarith [sq_nonneg (x-3/2)]
+  have hr : 0 ≤ 3-x^2 := by nlinarith
+  have hc : 0 < C := by unfold C; positivity
+  apply sub_nonneg.mp
+  apply nonneg_of_mul_nonneg_right _ (show 0 < 12*x^2*(1+x)*C*(x+t) by positivity)
+  refine le_trans (show 0 ≤
+    x*(x+t)*((1+x)*(C*(x-t)-3*x^3)^2 + x^5*(12-9*x+x^2)) +
+      (1+x)*C*((x+t)*(x-t)^2*(x^2*t+(3-x^2)*(x-t))+3*(x-t)^4) by positivity)
+    (le_of_eq ?_)
+  unfold C
+  field_simp
+  ring
+
+theorem bulk (x θ : ℝ) (k : ℕ) (hx : 0 ≤ x) (hm : x ≤ 3/2) :
+    θ*(k*x) ≤ exp 1*(exp θ/4)^k + 1/6*(exp 1)^3*((exp θ/4)^3)^k +
+      x * penalty x k - (2+x)*log (1+x) := by
+  have h := AllSizes.scalar x (exp 1*(exp θ/4)^k) hx hm (by positivity)
+  rw [log_mul (by positivity) (by positivity), log_exp, log_pow,
+    log_div (by positivity) (by norm_num), log_exp,
+    show log 4 = 2 * log 2 by rw [show (4:ℝ) = 2^2 by norm_num, log_pow]; norm_num,
+    mul_pow, ← pow_mul, mul_comm k, pow_mul] at h
+  unfold penalty
+  linarith
+
+theorem row_bound (m : ℕ) (θ : ℝ) (x : ℕ → ℝ) (d : ℕ → ℕ)
+    (hx : ∀ i, 0 ≤ x i) (hm : ∀ i, x i ≤ 3/2)
+    (hp : 0 < m) (hl : 0 < x m) (hd : d m = 0)
+    (ha : ∑ i ∈ range m, x (i+1)*penalty (x (i+1)) (d (i+1)) + log (1+x m) + 7/8 ≤
+      ∑ i ∈ range m, (2+x (i+1))*log (1+x (i+1))) :
+    θ * (∑ i ∈ range m, (d (i+1):ℝ)*x (i+1)) ≤
+      exp 1*((∑ i ∈ range m, (exp θ/4)^(d (i+1)))-1) + 7/8 +
+      1/6*(exp 1)^3*((∑ i ∈ range m, ((exp θ/4)^3)^(d (i+1)))-1) := by
+  cases m with
+  | zero => omega
+  | succ k =>
+    have S := sum_le_sum (s := range k) fun i _ =>
+      bulk (x (i+1)) θ (d (i+1)) (hx _) (hm _)
+    rw [sum_sub_distrib, sum_add_distrib, sum_add_distrib, ← mul_sum, ← mul_sum,
+      ← mul_sum] at S
+    simp only [sum_range_succ, hd, Nat.cast_zero, pow_zero, zero_mul, add_zero] at ha ⊢
+    rw [show penalty (x (k+1)) 0 = log (x (k+1)) by simp [penalty]] at ha
+    linarith only [S,ha,end_cost _ hl (hm _)]
+
+theorem estimate {n : ℕ} (O : AUSO n) (v : Cube n) (θ : ℝ) :
+    θ * expSteps O v ≤ log 2 * (exp 1*((1+exp θ/4)^n-1) + 7/8 +
+      1/6*(exp 1)^3*((1+(exp θ/4)^3)^n-1)) := by
+  have ht (e : Arc O) : dst O e ≤ 2^n := (topoRank O (flipAt e.1 e.2.val)).isLt
+  obtain ⟨w, hw⟩ := exists_flow (src O) (dst O) (2^n) (arc_order O) ht
+    (live_arc O) (idx O v) (Nat.succ_pos _) (topoRank O v).isLt
+  have he := expected hw (value O) (walk_sink O) (walk_bellman O)
+  rw [value, read_idx, count_arc] at he
+  have hr := reach hw
+  obtain ⟨hw0,hw1,_,hs,sink,hb⟩ := hw
+  let x := fun i => w i / log 2
+  have hx : ∀ i, 0 ≤ x i := fun i => (SuffixBridge.scaled _ (hw0 i) (hw1 i)).1
+  have hm : ∀ i, x i ≤ 3/2 := fun i => (SuffixBridge.scaled _ (hw0 i) (hw1 i)).2
+  have L := log_pos (by norm_num : (1:ℝ) < 2)
+  have sc (i : ℕ) : w i = log 2 * x i := (mul_div_cancel₀ (w i) L.ne').symm
+  have hp : 0 < 2^n := by positivity
+  have ho (e : Arc O) := (arc_order O e).le
+  have A := account (2^n) (idx O v) hp (Nat.succ_pos _) x w (src O) (dst O) (degrees O) hx sc hs
+    (hw1 _) sink (fun e => (ho e).trans (ht e)) ho hr hb
+    (fun j => per_label n _ j (topoEquiv O).symm _ _ _ x w hx sc ho hr
+      (count_arc O) (edge_match O))
+  have hl : 0 < x (2^n) := by unfold x; rw [sink]; positivity
+  have hd : degrees O (2^n) = 0 := by
+    rw [degrees, ← idx_last O, read_idx, outIdx_globalSink, Finset.card_empty]
+  have B := row_bound _ θ _ _ hx hm hp hl hd A
+  rw [histogram, histogram] at B
+  have eq : expSteps O v = log 2 * ∑ i ∈ range (2^n), (degrees O (i+1):ℝ)*x (i+1) := by
+    rw [he, mul_sum]
+    exact sum_congr rfl fun i _ => by rw [sc]; ring
+  rw [eq, mul_left_comm]
+  exact mul_le_mul_of_nonneg_left B L.le
+
+
+theorem relaxed {n : ℕ} (O : AUSO n) (v : Cube n) (θ : ℝ) :
+    θ * expSteps O v ≤ log 2 *
+      (exp 1*(1+exp θ/4)^n + 1/6*(exp 1)^3*(1+(exp θ/4)^3)^n) := by
+  refine (estimate O v θ).trans (mul_le_mul_of_nonneg_left ?_ (log_nonneg (by norm_num)))
+  linarith only [exp_one_gt_d9, pow_nonneg (exp_pos 1).le 3]
+
+end AllSizes
+
+namespace EarlierCutoff
+open Real Bio.RandomEdgeAUSO
+theorem geom (n : ℕ) (hn : 54 ≤ n) :
+    11/24*((n:ℝ)+5/2)^2*(409/500:ℝ)^n ≤ 1/32 := by
+  induction n, hn using Nat.le_induction with
+  | base => norm_num
+  | succ n hn ih =>
+    have h : (54:ℝ) ≤ n := by exact_mod_cast hn
+    push_cast
+    rw [pow_succ (409/500:ℝ) n, ← mul_assoc, mul_right_comm _ ((409/500:ℝ)^n)]
+    refine le_trans (mul_le_mul_of_nonneg_right ?_ (by positivity)) ih
+    nlinarith [mul_le_mul_of_nonneg_right h (Nat.cast_nonneg n : (0:ℝ) ≤ n)]
+
+theorem budget (n : ℕ) (hn : 54 ≤ n) :
+    ((n:ℝ)+5/2) * (1/(1+1/(2*(n+1:ℝ))) + 11/24*(409/500:ℝ)^n) ≤
+      (1+25/(12*((n:ℝ)+5/2)^2)) * ((n:ℝ)+2-5/(2*((n:ℝ)+2))) := by
+  have h : (54:ℝ) ≤ n := by exact_mod_cast hn
+  have g := geom n hn
+  rw [mul_add]
+  refine (add_le_add (le_refl _) (show ((n:ℝ)+5/2)*(11/24*(409/500:ℝ)^n) ≤
+    (1/32) / ((n:ℝ)+5/2) from ?_)).trans ?_
+  · rw [le_div_iff₀ (by positivity)]
+    refine le_trans (le_of_eq ?_) g
+    ring
+  · obtain ⟨t, ht, eq⟩ := exists_nonneg_add_of_le h
+    rw [← eq]
+    apply sub_nonneg.mp
+    field_simp
+    ring_nf
+    positivity
+
+theorem factor_pos (n : ℕ) :
+    0 < (n:ℝ)+2-5/(2*((n:ℝ)+2)) := by
+  rw [sub_pos, div_lt_iff₀ (by positivity)]
+  nlinarith [Nat.cast_nonneg (α := ℝ) n]
+
+theorem large_bound {n : ℕ} (O : AUSO n) (v : Cube n) (hn : 54 ≤ n) :
+    expSteps O v ≤ log 2 * exp 2 / 5 * ((n:ℝ)+2-5/(2*((n:ℝ)+2))) * (5/4:ℝ)^n := by
+  have h54 : (54:ℝ) ≤ n := by exact_mod_cast hn
+  have hf := factor_pos n
+  have np : 0 < (n:ℝ) := by linarith
+  let θ := log (1+5/(n:ℝ))
+  let y := exp θ/4
+  let B := (5/4:ℝ)^n
+  let a := 1 + 1/(2*((n:ℝ)+1))
+  let m := (n:ℝ)+5/2
+  let z := 1+25/(12*m^2)
+  have ha : 0 < a := by unfold a; positivity
+  have hB : 0 < B := by unfold B; positivity
+  have hm : 0 < m := by unfold m; positivity
+  have hz : 0 < z := by unfold z; positivity
+  have hl := log_pos (by norm_num : (1:ℝ)<2)
+  have ht : 5/m*z ≤ θ := by
+    refine le_trans ?_ (log_lower_cubic (5/(n:ℝ)) (by positivity))
+    apply le_of_eq
+    unfold z m
+    field_simp
+    ring
+  have hy : y = (1+5/(n:ℝ))/4 := by unfold y θ; rw [exp_log (by positivity)]
+  have hmain : (1+y)^n ≤ B * exp 1 * (1/a) := by
+    rw [hy, show 1+(1+5/(n:ℝ))/4 = 5/4*(1+1/(n:ℝ)) by ring, mul_pow, mul_assoc]
+    apply mul_le_mul_of_nonneg_left _ hB.le
+    rw [← mul_div_assoc, mul_one, le_div_iff₀ ha]
+    exact LocalFlow.power_saving n np
+  have hsmall : (1+y^3)^n ≤ B * (409/500:ℝ)^n := by
+    unfold B
+    rw [← mul_pow]
+    have yb : y ≤ 11/39 := by rw [hy]; field_simp; linarith
+    have yp : 0 ≤ y := by unfold y; positivity
+    apply pow_le_pow_left₀ (by positivity)
+    linarith only [pow_le_pow_left₀ yp yb 3]
+  have he : 1/6*(exp 1)^3 ≤ (exp 1)^2*(11/24) := by
+    have e : exp 1 ≤ 11/4 := by linarith only [exp_one_lt_d9]
+    nlinarith only [mul_le_mul_of_nonneg_left e (sq_nonneg (exp 1))]
+  have h := (AllSizes.relaxed O v θ).trans (mul_le_mul_of_nonneg_left
+    (add_le_add (mul_le_mul_of_nonneg_left hmain (exp_pos 1).le)
+      (mul_le_mul he hsmall (by positivity) (by positivity))) hl.le)
+  apply le_of_mul_le_mul_left _ (lt_of_lt_of_le (by positivity) ht)
+  refine h.trans ?_
+  refine le_trans ?_ (mul_le_mul_of_nonneg_right ht (by positivity))
+  have hb : m * (1/a + 11/24*(409/500:ℝ)^n) ≤ z * ((n:ℝ)+2-5/(2*((n:ℝ)+2))) := budget n hn
+  rw [show exp 2 = exp 1 ^ 2 by rw [sq, ← exp_add]; norm_num]
+  calc
+    _ = (log 2 * exp 1 ^ 2 * B / m) * (m * (1/a + 11/24*(409/500:ℝ)^n)) := by
+      field_simp
+    _ ≤ (log 2 * exp 1 ^ 2 * B / m) * (z * ((n:ℝ)+2-5/(2*((n:ℝ)+2)))) :=
+      mul_le_mul_of_nonneg_left hb (by positivity)
+    _ = _ := by unfold B; field_simp
+end EarlierCutoff
+
+namespace AllSizes
+open Real Bio.RandomEdgeAUSO
+
+set_option maxHeartbeats 6500000 in
+theorem finite_bound (n : ℕ) (hn : 1 ≤ n) (hu : n ≤ 53) :
+    let θ := log (1+5/((n:ℝ)+2))
+    let y := exp θ/4
+    exp 1*((1+y)^n-1) + 7/8 + 1/6*(exp 1)^3*((1+y^3)^n-1) ≤
+      θ * (exp 2/5 * ((n:ℝ)+2-5/(2*((n:ℝ)+2))) * (5/4:ℝ)^n) := by
+  intro θ y
+  have hf := EarlierCutoff.factor_pos n
+  let x := 5/((n:ℝ)+2)
+  have hx : 0 ≤ x := by unfold x; positivity
+  have hy : y = (1+x)/4 := by unfold y θ x; rw [exp_log (by positivity)]
+  have e1 : exp 1 ≤ 2.7183 := by linarith only [exp_one_lt_d9]
+  have e2 : 7.389 ≤ exp 2 := by
+    rw [show (2:ℝ) = 1+1 by norm_num, exp_add]
+    nlinarith only [exp_one_gt_d9]
+  have e3 : 1/6*(exp 1)^3 ≤ 3.348 := by
+    linarith only [pow_le_pow_left₀ (exp_pos _).le e1 3]
+  rw [hy]
+  refine le_trans (add_le_add (add_le_add
+    (mul_le_mul_of_nonneg_right e1 (sub_nonneg.mpr (one_le_pow₀
+      (le_add_of_nonneg_right (by positivity : 0 ≤ (1+x)/4))))) le_rfl)
+    (mul_le_mul_of_nonneg_right e3 (sub_nonneg.mpr (one_le_pow₀
+      (le_add_of_nonneg_right (by positivity : 0 ≤ ((1+x)/4)^3)))))) ?_
+  refine le_trans ?_ (mul_le_mul (EarlierCutoff.log_lower_cubic x hx)
+    (mul_le_mul_of_nonneg_right (mul_le_mul_of_nonneg_right
+      (div_le_div_of_nonneg_right e2 (by norm_num)) (by positivity)) (by positivity))
+    (by positivity) (log_nonneg (le_add_of_nonneg_right hx)))
+  unfold x
+  interval_cases n <;> norm_num
+
+theorem corrected {n : ℕ} (O : AUSO n) (v : Cube n) :
+    expSteps O v ≤ log 2 * exp 2 / 5 * ((n:ℝ)+2-5/(2*((n:ℝ)+2))) * (5/4:ℝ)^n := by
+  by_cases h : 54 ≤ n
+  · exact EarlierCutoff.large_bound O v h
+  by_cases hn : n = 0
+  · subst n
+    have H := SuffixAUSO.expSteps_le_pow_sub_one O v
+    norm_num at H
+    exact H.trans (by have hp := log_pos (by norm_num : (1:ℝ) < 2); have hf := EarlierCutoff.factor_pos 0; positivity)
+  let θ := log (1+5/((n:ℝ)+2))
+  have ht : 0 < θ := log_pos (lt_add_of_pos_right _ (by positivity))
+  apply le_of_mul_le_mul_left _ ht
+  exact (estimate O v θ).trans ((mul_le_mul_of_nonneg_left
+    (finite_bound n (by omega) (by omega)) (log_nonneg (by norm_num : (1:ℝ) ≤ 2))).trans_eq
+    (by unfold θ; ring))
+
+theorem uniform {n : ℕ} (O : AUSO n) (v : Cube n) :
+    expSteps O v ≤ (1769163/1000000:ℝ)^n := by
+  by_cases h : n ≤ 5
+  · exact SuffixAUSO.sharp_small h O v
+  by_cases h' : 7 ≤ n
+  · exact SuffixAUSO.overlap_bound O v h'
+  have hn : n = 6 := by omega
+  subst n
+  refine (AllSizes.corrected O v).trans ?_
+  have a : log 2 ≤ 7/10 := by linarith only [log_two_lt_d9]
+  have b : exp 2 ≤ 37/5 := by
+    rw [show (2:ℝ) = 1+1 by norm_num, exp_add]
+    nlinarith only [exp_one_lt_d9,exp_pos 1]
+  have c := mul_le_mul a b (exp_pos _).le (by norm_num)
+  norm_num
+  linarith only [c]
+
+theorem both {n : ℕ} (O : AUSO n) (v : Cube n) :
+    expSteps O v ≤ min ((1769163/1000000:ℝ)^n)
+      (log 2 * exp 2 / 5 * ((n:ℝ)+2-5/(2*((n:ℝ)+2))) * (5/4:ℝ)^n) :=
+  le_min (AllSizes.uniform O v) (AllSizes.corrected O v)
+
+end AllSizes
+
+/-!
+Quadratic entropy correction for Random-Edge by @jamesl34j.
+Starts from @UplinkDimitri's #12965, assembled from #12959 through #12964
+on PR #696 (43ac7020). Earlier steps include #11228, #11255 and @tgg6956g2z-bot's
+#9586. The expanded scale interval below reuses the scalar proof of #12965.
+
+For a positive edge ratio t = head / tail, keeping a quadratic remainder
+in log t on [3/10,1] yields an affine lower bound for h(1,t) at any
+parameter r in [0,2/5]. The scale is L-gain*r and the loss in the intercept
+is only gain*r^2/2, where L = log 2. Rescale the suffix labels to match.
+Theorems TiltFlow.estimate and TiltNumbers.all_dimensions use this saving.
+-/
+
+
+namespace TiltEdge
+open Real Set EdgeEntropy
+noncomputable section
+
+def gain : ℝ := 193147 / 1000000
+def slope (r : ℝ) := log 2 - gain*r
+def loss (r : ℝ) := gain*r^2/2
+
+theorem gain_pos : 0 < gain := by norm_num [gain]
+
+private def gap (t : ℝ) := h 1 t - (2+log t)*log 2 - gain*(t-1-log t)
+
+private theorem derivative {t : ℝ} (ht : 0 < t) :
+    HasDerivAt gap (log (1+t) - log t - log 2 / t - gain*(1-1/t)) t := by
+  have h1 := (hasDerivAt_id' t).const_add 1
+  have h2 := hasDerivAt_log ht.ne'
+  have H := ((((h1.mul (h1.log (by dsimp; linarith : 1+t ≠ 0))).sub_const (1*log 1)).sub
+    ((hasDerivAt_id' t).mul h2)).sub ((h2.const_add 2).mul_const (log 2))).sub
+      ((((hasDerivAt_id' t).sub_const 1).sub h2).const_mul gain)
+  apply HasDerivAt.congr_deriv H
+  field_simp
+  ring
+
+theorem remainder {t : ℝ} (ht : 0 < t) (hu : t ≤ 1) :
+    gain*(t-1-log t) ≤ h 1 t - (2+log t)*log 2 := by
+  have hd : DifferentiableOn ℝ gap (Ioc 0 1) := fun _ hx =>
+    (derivative hx.1).differentiableAt.differentiableWithinAt
+  have anti : AntitoneOn gap (Ioc 0 1) := by
+    refine antitoneOn_of_deriv_nonpos (convex_Ioc _ _) hd.continuousOn
+      (hd.mono interior_subset) ?_
+    intro x hx
+    have hh : x ∈ Ioc (0:ℝ) 1 := interior_subset hx
+    have hp := hh.1
+    rw [(derivative hp).deriv]
+    have b := log_le_sub_one_of_pos (show 0 < (1+x)/(2*x) by positivity)
+    rw [log_div (by positivity) (by positivity), log_mul (by norm_num) hp.ne'] at b
+    have g : gain ≤ log 2 - 1/2 := by unfold gain; linarith only [log_two_gt_d9]
+    have c := mul_le_mul_of_nonneg_right g (sub_nonneg.mpr hh.2)
+    field_simp at b ⊢
+    nlinarith only [b,c]
+  have a := anti (mem_Ioc.mpr ⟨ht,hu⟩) (mem_Ioc.mpr ⟨zero_lt_one,le_rfl⟩) hu
+  rw [show gap 1 = 0 by norm_num [gap,h]] at a
+  exact sub_nonneg.mp a
+
+private def diff (x : ℝ) := x*(log (1+x)-log x) - gain*log x
+
+private theorem diff_deriv {x : ℝ} (hx : 0 < x) :
+    HasDerivAt diff (log (1+x)-log x - 1/(1+x) - gain/x) x := by
+  have a := hasDerivAt_id' x
+  have b := (a.const_add 1).log (by positivity)
+  have d := hasDerivAt_log hx.ne'
+  apply HasDerivAt.congr_deriv ((a.mul (b.sub d)).sub (d.const_mul gain))
+  simp only [Pi.sub_apply]
+  field_simp
+  ring
+
+private theorem compare {x : ℝ} (hl : 3/10 ≤ x) (hu : x ≤ 1) :
+    diff x ≤ log 2 := by
+  have hd : DifferentiableOn ℝ diff (Icc (3/10) 1) := fun t ht =>
+    (diff_deriv (show 0 < t by linarith only [ht.1])).differentiableAt.differentiableWithinAt
+  have mono : MonotoneOn diff (Icc (3/10) 1) := by
+    refine monotoneOn_of_deriv_nonneg (convex_Icc _ _) hd.continuousOn (hd.mono interior_subset) ?_
+    intro t ht
+    obtain ⟨hl',hu'⟩ := (show t ∈ Icc (3/10:ℝ) 1 from interior_subset ht)
+    have hp : 0 < t := by linarith
+    rw [(diff_deriv hp).deriv]
+    have h0 : 0 ≤ (1-t)/(2*t) := div_nonneg (by linarith) (by positivity)
+    have h1 := EarlierCutoff.log_lower_cubic _ h0
+    rw [show 1+(1-t)/(2*t) = (1+t)/(2*t) by field_simp; ring,
+      log_div (by positivity) (by positivity),log_mul (by norm_num) hp.ne'] at h1
+    have h2 : 2*(1-t)/(1+3*t) ≤ log (1+t)-(log 2+log t) := by
+      refine le_trans (le_of_eq ?_) ((le_add_of_nonneg_right (by positivity)).trans h1)
+      field_simp
+      ring
+    have h3 : 0 ≤ -193147+727412*t-79441*t^2 := by
+      nlinarith only [hl',mul_nonneg hp.le (sub_nonneg.mpr hu')]
+    have h4 : 0 ≤ 693147/1000000 + 2*(1-t)/(1+3*t) - 1/(1+t) - gain/t := by
+      unfold gain
+      field_simp
+      nlinarith only [mul_nonneg (sub_nonneg.mpr hu') h3]
+    linarith only [log_two_gt_d9,h2,h4]
+  have hh := mono (mem_Icc.mpr ⟨hl,hu⟩) (mem_Icc.mpr ⟨by norm_num,le_rfl⟩) hu
+  simpa [diff,show (1:ℝ)+1=2 by norm_num] using hh
+
+private def quad (x : ℝ) := h 1 x - (2+log x)*log 2 - gain*(log x)^2/2
+
+private theorem quad_deriv {x : ℝ} (hx : 0 < x) :
+    HasDerivAt quad ((diff x - log 2)/x) x := by
+  have h1 := (hasDerivAt_id' x).const_add 1
+  have h2 := hasDerivAt_log hx.ne'
+  have H := ((((h1.mul (h1.log (by dsimp; linarith : 1+x ≠ 0))).sub_const (1*log 1)).sub
+    ((hasDerivAt_id' x).mul h2)).sub ((h2.const_add 2).mul_const (log 2))).sub
+      (((h2.pow 2).const_mul gain).div_const 2)
+  apply HasDerivAt.congr_deriv H
+  unfold diff
+  norm_num
+  field_simp
+  ring
+
+theorem quadratic {x : ℝ} (hl : 3/10 ≤ x) (hu : x ≤ 1) :
+    gain*(log x)^2/2 ≤ h 1 x - (2+log x)*log 2 := by
+  have hd : DifferentiableOn ℝ quad (Icc (3/10) 1) := fun t ht =>
+    (quad_deriv (show 0 < t by linarith only [ht.1])).differentiableAt.differentiableWithinAt
+  have anti : AntitoneOn quad (Icc (3/10) 1) := by
+    refine antitoneOn_of_deriv_nonpos (convex_Icc _ _) hd.continuousOn (hd.mono interior_subset) ?_
+    intro t ht
+    obtain ⟨ll,uu⟩ := (show t ∈ Icc (3/10:ℝ) 1 from interior_subset ht)
+    have hp : 0 < t := by linarith
+    rw [(quad_deriv hp).deriv]
+    exact div_nonpos_of_nonpos_of_nonneg (sub_nonpos.mpr (compare ll uu)) hp.le
+  have hh := anti (mem_Icc.mpr ⟨hl,hu⟩) (mem_Icc.mpr ⟨by norm_num,le_rfl⟩) hu
+  rw [show quad 1 = 0 by norm_num [quad,h]] at hh
+  exact sub_nonneg.mp hh
+
+theorem tangent {t r : ℝ} (ht : 0 < t) (hr : 0 ≤ r) (hu : r ≤ 2/5) :
+    (2*log 2-loss r) + slope r*log t ≤ h 1 t := by
+  have hg := gain_pos
+  have hl : 0 ≤ loss r := by unfold loss; positivity
+  by_cases hle : t ≤ 1
+  · by_cases hb : 3/10 ≤ t
+    · have a := mul_nonneg hg.le (sq_nonneg (log t+r))
+      unfold slope loss
+      linarith only [a,quadratic hb hle]
+    · have a := log_le_sub_one_of_pos (show 0 < 10/3*t by positivity)
+      rw [log_mul (by norm_num) ht.ne'] at a
+      have b := EarlierCutoff.log_lower_cubic (7/3) (by norm_num)
+      rw [show (1:ℝ)+7/3=10/3 by norm_num] at b
+      have c : 0 ≤ t-1-(1-r)*log t := by
+        linarith only [a,b,not_le.mp hb,mul_nonneg_of_nonpos_of_nonpos
+          (sub_nonpos.mpr hu) (log_nonpos ht.le hle)]
+      have d := mul_nonneg hg.le c
+      unfold slope
+      linarith only [hl,d,remainder ht hle]
+  · have e := entropy_edge 1 t zero_lt_one ht
+    rw [one_div, log_inv] at e
+    have g := mul_nonneg (mul_nonneg hg.le hr) (log_nonneg (not_le.mp hle).le)
+    unfold slope
+    linarith only [hl,e,g]
+
+theorem edge (a b r : ℝ) (ha : 0 < a) (hb : 0 < b) (hr : 0 ≤ r) (hu : r ≤ 2/5) :
+    (2*log 2-loss r)*a - slope r*(a*log (a/b)) ≤ h a b := by
+  have z := mul_le_mul_of_nonneg_left (tangent (div_pos hb ha) hr hu) ha.le
+  unfold h at z ⊢
+  rw [show (1:ℝ)+b/a=(a+b)/a by field_simp, log_div (show a+b ≠ 0 by positivity) ha.ne',
+      log_div hb.ne' ha.ne', log_one] at z
+  rw [log_div ha.ne' hb.ne']
+  field_simp at z
+  linarith only [z]
+
+end
+end TiltEdge
+
+/- A variable slope in the per-edge entropy inequality.
+   The transport and row accounting here adapt LocalFlow and AllSizes from
+   desk #12965 (@UplinkDimitri), building on #9586 and PR #696. -/
+namespace TiltFlow
+open Real Finset SuffixRows SuffixTransport SuffixFlow EdgeEntropy FlowCube TiltEdge
+open Bio.RandomEdgeAUSO SuffixAUSO OrderedWalk
+noncomputable section
+
+def fee (t : ℝ) (x : ℕ → ℝ) (m j : ℕ) :=
+  ∑ i ∈ range m, slope t * x (i+1) * b x (i+1) j * (-log (b x (i+1) j))
+
+theorem fee_sum (t : ℝ) (x : ℕ → ℝ) (m : ℕ) :
+    ∑ j ∈ range (m+1), c x j * fee t x m j =
+      slope t * ∑ i ∈ range m, x (i+1) * u x (i+1) := by
+  unfold fee
+  simp_rw [mul_sum]
+  rw [sum_comm]
+  apply sum_congr rfl
+  intro i hi
+  have he := extend (x := x) (show i+1 ≤ m from mem_range.mp hi)
+    (fun j => -log (b x (i+1) j))
+  unfold u
+  rw [← he, mul_sum, mul_sum]
+  apply sum_congr rfl
+  intro j _
+  ring
+
+theorem edge_sum (t : ℝ) (ht : 0 ≤ t) (hu : t ≤ 2/5) {E : Type} [Fintype E] (p q : E → ℕ) (x w : ℕ → ℝ) (j : ℕ)
+    (hx : ∀ i, 0 ≤ x i) (hw : ∀ i, 0 ≤ w i)
+    (ho : ∀ e, p e ≤ q e) (reach : ∀ e, w (p e) ≠ 0 → w (q e) ≠ 0) :
+    (2*log 2-loss t)*steps x w p j - slope t*drift x w p q j ≤
+      ∑ e, h (w (p e)*b x (p e) j) (w (q e)*b x (q e) j) := by
+  unfold steps drift
+  rw [mul_sum, mul_sum, ← sum_sub_distrib]
+  apply sum_le_sum
+  intro e _
+  by_cases ha : w (p e)*b x (p e) j = 0
+  · simp [ha,h]
+  have hp := left_ne_zero_of_mul ha
+  have hj := right_ne_zero_of_mul ha
+  have hj' : j ≤ p e := le_of_not_gt (fun ht => hj (off _ _ ht))
+  have hne := (ratio hx (p e) (q e) j (ho e) hj' hj).1
+  exact TiltEdge.edge _ _ t (lt_of_le_of_ne (mul_nonneg (hw _) (SuffixRows.nonneg hx _ _)) (Ne.symm ha))
+    (mul_pos (lt_of_le_of_ne (hw _) (reach e hp).symm)
+      (lt_of_le_of_ne (SuffixRows.nonneg hx _ _) hne.symm)) ht hu
+
+def levy (t x : ℝ) (k : ℕ) := log x + (2*log 2 - loss t)*k
+
+def debt (t : ℝ) (x w : ℕ → ℝ) (d : ℕ → ℕ) (m j : ℕ) :=
+  ∑ i ∈ range m, levy t (x (i+1)) (d (i+1)) * (w (i+1)*b x (i+1) j)
+
+theorem per_label (t : ℝ) (ht : 0 ≤ t) (hu : t ≤ 2/5) (hL : 0 < slope t) {E : Type} [Fintype E] (n m j : ℕ) (r : Bio.RandomEdgeAUSO.Cube n ≃ Fin m)
+    (p q : E → ℕ) (d : ℕ → ℕ) (x w : ℕ → ℝ)
+    (hx : ∀ i, 0 ≤ x i) (hw : ∀ i, w i = slope t * x i)
+    (ho : ∀ e, p e ≤ q e) (reach : ∀ e, w (p e) ≠ 0 → w (q e) ≠ 0)
+    (deg : ∀ f : ℕ → ℝ, ∑ e, f (p e) =
+      ∑ i ∈ range m, (d (i+1):ℝ) * f (i+1))
+    (graph : ∀ f : ℕ → ℝ, ∑ e, h (f (p e)) (f (q e)) =
+      cubeEdges n (fun v => f ((r v).val+1))) :
+    debt t x w d m j ≤ fee t x m j + slope t * drift x w p q j := by
+  let a := fun i => w i * b x i j
+  let y := fun i => x i * b x i j
+  have hwp : ∀ i, 0 ≤ w i := fun i => (hw i).symm ▸ mul_nonneg hL.le (hx i)
+  have ha : ∀ i, 0 ≤ a i := fun i => mul_nonneg (hwp i) (SuffixRows.nonneg hx i j)
+  have hy : ∀ i, 0 ≤ y i := fun i => mul_nonneg (hx i) (SuffixRows.nonneg hx i j)
+  have hs : ∀ i, 0 < a i → 0 < y i := by
+    intro i hi
+    unfold a at hi
+    rw [hw, mul_assoc] at hi
+    exact pos_of_mul_pos_right hi hL.le
+  have hg := cube_gibbs (fun v => a ((r v).val+1)) (fun v => y ((r v).val+1))
+    (fun _ => ha _) (fun _ => hy _) (fun _ => hs _)
+  have sumR (f : ℕ → ℝ) : (∑ v, f ((r v).val+1)) = ∑ i ∈ range m, f (i+1) := by
+    rw [← Fin.sum_univ_eq_sum_range]
+    exact Equiv.sum_comp r (fun i => f (i.val+1))
+  rw [sumR a, sumR y, sumR (fun i => a i * log (y i))] at hg
+  have he := edge_sum t ht hu p q x w j hx hwp ho reach
+  rw [graph a] at he
+  have hc := mul_nonpos_of_nonneg_of_nonpos
+    (sum_nonneg (s := range m) fun i _ => ha (i+1))
+    (log_nonpos (sum_nonneg (s := range m) fun i _ => hy (i+1)) (capacity hx m j))
+  have eq : (∑ i ∈ range m, a (i+1) * log (y (i+1))) =
+      debt t x w d m j - fee t x m j - (2*log 2 - loss t)*steps x w p j := by
+    unfold steps debt fee
+    rw [deg (fun i => w i * b x i j), mul_sum, ← sum_sub_distrib, ← sum_sub_distrib]
+    apply sum_congr rfl
+    intro i _
+    dsimp only [a,y,levy]
+    rw [hw]
+    by_cases hx0 : x (i+1) = 0
+    · simp [hx0]
+    by_cases hb0 : b x (i+1) j = 0
+    · simp [hb0]
+    rw [log_mul hx0 hb0]
+    ring
+  rw [eq] at hg
+  linarith only [hg,he,hc]
+
+theorem start (t : ℝ) (ht : 0 ≤ t) (s : ℕ) (hs : 0 < s) (x w : ℕ → ℝ)
+    (hx : ∀ i, 0 ≤ x i) (hw : w s = slope t * x s) (hp : 0 < w s) (h1 : w s ≤ 1) :
+    7/8 ≤ prefixCost x s - log (w s) := by
+  have pref : log (1+x s) ≤ prefixCost x s := by
+    cases s with
+    | zero => omega
+    | succ k =>
+      unfold prefixCost
+      rw [sum_range_succ]
+      exact le_add_of_nonneg_left (sum_nonneg fun i _ =>
+        log_nonneg (le_add_of_nonneg_right (hx _)))
+  have h2 : (17:ℝ)/7 ≤ (1+x s)/w s := by
+    rw [le_div_iff₀ hp]
+    have hxw : w s ≤ 7/10*x s := hw.trans_le
+      (mul_le_mul_of_nonneg_right (by unfold TiltEdge.slope; linarith only [log_two_lt_d9, mul_nonneg gain_pos.le ht]) (hx _))
+    linarith only [h1,hxw]
+  have h3 := log_le_log (by norm_num) h2
+  rw [log_div (add_pos_of_pos_of_nonneg zero_lt_one (hx s)).ne' hp.ne'] at h3
+  have h4 := EarlierCutoff.log_lower_cubic (10/7) (by norm_num)
+  norm_num at h4
+  linarith only [pref,h3,h4]
+
+theorem account (t : ℝ) (ht : 0 ≤ t) (L : 0 < slope t) {E : Type} [Fintype E] (m s : ℕ) (hm : 0 < m) (hs0 : 0 < s) (x w : ℕ → ℝ) (p q : E → ℕ) (d : ℕ → ℕ)
+    (hx : ∀ i, 0 ≤ x i) (hw : ∀ i, w i = slope t * x i)
+    (hs : 0 < w s) (h1 : w s ≤ 1) (sink : w m = 1)
+    (hp : ∀ e, p e ≤ m) (ho : ∀ e, p e ≤ q e)
+    (reach : ∀ e, w (p e) ≠ 0 → w (q e) ≠ 0)
+    (balance : ∀ f : ℕ → ℝ, ∑ e, w (p e) * (f (p e) - f (q e)) = f s - f m)
+    (hl : ∀ j, debt t x w d m j ≤ fee t x m j + slope t * drift x w p q j) :
+    ∑ i ∈ range m, x (i+1)*levy t (x (i+1)) (d (i+1)) + log (1+x m) + 7/8 ≤
+      ∑ i ∈ range m, (2+x (i+1))*log (1+x (i+1)) := by
+  have hc (j : ℕ) : 0 ≤ c x j := by
+    unfold c
+    split
+    · exact zero_le_one
+    · exact hx _
+  have a := sum_le_sum (s := range (m+1)) fun j _ => mul_le_mul_of_nonneg_left (hl j) (hc j)
+  have eq : (∑ j ∈ range (m+1), c x j * debt t x w d m j) =
+      slope t * ∑ i ∈ range m, x (i+1)*levy t (x (i+1)) (d (i+1)) := by
+    unfold debt
+    simp_rw [mul_sum]
+    rw [sum_comm]
+    apply sum_congr rfl
+    intro i hi
+    conv_rhs => rw [← mul_one (slope t * _), ← rowFull hx (show i+1 ≤ m from mem_range.mp hi), mul_sum]
+    apply sum_congr rfl
+    intro j _
+    rw [hw]
+    ring
+  simp only [eq, mul_add, mul_left_comm (c x _) (slope t), sum_add_distrib, ← mul_sum, fee_sum] at a
+  have b := (transport_exact m s x w p q hx sink hp ho reach balance).le
+  have g := start t ht s hs0 x w hx (hw s) hs h1
+  apply le_of_mul_le_mul_left _ L
+  rw [mul_add]
+  have e := mul_le_mul_of_nonneg_left (AllSizes.end_entropy hx m hm) L.le
+  have tr := mul_le_mul_of_nonneg_left b L.le
+  have comb : (∑ i ∈ range m, (2+x (i+1))*log (1+x (i+1))) =
+      (∑ i ∈ range m, (1+x (i+1))*log (1+x (i+1))) + prefixCost x m := by
+    unfold prefixCost
+    rw [← sum_add_distrib]
+    exact sum_congr rfl fun i _ => by ring
+  rw [comb]
+  linarith only [a,e,tr,mul_le_mul_of_nonneg_left g L.le]
+
+theorem end_cost (x : ℝ) (hx : 0 < x) (hm : x ≤ 13/8) :
+    (2+x)*log (1+x) - log (1+x) - x*log x ≤ 91/50 := by
+  have h := log_le_sub_one_of_pos (show 0 < (1+x)/2 by positivity)
+  have g := log_le_sub_one_of_pos (show 0 < (1+x)/(2*x) by positivity)
+  rw [log_div (by positivity) (by norm_num)] at h
+  rw [log_div (by positivity) (by positivity),log_mul (by norm_num) hx.ne'] at g
+  have r := mul_le_mul_of_nonneg_left g hx.le
+  rw [mul_sub, mul_sub, show x * ((1+x)/(2*x)) = (1+x)/2 by field_simp] at r
+  have hl : log 2 ≤ 6932/10000 := by linarith only [log_two_lt_d9]
+  linarith only [h,r,hm, mul_le_mul_of_nonneg_left hl (show 0 ≤ 1+x by positivity)]
+
+set_option maxHeartbeats 800000 in
+theorem scalar (x t : ℝ) (hx : 0 ≤ x) (hm : x ≤ 13/8) (ht : 0 < t) :
+    (2+x)*log (1+x) - x*(log x + 1 - log t) ≤ t + 1/6*t^3 := by
+  rcases hx.eq_or_lt with h|h
+  · rw [← h]
+    simp only [add_zero, log_one, mul_zero, zero_mul, sub_zero]
+    positivity
+  have a := SuffixConstants.log_cost x hx
+  by_cases hs : x ≤ t
+  · have b := log_le_sub_one_of_pos (div_pos ht h)
+    rw [log_div ht.ne' h.ne'] at b
+    have c := mul_le_mul_of_nonneg_left b hx
+    rw [mul_sub, mul_sub, mul_div_cancel₀ _ h.ne'] at c
+    have e : x^3 / (6*(1+x)) ≤ 1/6*t^3 := by
+      rw [div_le_iff₀ (by positivity)]
+      nlinarith only [pow_le_pow_left₀ hx hs 3, mul_nonneg (pow_nonneg ht.le 3) hx]
+    linarith
+  have hu : 0 ≤ x-t := sub_nonneg.mpr (not_le.mp hs).le
+  have b : 2*(x-t)/(x+t) ≤ log x - log t := by
+    have g := EarlierCutoff.log_lower_cubic (x/t-1) (sub_nonneg.mpr ((one_le_div ht).mpr
+      (not_le.mp hs).le))
+    rw [show (1:ℝ)+(x/t-1) = x/t by ring, log_div h.ne' ht.ne'] at g
+    have dh : 0 ≤ x/t-1 := sub_nonneg.mpr ((one_le_div ht).mpr (not_le.mp hs).le)
+    refine le_trans ?_ g
+    refine le_trans (le_of_eq ?_) (le_add_of_nonneg_right (by positivity))
+    field_simp
+    ring
+  refine le_trans (sub_le_sub a (mul_le_mul_of_nonneg_left
+    (show 2*(x-t)/(x+t)+1 ≤ log x + 1 - log t by linarith only [b]) hx)) ?_
+  let C := 6 + 5*x^2
+  have hq : 0 ≤ 12-9*x+x^2 := by nlinarith [sq_nonneg (x-13/8)]
+  have hr : 0 ≤ 3-x^2 := by nlinarith
+  have hc : 0 < C := by unfold C; positivity
+  apply sub_nonneg.mp
+  apply nonneg_of_mul_nonneg_right _ (show 0 < 12*x^2*(1+x)*C*(x+t) by positivity)
+  refine le_trans (show 0 ≤
+    x*(x+t)*((1+x)*(C*(x-t)-3*x^3)^2 + x^5*(12-9*x+x^2)) +
+      (1+x)*C*((x+t)*(x-t)^2*(x^2*t+(3-x^2)*(x-t))+3*(x-t)^4) by positivity)
+    (le_of_eq ?_)
+  unfold C
+  field_simp
+  ring
+
+theorem major (x θ : ℝ) (k : ℕ) (hx : 0 ≤ x) (hm : x ≤ 13/8) :
+    θ*(k*x) ≤ exp 1*(exp θ/4)^k + 1/6*(exp 1)^3*((exp θ/4)^3)^k +
+      x * LocalFlow.penalty x k - (2+x)*log (1+x) := by
+  have h := scalar x (exp 1*(exp θ/4)^k) hx hm (by positivity)
+  rw [log_mul (by positivity) (by positivity), log_exp, log_pow,
+    log_div (by positivity) (by norm_num), log_exp,
+    show log 4 = 2 * log 2 by rw [show (4:ℝ) = 2^2 by norm_num, log_pow]; norm_num,
+    mul_pow, ← pow_mul, mul_comm k, pow_mul] at h
+  unfold LocalFlow.penalty
+  linarith
+
+theorem bulk (t x θ : ℝ) (k : ℕ) (hx : 0 ≤ x) (hm : x ≤ 13/8) :
+    (θ - loss t)*(k*x) ≤ exp 1*(exp θ/4)^k + 1/6*(exp 1)^3*((exp θ/4)^3)^k +
+      x * levy t x k - (2+x)*log (1+x) := by
+  have h := major x θ k hx hm
+  unfold LocalFlow.penalty at h
+  unfold levy
+  linarith only [h]
+
+theorem row_bound (t : ℝ) (m : ℕ) (θ : ℝ) (x : ℕ → ℝ) (d : ℕ → ℕ)
+    (hx : ∀ i, 0 ≤ x i) (hm : ∀ i, x i ≤ 13/8)
+    (hp : 0 < m) (hl : 0 < x m) (hd : d m = 0)
+    (ha : ∑ i ∈ range m, x (i+1)*levy t (x (i+1)) (d (i+1)) + log (1+x m) + 7/8 ≤
+      ∑ i ∈ range m, (2+x (i+1))*log (1+x (i+1))) :
+    (θ - loss t) * (∑ i ∈ range m, (d (i+1):ℝ)*x (i+1)) ≤
+      exp 1*((∑ i ∈ range m, (exp θ/4)^(d (i+1)))-1) + 189/200 +
+      1/6*(exp 1)^3*((∑ i ∈ range m, ((exp θ/4)^3)^(d (i+1)))-1) := by
+  cases m with
+  | zero => omega
+  | succ k =>
+    have S := sum_le_sum (s := range k) fun i _ =>
+      bulk t (x (i+1)) θ (d (i+1)) (hx _) (hm _)
+    rw [sum_sub_distrib, sum_add_distrib, sum_add_distrib, ← mul_sum, ← mul_sum,
+      ← mul_sum] at S
+    simp only [sum_range_succ, hd, Nat.cast_zero, pow_zero, zero_mul, add_zero] at ha ⊢
+    rw [show levy t (x (k+1)) 0 = log (x (k+1)) by simp [levy]] at ha
+    linarith only [S,ha,end_cost _ hl (hm _)]
+
+theorem estimate {n : ℕ} (O : AUSO n) (v : Bio.RandomEdgeAUSO.Cube n) (θ t : ℝ)
+    (ht0 : 0 ≤ t) (htu : t ≤ 2/5) (htl : 8/13 ≤ slope t) :
+    (θ - loss t) * expSteps O v ≤ slope t * (exp 1*((1+exp θ/4)^n-1) + 189/200 +
+      1/6*(exp 1)^3*((1+(exp θ/4)^3)^n-1)) := by
+  have ht (e : Arc O) : dst O e ≤ 2^n := (topoRank O (flipAt e.1 e.2.val)).isLt
+  obtain ⟨w, hw⟩ := exists_flow (src O) (dst O) (2^n) (arc_order O) ht
+    (live_arc O) (idx O v) (Nat.succ_pos _) (topoRank O v).isLt
+  have he := expected hw (value O) (walk_sink O) (walk_bellman O)
+  rw [value, read_idx, count_arc] at he
+  have hr := reach hw
+  obtain ⟨hw0,hw1,_,hs,sink,hb⟩ := hw
+  let x := fun i => w i / slope t
+  have L : 0 < slope t := by linarith only [htl]
+  have hx : ∀ i, 0 ≤ x i := fun i => div_nonneg (hw0 i) L.le
+  have hm : ∀ i, x i ≤ 13/8 := fun i => (div_le_iff₀ L).mpr (by linarith only [hw1 i,htl])
+  have sc (i : ℕ) : w i = slope t * x i := (mul_div_cancel₀ (w i) L.ne').symm
+  have hp : 0 < 2^n := by positivity
+  have ho (e : Arc O) := (arc_order O e).le
+  have A := account t ht0 L (2^n) (idx O v) hp (Nat.succ_pos _) x w (src O) (dst O) (degrees O) hx sc hs
+    (hw1 _) sink (fun e => (ho e).trans (ht e)) ho hr hb
+    (fun j => per_label t ht0 htu L n _ j (topoEquiv O).symm _ _ _ x w hx sc ho hr
+      (count_arc O) (edge_match O))
+  have hl : 0 < x (2^n) := by unfold x; rw [sink]; positivity
+  have hd : degrees O (2^n) = 0 := by
+    rw [degrees, ← idx_last O, read_idx, outIdx_globalSink, Finset.card_empty]
+  have B := row_bound t _ θ _ _ hx hm hp hl hd A
+  rw [histogram, histogram] at B
+  have eq : expSteps O v = slope t * ∑ i ∈ range (2^n), (degrees O (i+1):ℝ)*x (i+1) := by
+    rw [he, mul_sum]
+    exact sum_congr rfl fun i _ => by rw [sc]; ring
+  rw [eq, mul_left_comm]
+  exact mul_le_mul_of_nonneg_left B L.le
+
+
+theorem relaxed {n : ℕ} (O : AUSO n) (v : Bio.RandomEdgeAUSO.Cube n) (θ t : ℝ)
+    (ht0 : 0 ≤ t) (htu : t ≤ 2/5) (htl : 8/13 ≤ slope t) :
+    (θ - loss t) * expSteps O v ≤ slope t *
+      (exp 1*(1+exp θ/4)^n + 1/6*(exp 1)^3*(1+(exp θ/4)^3)^n) := by
+  refine (estimate O v θ t ht0 htu htl).trans (mul_le_mul_of_nonneg_left ?_ (by linarith only [htl]))
+  linarith only [exp_one_gt_d9, pow_nonneg (exp_pos 1).le 3]
+
+end
+end TiltFlow
+
+namespace TiltNumbers
+open Real TiltEdge
+
+theorem factor (r : ℝ) (hr : 0 ≤ r) :
+    slope r ≤ log 2 * (1-193147/693148*r) := by
+  have h : log 2 ≤ 693148/1000000 := by linarith only [log_two_lt_d9]
+  unfold TiltEdge.slope gain
+  linarith only [mul_le_mul_of_nonneg_right h hr]
+
+theorem admissible (r : ℝ) (hr : r ≤ 2/5) : 8/13 ≤ slope r := by
+  unfold TiltEdge.slope gain
+  linarith only [hr,log_two_gt_d9]
+
+set_option maxHeartbeats 1500000 in
+theorem budget (x : ℝ) (hx : 54 ≤ x) :
+    let r := 721/100/(x+1)
+    let a := 1+1/(2*(x+1))
+    let m := x+5/2
+    let z := 1+25/(12*m^2)
+    (1-193147/693148*r) * (1/a+1/32/m^2) ≤ (5/m*z - loss r) * ((x+199/200)/5) := by
+  dsimp only
+  unfold loss gain
+  obtain ⟨t, ht, eq⟩ := exists_nonneg_add_of_le hx
+  rw [← eq]
+  apply sub_nonneg.mp
+  field_simp
+  ring_nf
+  positivity
+
+end TiltNumbers
+
+namespace TiltNumbers
+open Real TiltEdge EarlierCutoff Bio.RandomEdgeAUSO
+
+
+theorem large_bound {n : ℕ} (O : AUSO n) (v : Cube n) (hn : 54 ≤ n) :
+    expSteps O v ≤ log 2 * exp 2 / 5 * ((n:ℝ)+199/200) * (5/4:ℝ)^n := by
+  have h54 : (54:ℝ) ≤ n := by exact_mod_cast hn
+  have np : 0 < (n:ℝ) := by linarith
+  let θ := log (1+5/(n:ℝ))
+  let y := exp θ/4
+  let B := (5/4:ℝ)^n
+  let a := 1 + 1/(2*((n:ℝ)+1))
+  let m := (n:ℝ)+5/2
+  let z := 1+25/(12*m^2)
+  have ha : 0 < a := by unfold a; positivity
+  have hB : 0 < B := by unfold B; positivity
+  have hm : 0 < m := by unfold m; positivity
+  have hz : 0 < z := by unfold z; positivity
+  have hl := log_pos (by norm_num : (1:ℝ)<2)
+  have ht : 5/m*z ≤ θ := by
+    refine le_trans ?_ (log_lower_cubic (5/(n:ℝ)) (by positivity))
+    apply le_of_eq
+    unfold z m
+    field_simp
+    ring
+  have hy : y = (1+5/(n:ℝ))/4 := by unfold y θ; rw [exp_log (by positivity)]
+  have hmain : (1+y)^n ≤ B * exp 1 * (1/a) := by
+    rw [hy, show 1+(1+5/(n:ℝ))/4 = 5/4*(1+1/(n:ℝ)) by ring, mul_pow, mul_assoc]
+    apply mul_le_mul_of_nonneg_left _ hB.le
+    rw [← mul_div_assoc, mul_one, le_div_iff₀ ha]
+    exact LocalFlow.power_saving n np
+  have hsmall : (1+y^3)^n ≤ B * (409/500:ℝ)^n := by
+    unfold B
+    rw [← mul_pow]
+    have yb : y ≤ 11/39 := by rw [hy]; field_simp; linarith
+    have yp : 0 ≤ y := by unfold y; positivity
+    apply pow_le_pow_left₀ (by positivity)
+    linarith only [pow_le_pow_left₀ yp yb 3]
+  have he : 1/6*(exp 1)^3 ≤ (exp 1)^2*(11/24) := by
+    have e : exp 1 ≤ 11/4 := by linarith only [exp_one_lt_d9]
+    nlinarith only [mul_le_mul_of_nonneg_left e (sq_nonneg (exp 1))]
+  let r := 721/100/((n:ℝ)+1)
+  have hr : 0 ≤ r := by unfold r; positivity
+  have hr' : r ≤ 2/5 := by
+    unfold r
+    rw [div_le_iff₀ (by positivity)]
+    linarith only [h54]
+  have hlr := admissible r hr'
+  have hpos : 0 < slope r := by linarith only [hlr]
+  have h := (TiltFlow.relaxed O v θ r hr hr' hlr).trans
+    (mul_le_mul_of_nonneg_left
+      (add_le_add (mul_le_mul_of_nonneg_left hmain (exp_pos 1).le)
+        (mul_le_mul he hsmall (by positivity) (by positivity))) hpos.le)
+  have hg : 11/24*(409/500:ℝ)^n ≤ 1/32/m^2 := by
+    rw [le_div_iff₀ (by positivity)]
+    refine le_trans (le_of_eq ?_) (EarlierCutoff.geom n hn)
+    unfold m
+    ring
+  have hb : (1-193147/693148*r) * (1/a+1/32/m^2) ≤
+      (5/m*z-loss r)*(((n:ℝ)+199/200)/5) := TiltNumbers.budget n h54
+  have hf : 0 < 1-193147/693148*r := by linarith only [hr']
+  have hp : 0 < 5/m*z-loss r := pos_of_mul_pos_left
+    (lt_of_lt_of_le (by positivity) hb) (by positivity)
+  have hs : 5/m*z-loss r ≤ θ-loss r := by linarith only [ht]
+  apply le_of_mul_le_mul_left _ (hp.trans_le hs)
+  refine h.trans ?_
+  rw [show exp 2 = exp 1 ^ 2 by rw [sq, ← exp_add]; norm_num]
+  calc
+    _ = slope r * (exp 1 ^ 2 * B * (1/a + 11/24*(409/500:ℝ)^n)) := by ring
+    _ ≤ (log 2 * (1-193147/693148*r)) * (exp 1 ^ 2 * B * (1/a + 1/32/m^2)) :=
+        mul_le_mul (factor r hr) (mul_le_mul_of_nonneg_left (add_le_add le_rfl hg)
+          (by positivity)) (by positivity) (by positivity)
+    _ = (log 2 * exp 1 ^ 2 * B) * ((1-193147/693148*r)*(1/a+1/32/m^2)) := by ring
+    _ ≤ (log 2 * exp 1 ^ 2 * B) * ((θ-loss r)*(((n:ℝ)+199/200)/5)) :=
+        mul_le_mul_of_nonneg_left (hb.trans (mul_le_mul_of_nonneg_right hs
+          (by positivity))) (by positivity)
+    _ = _ := by unfold B; ring
+
+end TiltNumbers
+
+namespace TiltNumbers
+open Real TiltEdge Bio.RandomEdgeAUSO
+
+set_option maxHeartbeats 12500000 in
+theorem middle_numbers (n : ℕ) (hn : 6 ≤ n) (hu : n ≤ 53) :
+    let x := 5/((n:ℝ)+3/2)
+    let r := min (2/5:ℝ) (721/100/((n:ℝ)+1))
+    let y := (1+x)/4
+    let low := 2*x/(2+x) + 2/3*(x/(2+x))^3 - loss r
+    0 < low ∧ (1-193147/693148*r) *
+      (2.7183*((1+y)^n-1) + 189/200 + 3.348*((1+y^3)^n-1)) ≤
+      low * (7.389/5*((n:ℝ)+199/200)*(5/4:ℝ)^n) := by
+  dsimp only
+  unfold loss gain
+  interval_cases n <;> norm_num [min_def]
+
+theorem middle_bound {n : ℕ} (O : AUSO n) (v : Cube n) (hn : 6 ≤ n) (hu : n ≤ 53) :
+    expSteps O v ≤ log 2 * exp 2 / 5 * ((n:ℝ)+199/200) * (5/4:ℝ)^n := by
+  let x := 5/((n:ℝ)+3/2)
+  let r := min (2/5:ℝ) (721/100/((n:ℝ)+1))
+  let y := (1+x)/4
+  let low := 2*x/(2+x) + 2/3*(x/(2+x))^3 - loss r
+  let θ := log (1+x)
+  have hx : 0 ≤ x := by unfold x; positivity
+  have hy : 0 ≤ y := by unfold y; positivity
+  have hr : 0 ≤ r := by unfold r; positivity
+  have hr' : r ≤ 2/5 := min_le_left _ _
+  have hf : 0 < 1-193147/693148*r := by linarith only [hr']
+  have hl := log_pos (by norm_num : (1:ℝ) < 2)
+  have ht : low ≤ θ - loss r := by
+    unfold low θ
+    linarith only [EarlierCutoff.log_lower_cubic x hx]
+  have eq : exp θ/4 = y := by unfold θ y; rw [exp_log (by positivity)]
+  obtain ⟨hp,hm⟩ := middle_numbers n hn hu
+  change 0 < low at hp
+  have e1 : exp 1 ≤ 2.7183 := by linarith only [exp_one_lt_d9]
+  have e2 : 7.389 ≤ exp 2 := by
+    rw [show (2:ℝ) = 1+1 by norm_num, exp_add]
+    nlinarith only [exp_one_gt_d9]
+  have e3 : 1/6*(exp 1)^3 ≤ 3.348 := by
+    linarith only [pow_le_pow_left₀ (exp_pos _).le e1 3]
+  have a : 0 ≤ (1+y)^n-1 := sub_nonneg.mpr (one_le_pow₀ (le_add_of_nonneg_right hy))
+  have b : 0 ≤ (1+y^3)^n-1 := sub_nonneg.mpr (one_le_pow₀ (le_add_of_nonneg_right
+      (pow_nonneg hy 3)))
+  have h := TiltFlow.estimate O v θ r hr hr' (admissible r hr')
+  rw [eq] at h
+  apply le_of_mul_le_mul_left _ (hp.trans_le ht)
+  refine h.trans ?_
+  refine le_trans (mul_le_mul (factor r hr) (add_le_add (add_le_add
+    (mul_le_mul_of_nonneg_right e1 a) (le_refl (189/200:ℝ))) (mul_le_mul_of_nonneg_right e3 b))
+    (by positivity) (by positivity)) ?_
+  rw [mul_assoc]
+  refine le_trans (mul_le_mul_of_nonneg_left hm hl.le) ?_
+  refine le_trans (mul_le_mul_of_nonneg_left (mul_le_mul ht
+    (mul_le_mul_of_nonneg_right (mul_le_mul_of_nonneg_right
+      (div_le_div_of_nonneg_right e2 (by norm_num)) (by positivity)) (by positivity))
+    (by positivity) (hp.trans_le ht).le) hl.le) ?_
+  apply le_of_eq
+  ring
+
+theorem small_numbers (n : ℕ) (hl : 1 ≤ n) (hu : n ≤ 5) :
+    (1769163/1000000:ℝ)^n ≤ log 2 * exp 2 / 5 * ((n:ℝ)+199/200) * (5/4:ℝ)^n := by
+  have e2 : 7.389 ≤ exp 2 := by
+    rw [show (2:ℝ) = 1+1 by norm_num, exp_add]
+    nlinarith only [exp_one_gt_d9]
+  have h2 : 0.693 ≤ log 2 := by linarith only [log_two_gt_d9]
+  refine le_trans ?_ (mul_le_mul_of_nonneg_right (mul_le_mul_of_nonneg_right
+    (div_le_div_of_nonneg_right (mul_le_mul h2 e2 (by norm_num) (by positivity)) (by norm_num))
+    (by positivity)) (by positivity))
+  interval_cases n <;> norm_num
+
+theorem all_dimensions {n : ℕ} (O : AUSO n) (v : Cube n) :
+    expSteps O v ≤ log 2 * exp 2 / 5 * ((n:ℝ)+199/200) * (5/4:ℝ)^n := by
+  by_cases h : 54 ≤ n
+  · exact large_bound O v h
+  by_cases h' : 6 ≤ n
+  · exact middle_bound O v h' (by omega)
+  by_cases h0 : n = 0
+  · subst n
+    have a := SuffixAUSO.expSteps_le_pow_sub_one O v
+    norm_num at a
+    have l := log_pos (by norm_num : (1:ℝ) < 2)
+    exact a.trans (by positivity)
+  exact (AllSizes.uniform O v).trans (small_numbers n (by omega) (by omega))
+
+end TiltNumbers
+
+
+namespace TiltNumbers
+open Real Bio.RandomEdgeAUSO
+
+theorem both {n : ℕ} (O : AUSO n) (v : Cube n) :
+    expSteps O v ≤ min ((1769163/1000000:ℝ)^n)
+      (log 2 * exp 2 / 5 * ((n:ℝ)+199/200) * (5/4:ℝ)^n) :=
+  le_min (AllSizes.uniform O v) (TiltNumbers.all_dimensions O v)
+
+end TiltNumbers
+
 theorem Bio.random_edge_auso_semismooth_fitness_landscape.proof :
     type_of% @Bio.random_edge_auso_semismooth_fitness_landscape.statement :=
-  Or.inr ⟨(177:ℝ)/100, by norm_num, by norm_num, fun _ O v => SuffixAUSO.all_dimensions O v⟩
-
+  Or.inr ⟨(1769163:ℝ)/1000000, by norm_num, by norm_num,
+    fun _ O v => (TiltNumbers.both O v).trans (min_le_left _ _)⟩
