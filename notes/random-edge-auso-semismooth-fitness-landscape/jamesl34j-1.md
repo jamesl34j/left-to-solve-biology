@@ -1,6 +1,6 @@
 # Random-Edge upper bounds from overlapping suffixes
 
-**Update.** The [current Lean proof](https://github.com/lefttosolve-bio/left-to-solve-biology/pull/696/commits/84714583ac2386a1e44bb27e586b811a654e4436) gives a uniform base of 1.696. The [standalone board lemmas](#standalone-board-lemmas) require only Mathlib and statement #12. The [December 16 proof](https://github.com/lefttosolve-bio/left-to-solve-biology/pull/696/commits/546db78e46fca4ca80dab7a91c63cfd7e0efbd16) gives a 1.729 base. The [distribution section](#updated-proof-and-the-full-distribution-of-walk-lengths) derives probability and moment bounds from this version. The [face argument](#restricting-to-faces-with-and-without-exits) gives bounds in the number of free coordinates. Earlier sections record the original method.
+**Update.** See [ordered blocks](#ordered-blocks-of-coordinates) for a bound in terms of coordinate dependencies. The [current Lean proof](https://github.com/lefttosolve-bio/left-to-solve-biology/pull/696/commits/84714583ac2386a1e44bb27e586b811a654e4436) gives a uniform base of 1.696. The [standalone board lemmas](#standalone-board-lemmas) require only Mathlib and statement #12. The [December 16 proof](https://github.com/lefttosolve-bio/left-to-solve-biology/pull/696/commits/546db78e46fca4ca80dab7a91c63cfd7e0efbd16) gives a 1.729 base. The [distribution section](#updated-proof-and-the-full-distribution-of-walk-lengths) derives probability and moment bounds from this version. The [face argument](#restricting-to-faces-with-and-without-exits) gives bounds in the number of free coordinates. Earlier sections record the original method.
 
 
 This research note gives an argument for the all-dimension bound (177/100)^n and an asymptotic upper bound with leading term (e² ln 2 / 5) n (5/4)^n. The problem of subexponential growth remains open.
@@ -2453,4 +2453,300 @@ end DeskWalk
 #print axioms DeskWalk.expSteps_bellman
 #print axioms DeskWalk.face_orientation
 #print axioms DeskWalk.face_restrict
+```
+
+## Ordered blocks of coordinates
+
+Here is a structural consequence of #696 for a restricted family of orientations. Save [#696 at 8471458](https://github.com/lefttosolve-bio/left-to-solve-biology/pull/696/commits/84714583ac2386a1e44bb27e586b811a654e4436) as RandomEdgeSigned.lean and the preceding standalone lemmas as DeskWalk.lean. Build both modules with the statement from #12. The following file is BlockWalk.lean.
+
+Partition the coordinates into ordered blocks S. For each block let T be the union of all later blocks. Assume that changing only the bits in T never changes the outgoing flags on S. Dependencies within one block and dependencies on earlier blocks are allowed. This is a condition on edge directions alone.
+
+Write L(m) for the minimum of 2^m - 1 and the two upper estimates of #696. Then BlockWalk.complete gives
+
+    E <= sum over blocks S of (1 + |T|) L(|S|).
+
+To see the main estimate, freeze the bits outside S at the beginning of the current stage. Evaluate the expected remaining time f of the induced S walk at the projected vertex. While S has d positive choices, the sum of the drops of f over all outgoing edges is d. Moves on T leave f unchanged. There are at most d + |T| <= (1 + |T|) d choices in total. Thus (1 + |T|) f pays for each move in conditional expectation until S stops. A strict-rank induction proves the inequality without a stopping-time assumption. Once S stops it stays stopped, so the induction continues on the remaining face.
+
+If every block has size at most k, BlockWalk.width_bound gives E <= n(n+1)L(k)/2. For singleton blocks the sharper statement is E <= n(n+1)/2. In particular the width estimate implies subexponential growth for families admitting k=o(n), using L(k) <= 1.696^k. The proof gives no such decomposition for unrestricted AUSOs. For a single block the sum recovers L(n).
+
+All six audits below used only the three standard axioms.
+
+```lean
+import RandomEdgeSigned
+import DeskWalk
+
+/- Random-Edge with ordered coordinate blocks. An edge direction in an earlier
+block may depend on earlier coordinates and its own block but not later ones.
+This hypothesis concerns the orientation, not its particular choice of rank. -/
+namespace BlockWalk
+open Bio.RandomEdgeAUSO Finset SuffixAUSO
+open DeskWalk (axes fill restrict)
+noncomputable section
+variable {n : ℕ} (O : AUSO n)
+
+theorem coordinates (S : Finset (Fin n)) (j : Fin n) :
+    (∃ i, axes S i = j) ↔ j ∈ S := by
+  constructor
+  · rintro ⟨i,rfl⟩
+    exact (S.equivFin.symm i).property
+  · intro hj
+    exact ⟨S.equivFin ⟨j,hj⟩, by simp [axes]⟩
+
+def Outside (T : Finset (Fin n)) (v u : Cube n) := ∀ j, j ∉ T → v j = u j
+
+def Independent (S T : Finset (Fin n)) :=
+  ∀ u w : Cube n, Outside T u w → ∀ i ∈ S, O.orient u i = O.orient w i
+
+def project (S : Finset (Fin n)) (u : Cube n) : Cube S.card := fun i => u (axes S i)
+
+theorem project_flip (S : Finset (Fin n)) (u : Cube n) (i : Fin S.card) :
+    project S (flipAt u (axes S i)) = flipAt (project S u) i := by
+  funext j
+  by_cases h : j = i
+  · subst j
+    simp [project,flipAt_self]
+  change flipAt u _ _ = _
+  rw [flipAt_ne_coord _ (fun eq => h ((axes S).injective eq)),flipAt_ne_coord _ h]
+  rfl
+
+theorem project_other (S : Finset (Fin n)) (u : Cube n) (j : Fin n) (hj : j ∉ S) :
+    project S (flipAt u j) = project S u := by
+  funext i
+  exact flipAt_ne_coord _ (fun h => hj ((coordinates S j).mp ⟨i,h⟩))
+
+theorem projected (S T : Finset (Fin n)) (ha : Independent O S T)
+    (v u : Cube n) (hu : Outside (S ∪ T) v u) :
+    outIdx O u ∩ S =
+      (outIdx (restrict (axes S) v O) (project S u)).image (axes S) := by
+  let x := project S u
+  let P := restrict (axes S) v O
+  have he : Outside T (fill (axes S) v x) u := by
+    intro j hj
+    by_cases h : j ∈ S
+    · obtain ⟨i,rfl⟩ := (coordinates S j).mpr h
+      exact DeskWalk.read (axes S) _ _ i
+    rw [DeskWalk.away _ _ _ _ (mt (coordinates S j).mp h)]
+    exact hu j (by simp [h,hj])
+  have hi (i : Fin S.card) : i ∈ outIdx P x ↔ axes S i ∈ outIdx O u := by
+    rw [mem_outIdx_iff,mem_outIdx_iff]
+    change O.orient (fill (axes S) v x) (axes S i) = true ↔ _
+    rw [ha _ _ he _ ((coordinates S _).mp ⟨i,rfl⟩)]
+  ext j
+  constructor
+  · intro hj
+    obtain ⟨i,rfl⟩ := (coordinates S j).mpr (mem_inter.mp hj).2
+    exact mem_image.mpr ⟨i,(hi i).mpr (mem_inter.mp hj).1,rfl⟩
+  · intro hj
+    obtain ⟨i,hi',rfl⟩ := mem_image.mp hj
+    exact mem_inter.mpr ⟨(hi i).mp hi',(coordinates S _).mp ⟨i,rfl⟩⟩
+
+theorem drift (u : Cube n) (hd : (outIdx O u).card ≠ 0) :
+    (∑ j ∈ outIdx O u, (expSteps O u - expSteps O (flipAt u j))) =
+      ((outIdx O u).card:ℝ) := by
+  rw [sum_sub_distrib,sum_const,nsmul_eq_mul,expSteps_bellman O hd]
+  have h : (0:ℝ) < (outIdx O u).card := Nat.cast_pos.mpr (Nat.pos_of_ne_zero hd)
+  field_simp
+  ring
+
+theorem projected_drift (S T : Finset (Fin n)) (ha : Independent O S T)
+    (v u : Cube n) (hu : Outside (S ∪ T) v u)
+    (hd : (outIdx O u ∩ S).card ≠ 0) :
+    let f := fun w => expSteps (restrict (axes S) v O) (project S w)
+    (∑ j ∈ outIdx O u, (f u - f (flipAt u j))) = ((outIdx O u ∩ S).card:ℝ) := by
+  intro f
+  have eq := projected O S T ha v u hu
+  have trunc : (∑ j ∈ outIdx O u ∩ S, (f u - f (flipAt u j))) =
+      ∑ j ∈ outIdx O u, (f u - f (flipAt u j)) := by
+    apply sum_subset inter_subset_left
+    intro j hj h
+    have h' : j ∉ S := fun g => h (mem_inter.mpr ⟨hj,g⟩)
+    unfold f
+    rw [project_other _ _ _ h',sub_self]
+  rw [← trunc]
+  rw [eq,card_image_of_injective _ (axes S).injective,
+    sum_image (fun _ _ _ _ he => (axes S).injective he)]
+  rw [eq,card_image_of_injective _ (axes S).injective] at hd
+  unfold f
+  simp_rw [project_flip]
+  exact drift _ _ hd
+
+theorem degree_bound (S T D : Finset (Fin n)) (h : D ⊆ S ∪ T)
+    (hd : (D ∩ S).card ≠ 0) :
+    (D.card:ℝ) ≤ ((T.card:ℝ)+1) * (D ∩ S).card := by
+  have sub : D ⊆ (D ∩ S) ∪ T := by
+    intro i hi
+    exact mem_union.mpr ((mem_union.mp (h hi)).imp_left fun hs => mem_inter.mpr ⟨hi,hs⟩)
+  have small := (Finset.card_le_card sub).trans (card_union_le _ _)
+  have step := Nat.mul_le_mul_left T.card (show 1 ≤ (D ∩ S).card from Nat.pos_of_ne_zero hd)
+  have r : D.card ≤ (T.card+1)*(D ∩ S).card := by rw [add_mul,one_mul]; omega
+  exact_mod_cast r
+
+def limit (m : ℕ) : ℝ := min (↑(2 ^ m - 1 : ℕ))
+    (min ((1696/1000:ℝ)^m) (Real.log 2 * Real.exp 2 / 5 * ((m:ℝ)+199/200) * (5/4:ℝ)^m))
+
+theorem bound {m : ℕ} (P : AUSO m) (x : Cube m) : expSteps P x ≤ limit m :=
+  le_min (expSteps_le_pow_sub_one P x) (TiltNumbers.both P x)
+
+/-- Start in a face with active axes S ∪ T and no exits. The directions in S
+ignore T. Once S stops, only a T-walk remains. -/
+theorem split_bound (S T : Finset (Fin n)) (ha : Independent O S T)
+    (v : Cube n) (closed : ∀ u, Outside (S ∪ T) v u → outIdx O u ⊆ S ∪ T)
+    (B : ℝ) (tail : ∀ u, Outside (S ∪ T) v u → (outIdx O u ∩ S).card = 0 →
+      expSteps O u ≤ B) :
+    expSteps O v ≤ ((T.card:ℝ)+1) * limit S.card + B := by
+  let f := fun w => expSteps (restrict (axes S) v O) (project S w)
+  let a : ℝ := T.card + 1
+  have ha0 : 0 ≤ a := by unfold a; positivity
+  have h : ∀ k : ℕ, ∀ u, 2^n - O.rank u = k → Outside (S ∪ T) v u →
+      expSteps O u ≤ a * f u + B := by
+    intro k
+    induction k using Nat.strong_induction_on with
+    | h k ih =>
+      intro u hk hu
+      by_cases hd : (outIdx O u ∩ S).card = 0
+      · have hf : 0 ≤ f u := expSteps_nonneg _ _
+        exact (tail u hu hd).trans (le_add_of_nonneg_left (mul_nonneg ha0 hf))
+      have hD : (outIdx O u).card ≠ 0 := by
+        intro h
+        rw [card_eq_zero.mp h,empty_inter,card_empty] at hd
+        exact hd rfl
+      have step (j : Fin n) (hj : j ∈ outIdx O u) :
+          expSteps O (flipAt u j) ≤ a * f (flipAt u j) + B := by
+        have mono := O.rank_mono u j ((mem_outIdx_iff O u j).mp hj)
+        have top := O.rank_lt (flipAt u j)
+        apply ih (2^n-O.rank (flipAt u j)) (by omega) _ rfl
+        intro i hi
+        have hij : i ≠ j := by rintro rfl; exact hi (closed u hu hj)
+        rw [flipAt_ne_coord _ hij]
+        exact hu i hi
+      by_contra! bad
+      have strict : (∑ j ∈ outIdx O u, a * (f u - f (flipAt u j))) <
+          ∑ j ∈ outIdx O u, (expSteps O u - expSteps O (flipAt u j)) := by
+        apply sum_lt_sum_of_nonempty (card_pos.mp (Nat.pos_of_ne_zero hD))
+        intro j hj
+        linarith only [bad,step j hj]
+      have balance : (∑ j ∈ outIdx O u, (f u - f (flipAt u j))) =
+          ((outIdx O u ∩ S).card:ℝ) := projected_drift O S T ha v u hu hd
+      rw [← mul_sum,balance,drift O u hD] at strict
+      exact (not_lt_of_ge (degree_bound S T _ (closed u hu) hd)) strict
+  exact (h _ v rfl (fun _ _ => rfl)).trans
+    (add_le_add (mul_le_mul_of_nonneg_left (bound (restrict (axes S) v O) (project S v)) ha0) le_rfl)
+
+def cover : List (Finset (Fin n)) → Finset (Fin n)
+  | [] => ∅
+  | S :: L => S ∪ cover L
+
+def Ordered : List (Finset (Fin n)) → Prop
+  | [] => True
+  | S :: L => Disjoint S (cover L) ∧ Independent O S (cover L) ∧ Ordered L
+
+def cost : List (Finset (Fin n)) → ℝ
+  | [] => 0
+  | S :: L => (((cover L).card:ℝ)+1) * limit S.card + cost L
+
+theorem chain (L : List (Finset (Fin n))) (v : Cube n) (order : Ordered O L)
+    (closed : ∀ u, Outside (cover L) v u → outIdx O u ⊆ cover L) :
+    expSteps O v ≤ cost L := by
+  induction L generalizing v with
+  | nil =>
+    have hv := closed v (fun _ _ => rfl)
+    have hd : (outIdx O v).card = 0 :=
+      card_eq_zero.mpr (Subset.antisymm hv (empty_subset _))
+    rw [expSteps_eq_zero_of_card_zero O hd,cost]
+  | cons S L ih =>
+    rw [Ordered] at order
+    obtain ⟨_,ha,ho⟩ := order
+    rw [cover] at closed
+    rw [cost]
+    apply split_bound O S (cover L) ha v closed
+    intro u hu hd
+    apply ih u ho
+    intro w hw j hj
+    have h : Outside (S ∪ cover L) v w := by
+      intro i hi
+      exact (hu i hi).trans (hw i (fun he => hi (mem_union.mpr (Or.inr he))))
+    rcases mem_union.mp (closed w h hj) with hs|ht
+    · have e : O.orient u j = true := (ha u w hw j hs).trans ((mem_outIdx_iff O w j).mp hj)
+      have he : j ∈ outIdx O u ∩ S := mem_inter.mpr ⟨(mem_outIdx_iff O u j).mpr e,hs⟩
+      rw [card_eq_zero.mp hd] at he
+      exact (notMem_empty _ he).elim
+    · exact ht
+
+theorem complete (L : List (Finset (Fin n))) (v : Cube n)
+    (order : Ordered O L) (all : cover L = univ) :
+    expSteps O v ≤ cost L :=
+  chain O L v order (fun u _ => by rw [all]; exact subset_univ _)
+
+
+theorem limit_nonneg (m : ℕ) : 0 ≤ limit m := by
+  unfold limit
+  have h : 0 ≤ Real.log 2 := Real.log_nonneg (by norm_num)
+  exact le_min (by positivity) (le_min (by positivity) (by positivity))
+
+theorem limit_mono : Monotone limit := by
+  intro m k h
+  have hm : (m:ℝ) ≤ k := by exact_mod_cast h
+  have he : 0 ≤ Real.log 2 := Real.log_nonneg (by norm_num)
+  apply min_le_min
+  · exact Nat.cast_le.mpr (Nat.sub_le_sub_right (Nat.pow_le_pow_right (by decide) h) 1)
+  apply min_le_min
+  · exact pow_le_pow_right₀ (by norm_num) h
+  · exact mul_le_mul (mul_le_mul_of_nonneg_left (add_le_add hm le_rfl) (by positivity))
+      (pow_le_pow_right₀ (by norm_num) h) (by positivity) (by positivity)
+
+def triangle (r : ℕ) : ℝ := (r:ℝ) * (r+1) / 2
+
+theorem triangle_step (s t : ℕ) :
+    ((t:ℝ)+1)*s + triangle t ≤ triangle (s+t) := by
+  unfold triangle
+  push_cast
+  rcases s with _|s
+  · norm_num
+  · push_cast
+    nlinarith [Nat.cast_nonneg (α := ℝ) s]
+
+theorem width_cost (L : List (Finset (Fin n))) (order : Ordered O L)
+    (k : ℕ) (width : ∀ S ∈ L, S.card ≤ k) :
+    cost L ≤ triangle (cover L).card * limit k := by
+  induction L with
+  | nil => simp [cost,cover,triangle]
+  | cons S L ih =>
+    rw [Ordered] at order
+    obtain ⟨dis,_,ho⟩ := order
+    have sub : ∀ U ∈ L, U.card ≤ k := fun U hU => width U (List.mem_cons_of_mem _ hU)
+    have h : limit S.card ≤ S.card * limit k := by
+      by_cases hs : S.card = 0
+      · rw [hs, Nat.cast_zero,zero_mul]
+        exact (min_le_left _ _).trans (by norm_num)
+      have h1 : (1:ℝ) ≤ S.card := by exact_mod_cast Nat.pos_of_ne_zero hs
+      exact (limit_mono (width S (by simp))).trans (le_mul_of_one_le_left (limit_nonneg k) h1)
+    rw [cost,cover,card_union_of_disjoint dis]
+    refine (add_le_add (mul_le_mul_of_nonneg_left h (by positivity)) (ih ho sub)).trans ?_
+    rw [← mul_assoc,← add_mul]
+    exact mul_le_mul_of_nonneg_right (triangle_step _ _) (limit_nonneg _)
+
+theorem width_bound (L : List (Finset (Fin n))) (v : Cube n)
+    (order : Ordered O L) (all : cover L = univ)
+    (k : ℕ) (width : ∀ S ∈ L, S.card ≤ k) :
+    expSteps O v ≤ triangle n * limit k := by
+  have b := width_cost O L order k width
+  rw [all,card_univ,Fintype.card_fin] at b
+  exact (complete O L v order all).trans b
+
+theorem singleton_bound (L : List (Finset (Fin n))) (v : Cube n)
+    (order : Ordered O L) (all : cover L = univ)
+    (single : ∀ S ∈ L, S.card ≤ 1) :
+    expSteps O v ≤ (n:ℝ)*(n+1)/2 := by
+  have h1 : limit 1 ≤ 1 := by unfold limit; exact (min_le_left _ _).trans (by norm_num)
+  exact (width_bound O L v order all 1 single).trans
+    (mul_le_of_le_one_right (by unfold triangle; positivity) h1)
+
+end
+end BlockWalk
+#print axioms BlockWalk.projected_drift
+#print axioms BlockWalk.split_bound
+#print axioms BlockWalk.chain
+#print axioms BlockWalk.complete
+#print axioms BlockWalk.width_bound
+#print axioms BlockWalk.singleton_bound
 ```
