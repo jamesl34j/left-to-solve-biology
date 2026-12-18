@@ -2,7 +2,7 @@
 
 **Current bounds.** The [terminal entropy calculation](#computer-assisted-bound-with-terminal-entropy) gives (8/5)^n for every start by a computer-assisted argument. The [Lean proof #696](https://github.com/lefttosolve-bio/left-to-solve-biology/pull/696/commits/407184858a5a6ec48b40e3ae84d0f7021e6677ca) at 4071848 gives (5/3)^n and an outdegree-dependent asymptotic bound conditional on statement #12.
 
-The [calibrated fees and terminal block](#calibrated-fees-and-a-terminal-block) section derives the terminal inequality used in the new calculation. The [Lean bridge](#a-lean-bridge-from-the-cube-to-terminal-entropy) now proves the reduction on the cube, including flow conservation, scale selection and the terminal calculation. The [degree budget and dimension nine](#degree-budget-and-dimension-nine) section proves (8/5)^n in Lean for every n >= 9. The [small-cube proof](#small-cubes-without-enumeration) handles n <= 3 in Lean. Only n = 4 through 8 still require external checks. The older [two-ended search](#a-two-ended-search-and-variable-suffix-weights) gives (41/25)^n with a different finite computation.
+The [calibrated fees and terminal block](#calibrated-fees-and-a-terminal-block) section derives the terminal inequality used in the new calculation. The [Lean bridge](#a-lean-bridge-from-the-cube-to-terminal-entropy) now proves the reduction on the cube, including flow conservation, scale selection and the terminal calculation. The [degree budget and dimension nine](#degree-budget-and-dimension-nine) section proves (8/5)^n in Lean for every n >= 9. The [small-cube proof](#small-cubes-without-enumeration) handles n <= 3 in Lean. The [remaining finite checks](#remaining-finite-checks) section verifies all price tables in Lean and states a precise coverage hypothesis for n = 4 through 8. A second implementation matches the first at each depth. The older [two-ended search](#a-two-ended-search-and-variable-suffix-weights) gives (41/25)^n with a different finite computation.
 
 **Recent Lean additions**
 
@@ -7689,4 +7689,791 @@ end ThreeWalk
 #print axioms ThreeWalk.three
 #print axioms ThreeWalk.two
 #print axioms ThreeWalk.through_three
+~~~
+
+## Remaining finite checks
+
+**Entry point for review.** See `FiniteRemainder.reduce_all` at the end of the second Lean block below. It proves the (8/5)^n bound for every start **conditional on coverage** in dimensions four through eight. The hypothesis is explicit and involves no expected walk lengths. I have checked the hypothesis by mathematical reasoning with external programs. It remains outside Lean. The fully formal all-dimension result in [#696 at 4071848](https://github.com/lefttosolve-bio/left-to-solve-biology/pull/696/commits/407184858a5a6ec48b40e3ae84d0f7021e6677ca) is (5/3)^n. Both results are relative to the definitions of the proposed statement in #12.
+
+### The price tables
+
+`PriceCheck` proves the fee and initial inequalities for all starts in dimensions five through eight. It uses precisely the integer fees and rebates in strict160.c, in units of one millionth. It supplies its own rational witnesses R for those fees. There is no need to trust the root search in termTables.py.
+
+For x >= 1 write u = (x-1)/(x+1). The first ten terms of twice the odd-power series for atanh(u) give a lower bound for log x. The derivative of the residual after k terms is 2 u^(2k)/(1-u^2). Applying this lower bound to x/2^j or 2^j/x and using the two bounds for log 2 supplies directed estimates. `PriceCheck.move_up` gives a supporting line for h(x,r) at a rational upper endpoint y of x. This permits outward rounding in the start cost. The log bounds, normalized fees, comparison by starting degree and the choice of terminal scale are all proved in Lean. No floating point calculations enter the Lean proof.
+
+`FiniteRemainder.EndTest` records a closed support containing the sink and a supersolution e of the walk recurrence there. The peak of e must pass the target. If the start is in the support, this suffices, including when the search exhausts the reachable set. Otherwise `Saved` requires a reachable support and one-sided bounds implementing the entropy test with the applicable scale. The proof accepts either alternative for each orientation and start. The terminals need not be the same for all starts.
+
+Build the previous supplements with EdgeDegree at 4071848. Save the first block as PriceCheck.lean and compile after BlockBudget. Save the second as FiniteRemainder.lean and compile after PriceCheck, NineRows and ThreeWalk. The seven new axiom checks report only propext, Classical.choice and Quot.sound. The same attribution and [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) apply, including [Darby Bailey's entropy method, desk #13139](https://github.com/darbybailey/left-to-solve-biology/blob/682cf893a0168a0fc5d4552d99e1d9ed4b342e22/notes/random-edge-auso-semismooth-fitness-landscape/darbybailey-1.md). These additions and the second program are by @jamesl34j.
+
+~~~lean
+import BlockBudget
+namespace PriceCheck
+open Real Finset BlockBridge BlockBudget
+noncomputable section
+
+def series (x : ℝ) : ℕ → ℝ
+  | 0 => 0
+  | k+1 => series x k + 2*x^(2*k+1)/(2*(k:ℝ)+1)
+
+def remainder (k : ℕ) (x : ℝ) := log (1+x) - log (1-x) - series x k
+
+theorem deriv (k : ℕ) (x : ℝ) (h : 0 ≤ x) (hu : x < 1) :
+    HasDerivAt (remainder k) (2*x^(2*k)/((1+x)*(1-x))) x := by
+  have a := hasDerivAt_id' x
+  have p : 1-x ≠ 0 := by linarith
+  have q : 1+x ≠ 0 := by positivity
+  induction k with
+  | zero =>
+    have t := (((a.const_add 1).log q).sub ((a.const_sub 1).log p)).sub_const 0
+    apply HasDerivAt.congr_deriv t
+    field_simp
+    ring
+  | succ k ih =>
+    have t := ih.sub (((a.pow (2*k+1)).const_mul 2).div_const (2*(k:ℝ)+1))
+    rw [show remainder (k+1) =
+      (remainder k - fun y : ℝ => 2*y^(2*k+1)/(2*(k:ℝ)+1)) by
+        funext y; simp only [Pi.sub_apply,remainder,series];ring]
+    apply HasDerivAt.congr_deriv t
+    simp only [Nat.add_sub_cancel]
+    push_cast
+    rw [Nat.mul_succ,pow_add]
+    field_simp
+    ring
+
+theorem below (x : ℝ) (hx : 1 ≤ x) :
+    series ((x-1)/(x+1)) 10 ≤ log x := by
+  let t := (x-1)/(x+1)
+  have xp : 0 < x := by linarith
+  have ht : 0 ≤ t := div_nonneg (by linarith) (by linarith)
+  have hu : t < 1 := (div_lt_one (by linarith : 0 < x+1)).mpr (by linarith)
+  have hd : DifferentiableOn ℝ (remainder 10) (Set.Ico 0 1) :=
+    fun u h => (deriv 10 u h.1 h.2).differentiableAt.differentiableWithinAt
+  have hm : MonotoneOn (remainder 10) (Set.Ico 0 1) := by
+    refine monotoneOn_of_deriv_nonneg (convex_Ico _ _) hd.continuousOn
+      (hd.mono interior_subset) ?_
+    intro u h
+    have hh : u ∈ Set.Ico (0:ℝ) 1 := interior_subset h
+    rw [(deriv 10 u hh.1 hh.2).deriv]
+    have := hh.1
+    have := sub_pos.mpr hh.2
+    positivity
+  have b := hm (Set.mem_Ico.mpr ⟨le_rfl,zero_lt_one⟩) (Set.mem_Ico.mpr ⟨ht,hu⟩) ht
+  rw [show remainder 10 0 = 0 by norm_num [remainder,series],remainder,
+    ← log_div (by positivity) (sub_pos.mpr hu).ne',
+    show (1+t)/(1-t)=x by unfold t; field_simp;ring] at b
+  exact sub_nonneg.mp b
+
+def low (x : ℝ) (k : ℕ) :=
+  k * (0.693147180:ℝ) + series ((x-2^k)/(x+2^k)) 10
+def high (x : ℝ) (k : ℕ) :=
+  k * (0.693147181:ℝ) - series ((2^k-x)/(2^k+x)) 10
+
+theorem lo (x : ℝ) (k : ℕ) (hx : 2^k ≤ x) : low x k ≤ log x := by
+  have hp : 0 < x := lt_of_lt_of_le (by positivity) hx
+  have e := below (x/2^k) ((one_le_div (by positivity)).mpr hx)
+  rw [log_div hp.ne' (by positivity),log_pow,
+    show (x/2^k-1)/(x/2^k+1) = (x-2^k)/(x+2^k) by field_simp] at e
+  unfold low
+  linarith only [e,mul_le_mul_of_nonneg_left log_two_gt_d9.le (Nat.cast_nonneg k)]
+
+theorem hi (x : ℝ) (k : ℕ) (hx : 0 < x) (ht : x ≤ 2^k) : log x ≤ high x k := by
+  have e := below (2^k/x) ((one_le_div hx).mpr ht)
+  rw [log_div (by positivity) hx.ne',log_pow,
+    show (2^k/x-1)/(2^k/x+1) = (2^k-x)/(2^k+x) by field_simp] at e
+  unfold high
+  linarith only [e,mul_le_mul_of_nonneg_left log_two_lt_d9.le (Nat.cast_nonneg k)]
+
+end
+end PriceCheck
+
+namespace PriceCheck
+open Real Finset BlockBridge BlockBudget
+noncomputable section
+
+theorem beta_log {t : ℝ} (ht : 0 < t) : beta t = t*log (1+1/t) := by
+  rw [beta,show 1+1/t = (1+t)/t by field_simp; ring,log_div (by positivity) ht.ne']
+
+theorem rate {t L A : ℝ} (ht : 0 < t) (k j : ℕ)
+    (hx : 2^k ≤ 1+1/t) (hy : 1+1/t ≤ 2^(k+1)) (hz : 2^j ≤ 1/t)
+    (hp : 0 ≤ 1+low (1/t) j-L)
+    (ha : A ≤ low (1+t) 0+t*low (1+1/t) k*(1+low (1/t) j-L))
+    (hb : t*high (1+1/t) (k+1) ≤ 0.56) :
+    A ≤ intercept t - L*beta t ∧ beta t ≤ 0.56 := by
+  have pl := lo (1+t) 0 (by simp; linarith)
+  have bl := mul_le_mul_of_nonneg_left (lo _ k hx) ht.le
+  rw [← beta_log ht] at bl
+  have b := lo _ j hz
+  rw [show log (1/t) = -log t by rw [one_div,log_inv]] at b
+  have h := mul_le_mul bl (show 1+low (1/t) j-L ≤ 1-log t-L by linarith only [b])
+    hp (beta_positive t ht).le
+  refine ⟨?_,?_⟩
+  · unfold intercept
+    linarith only [ha,pl,h]
+  rw [beta_log ht]
+  exact (mul_le_mul_of_nonneg_left (hi _ (k+1) (by positivity) hy) ht.le).trans hb
+
+theorem entry {r A f : ℝ} {d : ℕ} (k m : ℕ) (hr : 0 < r)
+    (ha : 1+1/r ≤ 2^k) (hb : 1+r ≤ 2^m)
+    (hc : high (1+1/r) k + high (1+r) m / r ≤ A*d)
+    (hp : high (1+r) m ≤ f) :
+    TerminalEntropy.charge r ≤ A*d ∧ TerminalEntropy.price r ≤ f := by
+  have le := hi _ m (by positivity) hb
+  exact ⟨(add_le_add (hi _ k (by positivity) ha)
+    (div_le_div_of_nonneg_right le hr.le)).trans hc,le.trans hp⟩
+
+set_option maxHeartbeats 2000000 in
+theorem rate680 :
+    (96201167:ℝ)/100000000 ≤ intercept (507/1000) - 680/1000*beta (507/1000) ∧
+    beta (507/1000) ≤ 0.56 := by
+  refine rate (by norm_num) 1 0 ?_ ?_ ?_ ?_ ?_ ?_ <;> norm_num [high,low,series]
+
+def param680 : ℕ → ℝ
+  | 1 => 19738782556/10000000000
+  | 2 => 4911650061/10000000000
+  | 3 => 1639481700/10000000000
+  | 4 => 596787189/10000000000
+  | 5 => 223947500/10000000000
+  | _ => 1
+
+def fee680 : ℕ → ℝ
+  | 1 => 1089867/1000000
+  | 2 => 399558/1000000
+  | 3 => 151818/1000000
+  | 4 => 57966/1000000
+  | 5 => 22148/1000000
+  | _ => 0
+
+set_option maxHeartbeats 8000000 in
+theorem rows680 (d : ℕ) (hl : 1 ≤ d) (hu : d ≤ 5) :
+    TerminalEntropy.charge (param680 d) ≤
+      (intercept (507/1000)-680/1000*beta (507/1000))*d ∧
+    TerminalEntropy.price (param680 d) ≤ fee680 d := by
+  suffices h : TerminalEntropy.charge (param680 d) ≤ 96201167/100000000*d ∧
+      TerminalEntropy.price (param680 d) ≤ fee680 d from
+    ⟨h.1.trans (mul_le_mul_of_nonneg_right rate680.1 (Nat.cast_nonneg _)),h.2⟩
+  interval_cases d
+  · refine entry 1 2 ?_ ?_ ?_ ?_ ?_ <;>
+      norm_num [param680,fee680,high,series]
+  · refine entry 2 1 ?_ ?_ ?_ ?_ ?_ <;>
+      norm_num [param680,fee680,high,series]
+  · refine entry 3 1 ?_ ?_ ?_ ?_ ?_ <;>
+      norm_num [param680,fee680,high,series]
+  · refine entry 5 1 ?_ ?_ ?_ ?_ ?_ <;>
+      norm_num [param680,fee680,high,series]
+  · refine entry 6 1 ?_ ?_ ?_ ?_ ?_ <;>
+      norm_num [param680,fee680,high,series]
+
+set_option maxHeartbeats 2000000 in
+theorem rate750 :
+    (92389076:ℝ)/100000000 ≤ intercept (472/1000) - 750/1000*beta (472/1000) ∧
+    beta (472/1000) ≤ 0.56 := by
+  refine rate (by norm_num) 1 1 ?_ ?_ ?_ ?_ ?_ ?_ <;> norm_num [high,low,series]
+
+def param750 : ℕ → ℝ
+  | 1 => 21170017315/10000000000
+  | 2 => 5398544126/10000000000
+  | 3 => 1856058004/10000000000
+  | 4 => 698490807/10000000000
+  | 5 => 271608660/10000000000
+  | 6 => 106946930/10000000000
+  | 7 => 42318763/10000000000
+  | _ => 1
+
+def fee750 : ℕ → ℝ
+  | 1 => 1136872/1000000
+  | 2 => 431688/1000000
+  | 3 => 170254/1000000
+  | 4 => 67518/1000000
+  | 5 => 26799/1000000
+  | 6 => 10638/1000000
+  | 7 => 4223/1000000
+  | _ => 0
+
+set_option maxHeartbeats 8000000 in
+theorem rows750 (d : ℕ) (hl : 1 ≤ d) (hu : d ≤ 7) :
+    TerminalEntropy.charge (param750 d) ≤
+      (intercept (472/1000)-750/1000*beta (472/1000))*d ∧
+    TerminalEntropy.price (param750 d) ≤ fee750 d := by
+  suffices h : TerminalEntropy.charge (param750 d) ≤ 92389076/100000000*d ∧
+      TerminalEntropy.price (param750 d) ≤ fee750 d from
+    ⟨h.1.trans (mul_le_mul_of_nonneg_right rate750.1 (Nat.cast_nonneg _)),h.2⟩
+  interval_cases d
+  · refine entry 1 2 ?_ ?_ ?_ ?_ ?_ <;>
+      norm_num [param750,fee750,high,series]
+  · refine entry 2 1 ?_ ?_ ?_ ?_ ?_ <;>
+      norm_num [param750,fee750,high,series]
+  · refine entry 3 1 ?_ ?_ ?_ ?_ ?_ <;>
+      norm_num [param750,fee750,high,series]
+  · refine entry 4 1 ?_ ?_ ?_ ?_ ?_ <;>
+      norm_num [param750,fee750,high,series]
+  · refine entry 6 1 ?_ ?_ ?_ ?_ ?_ <;>
+      norm_num [param750,fee750,high,series]
+  · refine entry 7 1 ?_ ?_ ?_ ?_ ?_ <;>
+      norm_num [param750,fee750,high,series]
+  · refine entry 8 1 ?_ ?_ ?_ ?_ ?_ <;>
+      norm_num [param750,fee750,high,series]
+
+set_option maxHeartbeats 2000000 in
+theorem rate700 :
+    (95101194:ℝ)/100000000 ≤ intercept (497/1000) - 700/1000*beta (497/1000) ∧
+    beta (497/1000) ≤ 0.56 := by
+  refine rate (by norm_num) 1 1 ?_ ?_ ?_ ?_ ?_ ?_ <;> norm_num [high,low,series]
+
+def param700 : ℕ → ℝ
+  | 1 => 20137543026/10000000000
+  | 2 => 5046613989/10000000000
+  | 3 => 1699039883/10000000000
+  | 4 => 624460429/10000000000
+  | 5 => 236757169/10000000000
+  | 6 => 90816159/10000000000
+  | 7 => 34989521/10000000000
+  | 8 => 13506111/10000000000
+  | _ => 1
+
+def fee700 : ℕ → ℝ
+  | 1 => 1103187/1000000
+  | 2 => 408568/1000000
+  | 3 => 156922/1000000
+  | 4 => 60574/1000000
+  | 5 => 23400/1000000
+  | 6 => 9041/1000000
+  | 7 => 3493/1000000
+  | 8 => 1350/1000000
+  | _ => 0
+
+set_option maxHeartbeats 8000000 in
+theorem rows700 (d : ℕ) (hl : 1 ≤ d) (hu : d ≤ 8) :
+    TerminalEntropy.charge (param700 d) ≤
+      (intercept (497/1000)-700/1000*beta (497/1000))*d ∧
+    TerminalEntropy.price (param700 d) ≤ fee700 d := by
+  suffices h : TerminalEntropy.charge (param700 d) ≤ 95101194/100000000*d ∧
+      TerminalEntropy.price (param700 d) ≤ fee700 d from
+    ⟨h.1.trans (mul_le_mul_of_nonneg_right rate700.1 (Nat.cast_nonneg _)),h.2⟩
+  interval_cases d
+  · refine entry 1 2 ?_ ?_ ?_ ?_ ?_ <;>
+      norm_num [param700,fee700,high,series]
+  · refine entry 2 1 ?_ ?_ ?_ ?_ ?_ <;>
+      norm_num [param700,fee700,high,series]
+  · refine entry 3 1 ?_ ?_ ?_ ?_ ?_ <;>
+      norm_num [param700,fee700,high,series]
+  · refine entry 5 1 ?_ ?_ ?_ ?_ ?_ <;>
+      norm_num [param700,fee700,high,series]
+  · refine entry 6 1 ?_ ?_ ?_ ?_ ?_ <;>
+      norm_num [param700,fee700,high,series]
+  · refine entry 7 1 ?_ ?_ ?_ ?_ ?_ <;>
+      norm_num [param700,fee700,high,series]
+  · refine entry 9 1 ?_ ?_ ?_ ?_ ?_ <;>
+      norm_num [param700,fee700,high,series]
+  · refine entry 10 1 ?_ ?_ ?_ ?_ ?_ <;>
+      norm_num [param700,fee700,high,series]
+
+end
+end PriceCheck
+
+namespace PriceCheck
+open Real Finset BlockBridge BlockBudget
+noncomputable section
+
+/-- Move the start to a rational upper endpoint. -/
+theorem move_up {x y r : ℝ} (hx : 0 < x) (hr : 0 < r) (le : x ≤ y) :
+    SuffixMixture.h x r + log (x/r) ≤
+      (r+1)*log (1+y/r)+y*log (1+r/y)-log (1+r/y) := by
+  have hy := hx.trans_le le
+  have a := log_le_sub_one_of_pos (show 0 < (x+r)/(y+r) by positivity)
+  have b := log_le_sub_one_of_pos (show 0 < (x+r)*y/((y+r)*x) by positivity)
+  rw [log_div (by positivity) (by positivity)] at a
+  rw [log_div (by positivity) (by positivity),log_mul (by positivity) hy.ne',
+    log_mul (by positivity) hx.ne'] at b
+  have h : r*((x+r)/(y+r)-1)+x*((x+r)*y/((y+r)*x)-1) = 0 := by field_simp; ring
+  have k := Real.log_nonneg (show 1 ≤ (y+r)/y from (one_le_div hy).mpr (by linarith))
+  rw [log_div (by positivity) hy.ne'] at k
+  unfold SuffixMixture.h
+  rw [show 1+y/r=(y+r)/r by field_simp;ring,show 1+r/y=(y+r)/y by field_simp,
+    log_div hx.ne' hr.ne',log_div (by positivity) hr.ne',log_div (by positivity) hy.ne']
+  linarith only [h,mul_le_mul_of_nonneg_left a hr.le,mul_le_mul_of_nonneg_left b hx.le,
+    mul_le_mul_of_nonneg_right le k,log_le_log hx le]
+
+theorem start_row {t r x B : ℝ} {d : ℕ} (y q : ℝ) (k j z w : ℕ)
+    (hx : 0 < x) (first : beta t*x*d = 1)
+    (ht : 0 < t) (hr : 0 < r) (hy : 0 < y) (hq : 0 ≤ q) (hs : t ≤ 1)
+    (h1 : 2^k ≤ 1+1/t) (h2 : 1+1/t ≤ 2^(k+1))
+    (h3 : 2^j ≤ 1+r/y) (h4 : 1+r/y ≤ 2^(j+1))
+    (h5 : 1+y/r ≤ 2^z) (h6 : r ≤ 2^w)
+    (h7 : 1 ≤ t*low (1+1/t) k*y*d)
+    (h8 : q*(t*high (1+1/t) (k+1)) ≤ low (1+t) 0)
+    (cost : (r+1)*high r w - 2*(r-1) +
+      ((r+1)*high (1+y/r) z+y*high (1+r/y) (j+1)-low (1+r/y) j)
+      - (q+1+low (1/t) 0) ≤ B) :
+    initial x r t ≤ B := by
+  have hp := beta_positive _ ht
+  have p : 0 < (d:ℝ) := by
+    by_contra! hn
+    linarith only [first,mul_nonpos_of_nonneg_of_nonpos (mul_pos hp hx).le hn]
+  have yl := mul_le_mul_of_nonneg_left (lo _ k h1) ht.le
+  have yu := mul_le_mul_of_nonneg_left (hi _ (k+1) (by positivity) h2) ht.le
+  rw [← beta_log ht] at yl yu
+  have hxy : x ≤ y := by
+    have t := h7.trans (mul_le_mul_of_nonneg_right
+      (mul_le_mul_of_nonneg_right yl hy.le) p.le)
+    apply le_of_mul_le_mul_left _ (mul_pos hp p)
+    linarith only [first,t]
+  have e : q*beta t ≤ log (1+t) :=
+    (mul_le_mul_of_nonneg_left yu hq).trans (h8.trans (lo _ 0 (by simp; linarith)))
+  have f := lo (1/t) 0 (by rw [pow_zero,one_le_div ht];exact hs)
+  rw [show log (1/t) = -log t by rw [one_div,log_inv]] at f
+  have a : q+1+low (1/t) 0 ≤ intercept t / beta t := by
+    rw [le_div_iff₀ hp,intercept]
+    linarith only [e,mul_le_mul_of_nonneg_right f hp.le]
+  have b := sub_le_sub (add_le_add
+    (mul_le_mul_of_nonneg_left (hi _ z (by positivity) h5) (by positivity : 0 ≤ r+1))
+    (mul_le_mul_of_nonneg_left (hi _ (j+1) (by positivity) h4) hy.le)) (lo _ j h3)
+  have g := mul_le_mul_of_nonneg_left (hi _ w hr h6) (by positivity : 0 ≤ r+1)
+  unfold initial SuffixCredit.D
+  linarith only [a,b,g,move_up hx hr hxy,cost]
+
+end
+end PriceCheck
+
+namespace PriceCheck
+open Real Finset BlockBridge BlockBudget
+noncomputable section
+
+def angle : ℕ → ℝ
+  | 1 => 575/1000
+  | 2 => 925/1000
+  | 3 => 725/1000
+  | 4 => 600/1000
+  | _ => 500/1000
+
+def initScale : ℕ → ℝ
+  | 1 => 1
+  | 2 => 2
+  | 3 => 11/5
+  | _ => 9/4
+
+def limit : ℕ → ℝ
+  | 1 => 1/10000
+  | 2 => -13669/10000
+  | 3 => -21442/10000
+  | 4 => -26701/10000
+  | 5 => -30617/10000
+  | 6 => -33683/10000
+  | 7 => -36177/10000
+  | 8 => -38268/10000
+  | _ => 0
+
+set_option maxHeartbeats 12000000 in
+theorem initial_upper (s : ℕ) (hl : 1 ≤ s) (hu : s ≤ 8) (x : ℝ) (hx : 0 < x)
+    (first : beta (angle s)*x*s = 1) :
+    initial x (initScale s) (angle s) ≤ limit s := by
+  interval_cases s
+  · refine start_row (172595/100000) (78401/100000) 1 0 2 0
+      hx first ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ <;>
+      norm_num [angle,initScale,limit,high,low,series]
+  · refine start_row (73755/100000) (96607/100000) 1 1 1 1
+      hx first ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ <;>
+      norm_num [angle,initScale,limit,high,low,series]
+  · refine start_row (53042/100000) (86759/100000) 1 2 1 2
+      hx first ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ <;>
+      norm_num [angle,initScale,limit,high,low,series]
+  · refine start_row (42482/100000) (79864/100000) 1 2 1 2
+      hx first ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ <;>
+      norm_num [angle,initScale,limit,high,low,series]
+  · refine start_row (36410/100000) (73814/100000) 1 2 1 2
+      hx first ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ <;>
+      norm_num [angle,initScale,limit,high,low,series]
+  · refine start_row (30342/100000) (73814/100000) 1 3 1 2
+      hx first ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ <;>
+      norm_num [angle,initScale,limit,high,low,series]
+  · refine start_row (26007/100000) (73814/100000) 1 3 1 2
+      hx first ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ <;>
+      norm_num [angle,initScale,limit,high,low,series]
+  · refine start_row (22756/100000) (73814/100000) 1 3 1 2
+      hx first ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ <;>
+      norm_num [angle,initScale,limit,high,low,series]
+
+def fee (n : ℕ) := if n = 5 then fee680 else if n = 8 then fee700 else fee750
+def param (n : ℕ) := if n = 5 then param680 else if n = 8 then param700 else param750
+def tilt (n : ℕ) : ℝ := if n = 5 then 507/1000 else if n = 8 then 497/1000 else 472/1000
+def coeff (n : ℕ) : ℝ := if n = 5 then 680/1000 else if n = 8 then 700/1000 else 750/1000
+def rebate (n : ℕ) : ℝ :=
+  if n = 5 then 241/100 else if n = 6 then 3447/1000 else if n = 7 then 3815/1000 else 263/100
+
+set_option maxHeartbeats 6000000 in
+theorem pay (n s : ℕ) (hl : 5 ≤ n) (hu : n ≤ 8) (hs : 1 ≤ s) (hp : s ≤ n) :
+    limit s + binSum (fee n) n 0 - binSum (fee n) n s - rebate n ≤
+      coeff n*((8/5:ℝ)^n-1) := by
+  interval_cases n <;> interval_cases s <;>
+    norm_num [limit,fee,rebate,coeff,binSum,sum_range_succ,Nat.choose,fee680,fee700,fee750]
+
+end
+end PriceCheck
+
+namespace PriceCheck
+open Real Finset BlockBridge BlockBudget
+noncomputable section
+
+open Bio.RandomEdgeAUSO SuffixAUSO MetricWalk
+
+theorem rates (n : ℕ) (lower : 5 ≤ n) (upper : n ≤ 8) :
+    beta (tilt n) ≤ 0.56 ∧
+    ∀ d, 1 ≤ d → d ≤ n →
+      TerminalEntropy.charge (param n d) ≤ (intercept (tilt n)-coeff n*beta (tilt n))*d ∧
+      TerminalEntropy.price (param n d) ≤ fee n d := by
+  interval_cases n
+  · exact ⟨rate680.2,rows680⟩
+  · exact ⟨rate750.2,fun d h e => rows750 d h (by omega)⟩
+  · exact ⟨rate750.2,rows750⟩
+  exact ⟨rate700.2,rows700⟩
+
+theorem initial_pos (s : ℕ) : 0 < angle s := by unfold angle; split <;> norm_num
+
+theorem initial_range (s : ℕ) : 1 ≤ initScale s ∧ initScale s ≤ 9/4 := by
+  unfold initScale
+  split <;> norm_num
+
+/-- All prices and constants are fixed. A valid block checked against
+the two stopping tests suffices at each start. -/
+theorem terminal_test {n : ℕ} (lower : 5 ≤ n) (upper : n ≤ 8)
+    (O : AUSO n) (a : Cube n) (w e : Cube n → ℝ) (lo hi : ℝ → ℝ)
+    {W M b C : ℝ}
+    (hw : ∀ u, 0 ≤ w u) (hs : ∑ u, w u = W) (hp : 0 < W)
+    (hsink : 0 < w (globalSink O))
+    (closed : ∀ u, 0 < w u → ∀ y ∈ nextSet O u, 0 < w y)
+    (vis : ∀ u, 0 < w u → Visit O a u)
+    (stop : 0 ≤ e (globalSink O))
+    (step : ∀ u, 0 < w u → (nextSet O u).card ≠ 0 →
+      1 + (∑ y ∈ nextSet O u, e y) / ((nextSet O u).card:ℝ) ≤ e u)
+    (hl : ∀ u, 0 < w u → lo (w u) ≤ log (w u))
+    (hh : ∀ u, 0 < w u → log (w u) ≤ hi (w u))
+    (he : ∀ u, 0 < w u → ∀ v ∈ nextSet O u, lo (w u+w v) ≤ log (w u+w v))
+    (hC : lo C ≤ log C ∧ log C ≤ hi C) (hW : log W ≤ hi W)
+    (hlog : ∀ u, 0 < w u → (w u = C ∧ e u = 0) ∨ coeff n*e u ≤ lo (w u) - hi C)
+    (peak : ∀ u, 0 < w u → e u ≤ M) (hM : M ≤ (8/5:ℝ)^n)
+    (split : b = 9/4 ∨ b = 1 ∧ 1 + M + 0.70*n ≤ (8/5:ℝ)^n)
+    (hg : hi W - lo C + b*(hi W-lowerValue O w lo hi/W) ≤ blockPrice O w (fee n) - rebate n) :
+    expSteps O a ≤ (8/5:ℝ)^n := by
+  by_cases h : (outIdx O a).card = 0
+  · rw [expSteps_eq_zero_of_card_zero O h]
+    positivity
+  let d := degree O a
+  have hd : 1 ≤ d := Nat.pos_of_ne_zero h
+  have hu : d ≤ n := (card_le_univ _).trans_eq (Fintype.card_fin n)
+  have ha := initial_pos d
+  have hr := initial_range d
+  let X := 1/(beta (angle d)*d)
+  have bp := beta_positive _ ha
+  have pd : 0 < (d:ℝ) := Nat.cast_pos.mpr hd
+  have hx : 0 < X := by unfold X; positivity
+  have first : beta (angle d)*X*d = 1 := by unfold X;field_simp
+  have start : initial X (initScale d) (angle d) +
+      binSum (fee n) n 0 - binSum (fee n) n d - rebate n ≤ coeff n*((8/5:ℝ)^n-1) := by
+    linarith only [initial_upper d hd (hu.trans upper) X hx first,pay n d lower upper hd hu]
+  have f (i : ℕ) (_ : i ≤ n) : 0 ≤ fee n i := by
+    unfold fee
+    split_ifs <;> first | unfold fee680 | unfold fee700 | unfold fee750
+    all_goals split <;> norm_num
+  have pr (i : ℕ) : 0 < param n i := by
+    unfold param
+    split_ifs <;> first | unfold param680 | unfold param700 | unfold param750
+    all_goals split <;> norm_num
+  have scale : 1 ≤ b ∧ (initScale d ≤ b ∨ 1 + M + (0.56*n)*(initScale d-b) ≤ (8/5:ℝ)^n) := by
+    rcases split with rfl|⟨rfl,h⟩
+    · exact ⟨by norm_num,Or.inl hr.2⟩
+    refine ⟨le_rfl,Or.inr ?_⟩
+    linarith only [h,mul_le_mul_of_nonneg_left hr.2 (Nat.cast_nonneg n)]
+  have p := rates n lower upper
+  exact interval_bound O a w e lo hi (param n) (fee n)
+    (t := tilt n) (L := coeff n) f pr (by unfold tilt;split_ifs <;> norm_num)
+    ha hx hr.1 (by unfold coeff;split_ifs <;> norm_num) first
+    (fun i j k => (p.2 i j k).1) (fun i j k => (p.2 i j k).2) start
+    hw hs hp hsink closed vis stop step hl hh he hC hW hlog peak hM
+    (mul_le_mul_of_nonneg_right p.1 (Nat.cast_nonneg n)) scale.1 scale.2 hg
+
+end
+end PriceCheck
+
+namespace PriceCheck
+open Real Finset BlockBridge BlockBudget
+noncomputable section
+
+open Bio.RandomEdgeAUSO SuffixAUSO
+
+/-- A completely enumerated cube can use just the rounded recurrence. -/
+theorem complete {n : ℕ} (O : AUSO n) (e : Cube n → ℝ) (stop : 0 ≤ e (globalSink O))
+    (step : ∀ u, (MetricWalk.nextSet O u).card ≠ 0 →
+      1 + (∑ y ∈ MetricWalk.nextSet O u, e y) / ((MetricWalk.nextSet O u).card:ℝ) ≤ e u)
+    (peak : ∀ u, e u ≤ (8/5:ℝ)^n) (a : Cube n) : expSteps O a ≤ (8/5:ℝ)^n :=
+  (walk_upper O (fun _ => 1) e (fun _ _ _ _ => one_pos) stop
+    (fun u _ => step u) a one_pos).trans (peak a)
+
+end
+end PriceCheck
+
+#print axioms PriceCheck.rates
+#print axioms PriceCheck.initial_upper
+#print axioms PriceCheck.pay
+#print axioms PriceCheck.terminal_test
+#print axioms PriceCheck.complete
+~~~
+
+~~~lean
+import PriceCheck
+import NineRows
+import ThreeWalk
+
+/- The only external hypothesis is the existence of certificates on
+cubes of dimensions four through eight. No walk expectation occurs
+in the definition of either type of certificate. -/
+namespace FiniteRemainder
+open Real Finset Bio.RandomEdgeAUSO SuffixAUSO MetricWalk BlockBudget PriceCheck
+noncomputable section
+variable {n : ℕ}
+
+structure EndTest (O : AUSO n) (a : Cube n) where
+  w : Cube n → ℝ
+  e : Cube n → ℝ
+  M : ℝ
+  sink : 0 < w (globalSink O)
+  closed : ∀ u, 0 < w u → ∀ y ∈ nextSet O u, 0 < w y
+  stop : 0 ≤ e (globalSink O)
+  step : ∀ u, 0 < w u → (nextSet O u).card ≠ 0 →
+    1 + (∑ y ∈ nextSet O u, e y) / ((nextSet O u).card:ℝ) ≤ e u
+  peak : ∀ u, 0 < w u → e u ≤ M
+  target : M ≤ (8/5:ℝ)^n
+
+def Saved {O : AUSO n} {a : Cube n} (z : EndTest O a) : Prop :=
+  5 ≤ n ∧ (∀ u, 0 ≤ z.w u) ∧ (∀ u, 0 < z.w u → Visit O a u) ∧
+  ∃ (lo hi : ℝ → ℝ) (W C b : ℝ),
+    (∑ u, z.w u) = W ∧ 0 < W ∧
+    (∀ u, 0 < z.w u → lo (z.w u) ≤ log (z.w u)) ∧
+    (∀ u, 0 < z.w u → log (z.w u) ≤ hi (z.w u)) ∧
+    (∀ u, 0 < z.w u → ∀ v ∈ nextSet O u, lo (z.w u+z.w v) ≤ log (z.w u+z.w v)) ∧
+    (lo C ≤ log C ∧ log C ≤ hi C) ∧ log W ≤ hi W ∧
+    (∀ u, 0 < z.w u → (z.w u = C ∧ z.e u = 0) ∨ coeff n*z.e u ≤ lo (z.w u) - hi C) ∧
+    (b = 9/4 ∨ b = 1 ∧ 1 + z.M + 0.70*n ≤ (8/5:ℝ)^n) ∧
+    hi W - lo C + b*(hi W-lowerValue O z.w lo hi/W) ≤ blockPrice O z.w (fee n) - rebate n
+
+def Covered (O : AUSO n) (a : Cube n) : Prop :=
+  ∃ z : EndTest O a, 0 < z.w a ∨ Saved z
+
+theorem use_test (hu : n ≤ 8) (O : AUSO n) (a : Cube n) (h : Covered O a) :
+    expSteps O a ≤ (8/5:ℝ)^n := by
+  obtain ⟨z,direct|s⟩ := h
+  · have h := walk_upper O z.w z.e z.closed z.stop z.step a direct
+    exact (h.trans (z.peak a direct)).trans z.target
+  obtain ⟨hl,hw,vis,lo,hi,W,C,b,hs,hp,h1,h2,h3,h4,h5,h6,h7,h8⟩ := s
+  exact terminal_test hl hu O a z.w z.e lo hi hw hs hp z.sink z.closed vis
+    z.stop z.step h1 h2 h3 h4 h5 h6 z.peak z.target h7 h8
+
+/-- Conditional on the two concrete certificate tests in dimensions
+4 to 8. The finite coverage hypothesis is deliberately explicit. -/
+theorem reduce_all
+    (finite : ∀ m, 4 ≤ m → m ≤ 8 → ∀ (O : AUSO m) (a : Cube m), Covered O a)
+    (O : AUSO n) (a : Cube n) : expSteps O a ≤ (8/5:ℝ)^n := by
+  by_cases l : n ≤ 3
+  · exact ThreeWalk.through_three O a l
+  by_cases h : 9 ≤ n
+  · exact NineRows.from_nine O a h
+  exact use_test (by omega) O a (finite n (by omega) (by omega) O a)
+
+end
+end FiniteRemainder
+
+#print axioms FiniteRemainder.use_test
+#print axioms FiniteRemainder.reduce_all
+~~~
+
+### Second full replay
+
+Save the following as counter160.c. Build with `clang -O3 -std=c11 -ftrapv counter160.c -o counter160 -lm`, omitting -lm where the default runtime supplies math functions. The same arithmetic conventions apply as in [the original calculation](#computer-assisted-bound-with-terminal-entropy). In particular, use Clang with signed 128-bit integers and no fast-math.
+
+The two implementations share the ordering rule and fixed-point log bounds. This replay uses raw binary vertex indices and updates masks of incident axes as each vertex enters or leaves. For the ordering test it keeps the positions of right-to-left maxima of the keys. Among maxima after the most recent neighbor, the leftmost one is the largest key in that suffix. A candidate cannot follow a larger key there, since it could move ahead of that key. The program counts already present members of the outgoing face, and checks outmap separation by comparing every pair on the coordinates where the vertices differ. It rearranges the integer H sum by collecting terms with a common weight and recomputes the stopping inequality using direct log ratios as a floating point diagnostic. The integer inequalities decide when to stop. For n = 4 it also computes expectations with common denominator 12^15 and checks divisibility at each step.
+
+On my replay the two runs agreed on all 113 pairs of visit and stopping counts indexed by dimension and depth. There were 2,444,213,611 visits and 1,683,520,121 stops, including complete listings at n = 4. The exact dimension-four maximum was 1207/216. The least observed direct-check margin in dimensions five through eight was greater than 0.000024. That last figure is a diagnostic only. The two runs still rely on the same mathematical argument that every required order is represented. Independent review of that argument and the integer arithmetic remains valuable.
+
+~~~c
+/* Second replay of the terminal-certificate tree. Same canonical key.
+   Compare counts by depth, not traversal order. Build with Clang and
+   -ftrapv. No fast-math. The floating check supplements the integer test. */
+extern int printf(const char *, ...);
+extern int fflush(void *);
+extern void exit(int);
+extern double log(double);
+extern double exp(double);
+typedef long long N;
+typedef unsigned long long Bits;
+typedef __int128 Big;
+#define ASSERT(ok) do { if (!(ok)) {printf("FAIL line=%d\n",__LINE__);exit(2);} } while(0)
+#define ONE 1048576LL
+#define F 1000000000LL
+#define Q 10000000000LL
+#define COUNT 131072
+#define ERR (6401+Q/COUNT)
+#define BIT(k) (1ULL<<((k)%64))
+#define MAX 34
+#define EXACT 15407021574586368LL /* 12^15 */
+
+static N lg[2*COUNT+1], offset;
+static N approx(N x){
+    ASSERT(x>=ONE);
+    unsigned shift=46-__builtin_clzll((Bits)x);
+    return lg[x>>shift]+(shift+17)*lg[2*COUNT];
+}
+static void grid(void){
+    for(N j=COUNT;j<=2*COUNT;j++){
+        N a=Q*(j-COUNT)/(j+COUNT),p=a;
+        for(N d=1;d<=35;d+=2){
+            lg[j]+=p*2/d;
+            p=(Big)p*a*a/((Big)Q*Q);
+        }
+        ASSERT(lg[j]<=Q*log((double)j/COUNT)+0.001);
+        ASSERT(Q*log((double)j/COUNT)<lg[j]+100);
+    }
+    offset=approx(ONE);
+}
+
+struct Layer {
+    Bits available[4],record;
+    N fee,mass,worst;
+    double direct;
+    Big value;
+    int axes;
+};
+static int n,dim,Lambda,goal,limit,fee[9];
+static int list[MAX],key[MAX],dir[MAX];
+static unsigned mask[256],taken[256];
+static Bits times[256];
+static N E[256],mass[256],lmass[256],exact[256];
+static N visited[MAX],ended[MAX],total,max4;
+static double slack;
+static void search(int h,struct Layer state){
+    total++;visited[h]++;
+    if(total%100000000==0){
+        printf("audit n=%d visited=%lld\n",n,total);fflush(0);
+    }
+    if(n==4){
+        if(h==16){ended[h]++;return;}
+    }else{
+        ASSERT(state.worst < 1000LL*limit);
+        N peakRoom=1000LL*limit-state.worst-F;
+        int t=peakRoom>700000000LL*n?4:9;
+        N W=state.mass,top=approx(W)+ERR;
+        Big lhs=(Big)4*(state.fee-goal)*(Q/1000000)*W;
+        Big rhs=(Big)((4+t)*top-4*offset)*W-t*state.value;
+        if(lhs>=rhs){
+            double delta=log((double)W)-state.direct/W;
+            double margin=(state.fee-goal)*1e-6-log((double)W/ONE)-delta*t/4;
+            ASSERT(delta>=-1e-10 && margin>=-1e-10);
+            if(margin<slack)slack=margin;
+            ended[h]++;return;
+        }
+    }
+    ASSERT(h<MAX-1);
+    int span=state.axes<n?2<<state.axes:dim;
+    for(int chunk=0;chunk*64<span;chunk++){
+        Bits remaining=state.available[chunk];
+        if(span<64)remaining&=(1ULL<<span)-1;
+        while(remaining){
+            int a=64*chunk+__builtin_ctzll(remaining);
+            remaining&=remaining-1;
+            int D=mask[a],d=__builtin_popcount(D);
+            ASSERT(times[a] && !taken[a] && d);
+            if((1<<d)>h+1)continue;
+            int order=d*4096+__builtin_popcount(a)*256+a;
+            /* The leftmost surviving record after the last neighbor
+               is the largest key in that nonadjacent suffix. */
+            Bits tail=state.record>>(64-__builtin_clzll(times[a]));
+            if(tail && order<key[64-__builtin_clzll(times[a])+__builtin_ctzll(tail)])continue;
+            int inside=1,valid=1;
+            for(int j=0;j<h;j++){
+                int x=list[j]^a;
+                if(!(x&D)){valid=0;break;}
+                inside+=(x&~D)==0;
+            }
+            if(!valid || inside!=(1<<d))continue;
+            /* Cross-check Szabo-Welzl separation for the two full outmaps. */
+            for(int j=0;j<h;j++)ASSERT((list[j]^a)&(dir[j]^D));
+            N sum=0,nums=0;
+            for(int b=D;b;b&=b-1){
+                int u=a^(b&-b);
+                ASSERT(taken[u]);sum+=E[u];
+                if(n==4)nums+=exact[u];
+            }
+            E[a]=F+sum/d+(sum%d!=0);
+            struct Layer z=state;
+            if(n==4){
+                ASSERT(nums%d==0);
+                exact[a]=EXACT+nums/d;
+                if(exact[a]>max4)max4=exact[a];
+                ASSERT((Big)exact[a]*216<=(Big)1207*EXACT);
+            }else{
+                double v=(double)(Lambda*E[a])/1000000000000.;
+                double w=exp(v)*(ONE*1.00004);
+                ASSERT(w>=ONE && w<2.0e17);
+                N A=mass[a]=(N)w+1;
+                N la=lmass[a]=approx(A);
+                ASSERT((Big)(la-offset-ERR)*1000*F>=(Big)Lambda*E[a]*Q);
+                ASSERT(log((double)A/ONE)>=v);
+                z.mass+=A; z.fee+=fee[d];
+                z.value+=(Big)A*((1-d)*la-d*ERR);
+                z.direct+=A*log((double)A);
+                for(int b=D;b;b&=b-1){
+                    int u=a^(b&-b);N B=mass[u];
+                    z.value+=(Big)(A+B)*approx(A+B)-(Big)B*(lmass[u]+ERR);
+                    z.direct+=A*log(1.+(double)B/A)+B*log(1.+(double)A/B);
+                }
+                if(E[a]>z.worst)z.worst=E[a];
+            }
+            list[h]=a;dir[h]=D;key[h]=order;
+            taken[a]=1;
+            while(z.record && key[63-__builtin_clzll(z.record)]<order)
+                z.record^=BIT(63-__builtin_clzll(z.record));
+            z.record|=BIT(h);
+            if(a>=(1<<z.axes))z.axes++;
+            z.available[chunk]^=BIT(a);
+            for(int b=1;b<dim;b<<=1){
+                int u=a^b;
+                if(taken[u])continue;
+                mask[u]|=b;times[u]|=BIT(h);
+                z.available[u/64]|=BIT(u);
+            }
+            search(h+1,z);
+            for(int b=1;b<dim;b<<=1){
+                int u=a^b;
+                if(taken[u])continue;
+                mask[u]^=b;times[u]^=BIT(h);
+            }
+            taken[a]=0;
+        }
+    }
+}
+static void check(int size,int lambda,int g,int target,const int costs[]){
+    dim=1<<size;n=size;goal=g;limit=target;Lambda=lambda;
+    for(int i=0;i<=n;i++)fee[i]=costs[i];
+    for(int i=0;i<dim;i++){mask[i]=taken[i]=times[i]=0;E[i]=0;}
+    for(int i=0;i<MAX;i++)visited[i]=ended[i]=0;
+    total=0;slack=1000;
+    struct Layer z={0};
+    for(int b=1;b<dim;b<<=1){
+        mask[b]=b;times[b]=1;z.available[b/64]|=BIT(b);
+    }
+    taken[0]=1;z.mass=mass[0]=ONE;lmass[0]=offset;
+    z.value=ONE*offset;z.direct=ONE*log((double)ONE);
+    printf("begin n=%d\n",n);fflush(0);
+    search(1,z);
+    for(int j=1;j<MAX;j++)if(visited[j])
+        printf("size=%d calls=%lld stop=%lld\n",j,visited[j],ended[j]);
+    if(n==4)ASSERT((Big)max4*216==(Big)1207*EXACT);
+    printf("REPLAY n=%d total=%lld least_margin=%.11g\n",n,total,slack);fflush(0);
+}
+int main(void){
+    grid();
+    check(4,0,0,6553600,(int[]){0,0,0,0,0});
+    check(5,680,2410000,10485760,(int[]){0, 1089867, 399558, 151818, 57966, 22148});
+    check(6,750,3447000,16777216,(int[]){0, 1136872, 431688, 170254, 67518, 26799, 10638});
+    check(7,750,3815000,26843545,(int[]){0, 1136872, 431688, 170254, 67518, 26799, 10638, 4223});
+    check(8,700,2630000,42949672,(int[]){0, 1103187, 408568, 156922, 60574, 23400, 9041, 3493, 1350});
+    return 0;
+}
 ~~~
