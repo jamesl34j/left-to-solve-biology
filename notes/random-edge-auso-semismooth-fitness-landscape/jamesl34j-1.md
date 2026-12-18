@@ -1,6 +1,6 @@
 # Random-Edge upper bounds from overlapping suffixes
 
-**Current bounds.** [Lean proof #696](https://github.com/lefttosolve-bio/left-to-solve-biology/pull/696/commits/84714583ac2386a1e44bb27e586b811a654e4436) gives 1.696^n for all starts and a stronger large-dimension estimate. The separate [computer-assisted estimate](#a-computer-assisted-uniform-estimate) gives 1.657^n for independent review.
+**Current bounds.** [Lean proof #696](https://github.com/lefttosolve-bio/left-to-solve-biology/pull/696/commits/a591a283fa9d047cfdc981dbe87a24e35ba7750e) gives (27/16)^n for all starts and a stronger large-dimension estimate. The [two-ended search and variable suffix weights](#a-two-ended-search-and-variable-suffix-weights) give (1643/1000)^n by a separate computer-assisted proof for independent review.
 
 **Recent Lean additions**
 
@@ -3812,4 +3812,506 @@ def verify(n):
     print("n",n,"AUSOs",total,"inward majority or ties at all vertices",majority)
 for n in range(4): verify(n)
 print("PASS")
+~~~
+
+## A two-ended search and variable suffix weights
+
+**Result for replication.** For an acyclic unique-sink orientation in dimension n, the expected number of Random-Edge moves from any vertex satisfies E <= (1643/1000)^n. This strengthens the earlier 1.657 estimate. The proof here uses exact arithmetic and finite searches. The [Lean submission](https://github.com/lefttosolve-bio/left-to-solve-biology/pull/696/commits/a591a283fa9d047cfdc981dbe87a24e35ba7750e) separately certifies the uniform base 27/16 and its asymptotic companion against the proposed statement in #12. Subexponentiality remains open.
+
+I build on [Darby Bailey's note #13139](https://github.com/darbybailey/left-to-solve-biology/blob/682cf893a0168a0fc5d4552d99e1d9ed4b342e22/notes/random-edge-auso-semismooth-fitness-landscape/darbybailey-1.md) under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/), retaining that license and the credits in the earlier computer-assisted section. I use Bailey's spline, charges, forward pruning and entropy argument. New ingredients here are a reverse search with a uniform certificate on a probability simplex, variable weights in the suffix argument and an exact starting term.
+
+### Matching the two searches
+
+In dimensions zero through three, the Python program enumerates all edge orientations, checks every face and acyclicity, and solves the expectation recurrence exactly. There are 1, 2, 12 and 728 eligible orientations. The largest expectations are 0, 1, 2 and 15/4.
+
+For n from four to six use the same charges C, potential Phi, single-site term F and distance coefficients K as in [the earlier estimate](#a-computer-assisted-uniform-estimate). The program below repeats the charge maximization. Let H be the unprocessed set, R(H) the sum of its charges in millionths, p a probability distribution there, and e_i the expectation starting at i. Seek a saving g in millionths valid for **every** p,
+
+    sum_i p_i e_i <= (R(H) - g)/10^6 + Phi(p) - F(1).                 (A)
+
+If this holds on a terminal segment, it holds on any preceding extension of that segment in topological order. Indeed a move of mass q drops the left side by q and drops the right side by at most q, by the one-step inequality.
+
+| n | Saving g | Vertices reserved | Largest reverse segment tested |
+|---|---:|---:|---:|
+| 4 | 490000 | 11 | 8 |
+| 5 | 750000 | 17 | 11 |
+| 6 | 1200000 | 23 | 15 |
+
+For any forward prefix with at least the reserved number of vertices left, order the remaining vertices backwards from the sink. Translation taking the sink to zero and any permutation of coordinates are allowed independently of the prefix. Choose the lexicographically first reverse sequence under the same ordering rule as for the forward search. This works because the remaining set is closed under outgoing edges. A nonsink has a neighbor earlier in reverse order. The same exchange of unused axes and swaps past nonneighbors apply within this set. Every earlier neighbor of the next vertex is an outgoing neighbor, and **all** outgoing neighbors are earlier. Thus its entire outgoing face except itself is present and none of the other vertices of its incoming face is present. These are necessary conditions, so allowing prefixes without a completion does no harm. The reverse recurrence uses precisely the earlier neighbors to compute the degree and expectation.
+
+The reverse program grows each sequence until it certifies (A). Reaching the reservation limit without a certificate aborts the run. The forward program retains a start only while its previous upper bound in millionths exceeds floor(10^6 (1643/1000)^n) + g. The same rule with just R applies to starts still to come. The program checks that each attempted forward transfer leaves the reserved count available. By (A) every discarded start meets the target. This permits the two searches to use different coordinate orders.
+
+### Certifying a whole simplex
+
+Write a_i = R(H) - g - ceil(10^6 e_i). The program proves nonnegativity of
+
+    L(p) = sum_i a_i p_i / 10^6 + Phi(p) - F(1).
+
+A negative a_i fails this attempt. If all a_i >= 2810000 it succeeds immediately, since F(1)=2.0650725, F(x) >= F(1)x^2 on [0,1] by bounding each (x-t)_+ by (1-t)x, and the pair sum is at least -1.489/2.
+
+For the other cases write
+
+    Q(p) = 3618 sum_i p_i^2 + sum_{i<j} K(distance(i,j)) p_i p_j.
+
+Then L - Q/1000 is concave, since the remaining nonlinear terms are negative multiples of squared positive parts. For a simplex with vertices v_i and barycentric weights b_i this gives
+
+    L(sum_i b_i v_i) >= sum_i b_i L(v_i)
+                        - sum_{i<j} b_i b_j Q(v_i - v_j)/1000.
+
+It suffices that all vertex values are nonnegative and L(v_i)+L(v_j) >= Q(v_i-v_j)/1000 for all pairs. Expanding the linear part using sum b_i = 1 leaves at least sum_i b_i^2 L(v_i). Otherwise bisect one failing edge and require success on **both** resulting simplices. A negative midpoint, nonintegral midpoint or exhausted recursion budget fails the attempt and causes the reverse search to extend the segment.
+
+The program uses coordinates scaled by UNIT = 2^15 and slack and pair differences scaled by 2 * 10^6 * UNIT^2. The array diff uses the quadratic midpoint identity
+
+    4 Q((u+v)/2 - w) = 2 Q(u-w) + 2 Q(v-w) - Q(u-v).
+
+The starting corners are unit vectors. Each new midpoint is evaluated directly. For h <= 24 the expectation denominator is at most 6^24 and the numerator at most 24 times that, so signed 128-bit arithmetic suffices including the millionth ceiling. The scaled slack and pair-update calculations fit signed 64-bit integers. In fact the charges sum to at most 24 times 1024420, the absolute spline coefficient sum is 8335, the pair coefficients are bounded by 1489, and each simplex point has nonnegative coordinates summing to UNIT. In the forward part the depth is at most 24 before a transfer. D < 8 times 10^14 is checked. A candidate denominator before that test is at most six times this bound. The reward numerator is at most 25 D and the distance dot products are bounded by 1489 D. The score comparison uses signed 128-bit integers, with each side below 10^38 in absolute value.
+
+### Varying the suffix weights
+
+Here is the change for n >= 7. Write i for the nonsinks in topological order, a for the start, s for its outdegree and * for the sink. Exclude the trivial sink start. Let w_i be the flow on each edge out of i. As in Bailey's section 4, take
+
+    beta = t ln(1 + 1/t),   c = ln(1+t) + beta (1 - ln t),   x_i = w_i / beta.
+
+Choose z_i in (0,1] with z_i + x_i >= 1 and z_a = 1. Set U_1 = 1 and
+
+    U_(i+1) = U_i z_i/(z_i+x_i),   p_i = U_i - U_(i+1),   p_* = U_(m+1).
+
+These p are an auxiliary distribution, independent of the small-dimension sweep. Put P_0 = 0 and P_i = (z_i + x_i)/U_i. For i > 1 we have P_(i-1) = z_(i-1)/U_i <= P_i. Use the suffix distribution starting at l, with masses p_j/U_l for j >= l and at the sink, weighted by (P_l - P_(l-1)) U_l. Its aggregate over suffixes has mass P_i p_i = x_i at nonsink i. The aggregate sink mass need not equal one.
+
+Write h(A,B) = (A+B) ln(A+B) - A ln A - B ln B with zero terms interpreted by continuity. By splitting the first item off each successive suffix, the weighted sum of entropies is exactly
+
+    sum_i P_i h(p_i,U_(i+1)) = sum_i h(x_i,z_i).
+
+On each suffix, entropy is at least the sum of h over cube edges by conditioning each bit on all the other bits in the entropy chain rule. The inequality h(A,B) >= A(c + beta ln(B/A)) for A,B positive follows by the tangent of h(1,exp u) at u = ln t. Every positive nonsink has only positive successors later in that suffix. For unvisited vertices the contribution is zero. Thus using f_i = ln p_i on positive vertices (arbitrary finite values elsewhere), the same weighted sum is at least
+
+    c sum_i d_i x_i + sum_edges w_i (f_j - f_i)
+      = c sum_i d_i x_i + f_* - f_a.
+
+Here f_* = -sum_i ln(1+x_i/z_i). Since the start has unit visit probability and all earlier flows vanish, f_a = -ln(1+beta s). For B_z(x) = h(x,z) + ln(1+x/z), it follows that
+
+    (theta/beta) E <= sum_i [B_(z_i)(x_i) - (c-theta)d_i x_i] - ln(1+beta s).
+
+For a nonsink other than a, choose a constant Z in (0,1] according to its degree and set z_i = max(Z,1-x_i). This choice preserves the required monotonicity of P. Also B_(z_i)(x_i) <= B_Z(x_i). Indeed when z+x <= 1 the partial derivative with respect to z is
+
+    ln(1+x/z) - x/(z(z+x)) <= 0.
+
+For fixed Z, the derivative in x is ln(1+Z/x) + 1/(Z+x), a decreasing function. The tangent at X>0 and the range 0 <= x <= 1/(beta d) give an upper fee
+
+    (1+Z) ln(1+X/Z) - X/(Z+X)
+      + max(0, ln(1+Z/X) + 1/(Z+X) - (c-theta)d)/(beta d).
+
+Use this fee in the binomial sum. Discard the incoming-face fees as before and replace the fee at a by B_1(1/(beta s)) - (c-theta)/beta. The script bounds the two terms separately using monotonicity of B_1 and directed rational logarithm bounds. It takes Z = 1 except in dimension seven. The resulting upper bounds rounded up in dimensions seven through eleven are 32.300579, 48.280367, 68.757340, 96.403682 and 133.520969. The first is below (1643/1000)^7 = 32.319374... . From dimension twelve use the earlier 4 ln(2) (7/5)^n / ln(8/5) bound, checked at twelve.
+
+### Replaying this estimate
+
+Save the following two blocks as arithmetic643.py and base643.c. Run Python 3.10+ with assertions enabled and compile with Clang supporting signed 128-bit integers. A failed check must abort. I get 68,062,004 forward calls, 463,063,522 start updates, 46,303,462 reverse simplex tests and largest D = 7,864,320,000,000 at n = 6.
+
+    python arithmetic643.py
+    clang -O3 -std=c11 base643.c -o base643
+    ./base643
+
+~~~python
+"""Check Bailey's rational charges and the variable-tail entropy estimate.
+Python 3.10+; use with assertions enabled. No third party modules."""
+from fractions import Fraction as Q
+from math import comb
+if not __debug__: raise RuntimeError("assertions required")
+rates = (0,1365,0,-620,-993,-1241,-1489)
+C = (0,1024420,531281,265365,170755,137680,131557)
+K = [(0,3618),(1,-516),(5,-571),(9,-467),(11,-2793),(12,-370)]
+def f(x):
+    return sum(a*max(0,x-Q(i,20))**2 for i,a in K)
+def cost(d,q,y):
+    return 1000*(1000*q-f(q)+d*(f((q+y)/d)-f(y/d))
+        -1365*q*y+U[d]*q*(1-q-y)/d)
+U=[0]
+for d in range(1,7):
+    # Weight w, of which h coordinates are among the d recipients' axes.
+    U.append(max(h*(rates[w-1]-rates[w])+(d-h)*(rates[min(w+1,6)]-rates[w])
+               for w in range(2,7) for h in range(max(0,w+d-6),min(d,w)+1)))
+assert U[1:]==[1365,2730,2110,1492,1244,1488]
+
+def extrema(fun):
+    # a*s^2 + b*s*t + c*t^2 + e*s + g*t + z on s,t >= 0, s+t<=1
+    z=fun(0,0); m=fun(1,0); n=fun(0,1)
+    a=2*(m+z-2*fun(Q(1,2),0)); c=2*(n+z-2*fun(0,Q(1,2)))
+    e=m-z-a; g=n-z-c
+    b=4*fun(Q(1,2),Q(1,2))-2*(m+n)+a+c
+    yield (0,0);yield (1,0);yield (0,1)
+    def inner(a,b):
+        if a<0 and 0<b<-2*a: yield -b/(2*a)
+    for r in inner(a,e): yield r,0
+    for r in inner(c,g): yield 0,r
+    for r in inner(a-b+c,b-2*c+e-g): yield r,1-r
+    det=4*a*c-b*b
+    if det>0 and a<0:
+        s=(b*g-2*c*e)/det;t=(b*e-2*a*g)/det
+        if s>0 and t>0 and s+t<1: yield s,t
+    # A singular stationary line, if present, reaches the boundary.
+def cells(d):
+    for i in range(21):
+        for j in range(21-i):
+            for k in (1,-1):
+                if k==1 and i+j==20 or k==-1 and min(i,j)==0: continue
+                def point(s,t): return (Q(i+k*s,20),Q(j+k*t,20))
+                def fun(s,t): return cost(d,*point(s,t))
+                yield max((fun(s,t),*point(s,t)) for s,t in extrema(fun))
+for d in range(1,7):
+    values=list(cells(d));assert len(values)==400
+    value,q,y=max(values)
+    assert C[d]-1<value<=C[d]
+    print("degree",d,"max in millionths",value,"at",q,y,"excess budget",C[d]-value)
+
+def logbounds(x):
+    # Rational atanh series with explicit geometric remainder after 20 terms.
+    def unit(v):
+        a=(v-1)/(v+1)
+        assert 0<=a<=Q(1,3)
+        low=2*sum(a**i/i for i in range(1,40,2))
+        return low,low+2*a**41/(41*(1-a*a))
+    x=Q(x); assert x>0
+    k=0
+    while x>=2: x/=2;k+=1
+    while x<1: x*=2;k-=1
+    l,h=unit(x); L,H=unit(Q(2))
+    return l+min(k*L,k*H),h+max(k*L,k*H)
+def lo(x):return logbounds(x)[0]
+def hi(x):return logbounds(x)[1]
+def row(n,T,U,pts,zs=None):
+    t=Q(T,1000);theta=Q(U,1000)
+    b=t*lo(1+1/t);B=t*hi(1+1/t)
+    c=lo(1+t)+b*(1-hi(t))
+    fees=[0]
+    for d,num in enumerate(pts,1):
+        x=Q(num,10**6)
+        z=Q(zs[d-1],10**6) if zs else Q(1)
+        assert 0<z<=1
+        slope=hi(1+z/x)+1/(z+x)-d*(c-theta)
+        fees.append((1+z)*hi(1+x/z)-x/(z+x)+max(0,slope)/(b*d))
+    assert len(fees)==n+1
+    total=sum(comb(n,d)*fees[d] for d in range(1,n+1))
+    # Stronger: omit every vertex of the incoming face except the start.
+    def missing(s):
+        a=n-s
+        return sum(comb(a,j)*min(fees[j:j+s+1]) for j in range(1,a+1))
+    def bound(s):
+        l=1/(B*s); u=1/(b*s)
+        assert c>theta
+        start=(2+u)*hi(1+u)-u*lo(u)-(c-theta)*s*l-lo(1+b*s)
+        r=total-fees[s]-missing(s)+start
+        assert r>0
+        return B*r/theta
+    worst=max((bound(s),s) for s in range(1,n+1))
+    print("dimension",n,"worst",worst[1],"upper (millionths)",-(-10**6*worst[0]//1))
+    assert worst[0]<Q(1643,1000)**n
+row(7,459,410,[1285369,449584,176958,70862,28454,11431,4592],
+    [593712,808137,916721,965405,985908,994306,997707])
+row(8,492,384,[1414075,431321,159322,61140,23633,9146,3540,1370])
+row(9,520,362,[1351250,403767,145313,54176,20325,7633,2867,1077,404])
+row(10,547,342,[1298570,380886,133901,48645,17770,6497,2376,869,318,116])
+row(11,570,325,[1257260,363099,125180,44512,15906,5688,2034,728,260,93,33])
+assert hi(Q(13,20))+Q(5,13)<0
+assert 4*hi(2)<lo(Q(8,5))*Q(1643,1400)**12
+from itertools import product
+from math import comb
+
+if not __debug__: raise RuntimeError('assertions required')
+
+def face_list(n):
+    # Each coordinate is either free, fixed at zero, or fixed at one.
+    for face in product((None, 0, 1), repeat=n):
+        yield {v for v in range(1 << n)
+               if all(b is None or b == ((v >> j) & 1)
+                      for j, b in enumerate(face))}
+
+def orientations(n):
+    V = range(1 << n)
+    faces = list(face_list(n))
+    edges = [(v, v ^ (1 << i)) for v in V for i in range(n)
+             if v < (v ^ (1 << i))]
+    for mask in range(1 << len(edges)):
+        out = [set() for _ in V]
+        for j, (u, v) in enumerate(edges):
+            if (mask >> j) & 1:
+                u, v = v, u
+            out[u].add(v)
+        if not all(sum(not (out[u] & face) for u in face) == 1
+                   for face in faces):
+            continue
+        # Remove a sink of the remaining graph. A cycle prevents completion.
+        todo = set(V)
+        reverse = []
+        while todo:
+            u = next((w for w in sorted(todo) if not (out[w] & todo)), None)
+            if u is None:
+                break
+            todo.remove(u)
+            reverse.append(u)
+        if not todo:
+            yield mask, out, reverse
+
+
+def expectation(out, reverse, charges):
+    values = {}
+    for u in reverse:
+        values[u] = charges[u]
+        if out[u]:
+            values[u] += sum(values[w] for w in out[u]) / len(out[u])
+    return values
+
+for n in range(4):
+    vals=[max(expectation(out,rev,[Q(bool(r)) for r in out]).values())
+          for _,out,rev in orientations(n)]
+    assert len(vals)==[1,2,12,728][n]
+    print("dimension",n,"orientations",len(vals),"worst",max(vals))
+    assert max(vals)<=Q(1643,1000)**n
+print("PASS")
+~~~
+
+~~~c
+/* Forward verification. See accompanying reverse checks. */
+static const int rebate[]={0,0,0,0,490000,750000,1200000};
+static const int reserve[]={0,0,0,0,11,17,23};
+extern int printf(const char *, ...);
+extern void exit(int);
+extern int fflush(void *);
+typedef unsigned long long Mask;
+typedef long long I;
+typedef __int128 Z;
+#define VERIFY(cond) do {if(!(cond)){printf("FAILED line %d\n",__LINE__);exit(1);}}while(0)
+#define B(i) (1ULL<<(i))
+#define FORBIT(i,s) for(Mask i=(s); i; i&=i-1)
+#define low(s) __builtin_ctzll(s)
+static const int price[]={0,1024420,531281,265365,170755,137680,131557};
+static const int coef[]={0,1365,0,-620,-993,-1241,-1489};
+static const int knot[]={0,1,5,9,11,12};
+static const int spline[]={3618,-516,-571,-467,-2793,-370};
+static int dim,N,raw[64],rank[64],dist[64][64],axis[64][64];
+static Mask nb[64],sub[64][64],allowed[64];
+static I limit,calls[25],checks[25],largest;
+static Z square(I x){return (Z)x*x;}
+static Z F(I p,I den){
+    Z a=0;
+    for(int i=0;i<6;i++){
+        I x=p-knot[i]*(den/20);
+        if(x<=0) break;
+        a+=spline[i]*square(x);
+    }
+    return a;
+}
+typedef struct {I p[64],den,reward; Mask support; Z score;} State;
+static State pool[26][26];
+/* On a positive move reconstruct all masses over a common denominator.
+   Each unordered pair is charged exactly once, by rank of its second vertex. */
+static void push(State *t,const State *s,int a,Mask out,int d){
+    I q=(s->support&B(a))?s->p[a]:0;
+    if(!q){*t=*s;return;}
+    I D=s->den*d;
+    VERIFY(D<800000000000000LL);
+    if(D>largest)largest=D;
+    t->den=D;t->reward=d*(s->reward+q);
+    t->support=(s->support ^ B(a))|out;
+    I mass=0;
+    Z potential=-F(D,D);
+    FORBIT(u,t->support){
+        int i=low(u);
+        I x=((s->support&B(i))?d*s->p[i]:0)+((out&B(i))?q:0);
+        VERIFY(x>0 && x<=D);
+        t->p[i]=x;mass+=x;
+        I w=0;
+        FORBIT(v,t->support & (B(i)-1)) w+=dist[i][low(v)]*t->p[low(v)];
+        potential+=F(x,D)+(Z)x*w;
+    }
+    VERIFY(mass==D);
+
+    t->score=1000000*(Z)D*t->reward+1000*potential;
+}
+static void walk(int h,Mask past,Mask front,Mask blocked,int used,I left,int count){
+    VERIFY(h<=24);
+    ++calls[h];
+    if(h==15 && (calls[h]%50000000LL)==0){printf("depth15 %lld\n",calls[h]);fflush(0);}
+    Mask possible=h ? (allowed[used] & front & ~blocked) : 1;
+    FORBIT(z,possible){
+        int a=low(z);
+        Mask prev=nb[a]&past;
+        if(h && !prev) continue;
+        int inaxes=0;
+        FORBIT(u,prev) inaxes|=axis[a][low(u)];
+        if((sub[a][inaxes]&~past) || (sub[a][(N-1)^inaxes]&past)) continue;
+        int d=dim-__builtin_popcount(inaxes);
+        VERIFY(d>0 && left>=price[d]);
+        VERIFY(h+1+reserve[dim]<=N);
+        I r=left-price[d];
+        int live=0;
+        Mask out=nb[a]^prev;
+        for(int k=0;k<count+(left>limit);k++){
+            State start={0};
+            const State *src=&pool[h][k];
+            if(k==count){
+                start.p[a]=start.den=20;start.support=B(a);src=&start;
+            }
+            State *dst=&pool[h+1][live];
+            push(dst,src,a,out,d);
+            ++checks[h];
+            live+=dst->score>(limit-r)*square(dst->den);
+        }
+        if(live || r>limit){
+            int more=used|raw[a];
+            VERIFY(!(more&(more+1)));
+            walk(h+1,past|B(a),(front|out)&~B(a),(blocked|(B(a)-1))&~nb[a],more,r,live);
+        }
+    }
+}
+/* Verify the reserved suffix by working backwards from the sink. */
+#define UNIT 32768LL
+#define CAP 25000
+#define RMAX 24
+static int tail[RMAX],size;
+static I pay[RMAX],nodes,backs[RMAX+1],accepted[RMAX+1],splits;
+static Z steps[RMAX+1][RMAX];
+typedef struct {I x[RMAX],slack;} Vertex;
+
+static I slack(const Vertex *p){
+    I val=-4130145*UNIT*UNIT;
+    for(int i=0;i<size;i++){
+        I x=p->x[i];
+        if(!x)continue;
+        val+=2*UNIT*x*pay[i]+2000*3618*x*x;
+        for(int j=0;j<i;j++)val+=2000*dist[tail[i]][tail[j]]*x*p->x[j];
+        for(int j=1;j<6;j++){
+            I a=20*x-knot[j]*UNIT;
+            if(a>0)val+=5*spline[j]*a*a;
+        }
+    }
+    return val;
+}
+static I diff[RMAX][RMAX];
+static Vertex corners[RMAX];
+static int tile(int level){
+    if(++nodes>CAP || level>240)return 0;
+    I gap=0;
+    int u=-1,v=-1;
+    for(int i=0;i<size;i++)for(int j=0;j<i;j++){
+        I delta=diff[i][j]-corners[i].slack-corners[j].slack;
+        if(delta>gap){gap=delta;u=i;v=j;}
+    }
+    if(u<0)return 1;
+    Vertex mid={0};
+    for(int i=0;i<size;i++){
+        I total=corners[u].x[i]+corners[v].x[i];
+        if(total%2)return 0;
+        mid.x[i]=total/2;
+    }
+    mid.slack=slack(&mid);
+    if(mid.slack<0)return 0;
+    for(int side=0;side<2;side++){
+        int a=side?v:u;
+        Vertex original=corners[a];
+        I save[RMAX],uv=diff[u][v];
+        corners[a]=mid;
+        for(int b=0;b<size;b++)if(a!=b){
+            save[b]=diff[a][b];
+            I four=2*(diff[u][b]+diff[v][b])-uv;
+            VERIFY(four%4==0);
+            diff[a][b]=diff[b][a]=four/4;
+        }
+        if(!tile(level+1))return 0;
+        for(int b=0;b<size;b++)if(a!=b)diff[a][b]=diff[b][a]=save[b];
+        corners[a]=original;
+    }
+    return 1;
+}
+
+static int certified(int h,I cost,Z den){
+    size=h;nodes=0;
+    I smallest=3000000;
+    for(int i=0;i<h;i++){
+        pay[i]=cost-rebate[dim]-(I)((1000000*steps[h][i]+den-1)/den);
+        if(pay[i]<0)return 0;
+        if(pay[i]<smallest)smallest=pay[i];
+    }
+    if(smallest>=2810000)return 1;
+    for(int i=0;i<h;i++){
+        for(int j=0;j<h;j++)corners[i].x[j]=(i==j?UNIT:0);
+        corners[i].slack=2*UNIT*UNIT*pay[i];
+        for(int j=0;j<i;j++)
+            diff[i][j]=diff[j][i]=2000*UNIT*UNIT*(7236-dist[tail[i]][tail[j]]);
+    }
+    return tile(0);
+}
+static void reverse(int h,Mask past,Mask front,Mask blocked,int used,I cost,Z den){
+    ++backs[h];
+    int ok=certified(h,cost,den);
+    splits+=nodes;
+    if(ok){++accepted[h];return;}
+    if(h>=reserve[dim]){
+        printf("incomplete suffix: ");
+        for(int i=0;i<h;i++)printf("%d ",raw[tail[i]]);
+        printf("\n");exit(1);
+    }
+    Mask possible=allowed[used]&front&~blocked;
+    FORBIT(z,possible){
+        int a=low(z);
+        Mask prev=nb[a]&past;
+        VERIFY(prev);
+        int axes=0;
+        FORBIT(u,prev)axes|=axis[a][low(u)];
+        if((sub[a][axes]&~past)||(sub[a][(N-1)^axes]&past))continue;
+        int d=__builtin_popcount(axes);
+        tail[h]=a;Z next=d*den;
+        steps[h+1][h]=next;
+        for(int i=0;i<h;i++){
+            steps[h+1][i]=steps[h][i]*d;
+            if(prev&B(tail[i]))steps[h+1][h]+=steps[h][i];
+        }
+        int more=used|raw[a];
+        VERIFY(!(more&(more+1)));
+        reverse(h+1,past|B(a),(front|nb[a])&~(past|B(a)),(blocked|(B(a)-1))&~nb[a],more,cost+price[d],next);
+    }
+}
+static void check_tail(void){
+    VERIFY(reserve[dim]<=RMAX);
+    for(int i=0;i<=RMAX;i++)backs[i]=accepted[i]=0;
+    tail[0]=0;splits=0;
+    reverse(1,1,nb[0],0,0,0,1);
+    for(int i=1;i<=RMAX;i++)if(backs[i])
+        printf("reverse n=%d k=%d %lld accepted=%lld\n",dim,i,backs[i],accepted[i]);
+    printf("PASS reverse n=%d rebate=%d simplex tests=%lld\n",dim,rebate[dim],splits);fflush(0);
+}
+
+int main(void){
+    for(dim=4;dim<=6;dim++){
+        N=1<<dim;int cnt=0;
+        I left=0; Z top=1000000,bot=1;
+        for(int k=0;k<=dim;k++){
+            if(k){top*=1643;bot*=1000;}
+            for(int v=0;v<N;v++)if(__builtin_popcount(v)==k){
+                left+=price[k];rank[v]=cnt;raw[cnt++]=v;
+            }
+        }
+        limit=(I)(top/bot)+rebate[dim];
+        for(int a=0;a<N;a++){
+            nb[a]=allowed[a]=0;
+            for(int b=0;b<N;b++){
+                int flip=raw[a]^raw[b],w=__builtin_popcount(flip);
+                dist[a][b]=coef[w];axis[a][b]=flip;
+                if(w==1)nb[a]|=B(b);
+                if(raw[b]<2*(a+1))allowed[a]|=B(b);
+                sub[a][b]=0;
+                for(int s=b;s;s=(s-1)&b)sub[a][b]|=B(rank[raw[a]^s]);
+            }
+        }
+
+        for(int h=0;h<=24;h++)calls[h]=checks[h]=0;
+        check_tail();
+        largest=0;
+        if(left>limit)walk(0,0,0,0,0,left,0);
+        I total=0,tests=0;
+        for(int h=0;h<=24;h++)if(calls[h]){
+            printf("%d %d %lld %lld\n",dim,h,calls[h],checks[h]);
+            total+=calls[h];tests+=checks[h];
+        }
+        printf("PASS n=%d cutoff=%lld calls=%lld tests=%lld maxD=%lld\n",dim,limit,total,tests,largest);fflush(0);
+    }
+    return 0;
+}
 ~~~
