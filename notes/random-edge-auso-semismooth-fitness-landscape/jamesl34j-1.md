@@ -1,6 +1,6 @@
 # Random-Edge upper bounds from overlapping suffixes
 
-**Current bounds.** [Lean proof #696](https://github.com/lefttosolve-bio/left-to-solve-biology/pull/696/commits/a591a283fa9d047cfdc981dbe87a24e35ba7750e) gives (27/16)^n for all starts and a stronger large-dimension estimate. The [two-ended search and variable suffix weights](#a-two-ended-search-and-variable-suffix-weights) give (1643/1000)^n by a separate computer-assisted proof for independent review.
+**Current bounds.** [Lean proof #696](https://github.com/lefttosolve-bio/left-to-solve-biology/pull/696/commits/68b1673367b0455098e537aae6fe971e57555ae5) gives (421/250)^n for all starts and a stronger large-dimension estimate. The [two-ended search and variable suffix weights](#a-two-ended-search-and-variable-suffix-weights) give (41/25)^n by a separate computer-assisted proof for independent review.
 
 **Recent Lean additions**
 
@@ -3816,7 +3816,7 @@ print("PASS")
 
 ## A two-ended search and variable suffix weights
 
-**Result for replication.** For an acyclic unique-sink orientation in dimension n, the expected number of Random-Edge moves from any vertex satisfies E <= (1643/1000)^n. This strengthens the earlier 1.657 estimate. The proof here uses exact arithmetic and finite searches. The [Lean submission](https://github.com/lefttosolve-bio/left-to-solve-biology/pull/696/commits/a591a283fa9d047cfdc981dbe87a24e35ba7750e) separately certifies the uniform base 27/16 and its asymptotic companion against the proposed statement in #12. Subexponentiality remains open.
+**Result for replication.** For an acyclic unique-sink orientation in dimension n, the expected number of Random-Edge moves from any vertex satisfies E <= (41/25)^n. This strengthens the earlier 1.643 estimate at 734f91e. The proof here uses exact arithmetic and finite searches. The [Lean submission](https://github.com/lefttosolve-bio/left-to-solve-biology/pull/696/commits/68b1673367b0455098e537aae6fe971e57555ae5) separately certifies the uniform base 421/250 and its asymptotic companion against the proposed statement in #12. Subexponentiality remains open.
 
 I build on [Darby Bailey's note #13139](https://github.com/darbybailey/left-to-solve-biology/blob/682cf893a0168a0fc5d4552d99e1d9ed4b342e22/notes/random-edge-auso-semismooth-fitness-landscape/darbybailey-1.md) under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/), retaining that license and the credits in the earlier computer-assisted section. I use Bailey's spline, charges, forward pruning and entropy argument. New ingredients here are a reverse search with a uniform certificate on a probability simplex, variable weights in the suffix argument and an exact starting term.
 
@@ -3832,13 +3832,13 @@ If this holds on a terminal segment, it holds on any preceding extension of that
 
 | n | Saving g | Vertices reserved | Largest reverse segment tested |
 |---|---:|---:|---:|
-| 4 | 490000 | 11 | 8 |
-| 5 | 750000 | 17 | 11 |
-| 6 | 1200000 | 23 | 15 |
+| 4 | 490000 | 8 | 8 |
+| 5 | 750000 | 12 | 11 |
+| 6 | 1420000 | 23 | 19 |
 
 For any forward prefix with at least the reserved number of vertices left, order the remaining vertices backwards from the sink. Translation taking the sink to zero and any permutation of coordinates are allowed independently of the prefix. Choose the lexicographically first reverse sequence under the same ordering rule as for the forward search. This works because the remaining set is closed under outgoing edges. A nonsink has a neighbor earlier in reverse order. The same exchange of unused axes and swaps past nonneighbors apply within this set. Every earlier neighbor of the next vertex is an outgoing neighbor, and **all** outgoing neighbors are earlier. Thus its entire outgoing face except itself is present and none of the other vertices of its incoming face is present. These are necessary conditions, so allowing prefixes without a completion does no harm. The reverse recurrence uses precisely the earlier neighbors to compute the degree and expectation.
 
-The reverse program grows each sequence until it certifies (A). Reaching the reservation limit without a certificate aborts the run. The forward program retains a start only while its previous upper bound in millionths exceeds floor(10^6 (1643/1000)^n) + g. The same rule with just R applies to starts still to come. The program checks that each attempted forward transfer leaves the reserved count available. By (A) every discarded start meets the target. This permits the two searches to use different coordinate orders.
+The reverse program grows each sequence until it certifies (A). Reaching the reservation limit without a certificate aborts the run. The forward program retains a start only while its previous upper bound in millionths exceeds floor(10^6 (41/25)^n) + g. The same rule with just R applies to starts still to come. The program checks that each attempted forward transfer leaves the reserved count available. By (A) every discarded start meets the target. This permits the two searches to use different coordinate orders.
 
 ### Certifying a whole simplex
 
@@ -3867,47 +3867,262 @@ The starting corners are unit vectors. Each new midpoint is evaluated directly. 
 
 ### Varying the suffix weights
 
-Here is the change for n >= 7. Write i for the nonsinks in topological order, a for the start, s for its outdegree and * for the sink. Exclude the trivial sink start. Let w_i be the flow on each edge out of i. As in Bailey's section 4, take
+For n >= 7 order the nonsinks topologically from 1 to m. All unreachable vertices can come first since no edge leads from a reachable vertex to an unreachable one. Let a be the nonsink start, s its outdegree and * the sink. A sink start is trivial. Write w_i for the flow on each edge out of i. Use Bailey's tangent, with the option of a distinct parameter at the start,
 
-    beta = t ln(1 + 1/t),   c = ln(1+t) + beta (1 - ln t),   x_i = w_i / beta.
+    beta_i = t_i ln(1 + 1/t_i),   c_i = ln(1+t_i) + beta_i (1 - ln t_i),
+    x_i = w_i / beta_i.
 
-Choose z_i in (0,1] with z_i + x_i >= 1 and z_a = 1. Set U_1 = 1 and
+Write beta, c for their common values away from a. Choose z_i > 0 satisfying z_i + x_i >= z_(i-1) for i > 1. Set U_1 = 1 and
 
     U_(i+1) = U_i z_i/(z_i+x_i),   p_i = U_i - U_(i+1),   p_* = U_(m+1).
 
-These p are an auxiliary distribution, independent of the small-dimension sweep. Put P_0 = 0 and P_i = (z_i + x_i)/U_i. For i > 1 we have P_(i-1) = z_(i-1)/U_i <= P_i. Use the suffix distribution starting at l, with masses p_j/U_l for j >= l and at the sink, weighted by (P_l - P_(l-1)) U_l. Its aggregate over suffixes has mass P_i p_i = x_i at nonsink i. The aggregate sink mass need not equal one.
+These p form an auxiliary probability distribution. Put P_0 = 0 and P_i = (z_i + x_i)/U_i. For i > 1 we have P_(i-1) = z_(i-1)/U_i <= P_i. Use the suffix distribution starting at l, with masses p_j/U_l for j >= l and at the sink, weighted by (P_l - P_(l-1)) U_l. Its aggregate over suffixes has mass P_i p_i = x_i at nonsink i.
 
-Write h(A,B) = (A+B) ln(A+B) - A ln A - B ln B with zero terms interpreted by continuity. By splitting the first item off each successive suffix, the weighted sum of entropies is exactly
+Write h(A,B) = (A+B) ln(A+B) - A ln A - B ln B with zero terms interpreted by continuity. By successively splitting the first item off each suffix, its entropy is the sum of h(p_i,U_(i+1))/U_l for i >= l. Thus the weighted sum of entropies is
 
     sum_i P_i h(p_i,U_(i+1)) = sum_i h(x_i,z_i).
 
-On each suffix, entropy is at least the sum of h over cube edges by conditioning each bit on all the other bits in the entropy chain rule. The inequality h(A,B) >= A(c + beta ln(B/A)) for A,B positive follows by the tangent of h(1,exp u) at u = ln t. Every positive nonsink has only positive successors later in that suffix. For unvisited vertices the contribution is zero. Thus using f_i = ln p_i on positive vertices (arbitrary finite values elsewhere), the same weighted sum is at least
+On each suffix the entropy chain rule bounds entropy below by the sum of h over cube edges, by conditioning each bit on all other bits. On a directed edge i to j with positive masses A and B the tangent of h(1,exp u) at u = ln t_i gives
 
-    c sum_i d_i x_i + sum_edges w_i (f_j - f_i)
-      = c sum_i d_i x_i + f_* - f_a.
+    h(A,B) >= A(c_i + beta_i ln(B/A)).
 
-Here f_* = -sum_i ln(1+x_i/z_i). Since the start has unit visit probability and all earlier flows vanish, f_a = -ln(1+beta s). For B_z(x) = h(x,z) + ln(1+x/z), it follows that
+Every positive nonsink has only positive successors later in that suffix. Edges with zero tail contribute zero. Thus using f_i = ln p_i on positive vertices (arbitrary finite values elsewhere), the weighted sum is at least
 
-    (theta/beta) E <= sum_i [B_(z_i)(x_i) - (c-theta)d_i x_i] - ln(1+beta s).
+    sum_i c_i d_i x_i + sum_edges w_i (f_j - f_i)
+      = sum_i c_i d_i x_i + f_* - f_a.
 
-For a nonsink other than a, choose a constant Z in (0,1] according to its degree and set z_i = max(Z,1-x_i). This choice preserves the required monotonicity of P. Also B_(z_i)(x_i) <= B_Z(x_i). Indeed when z+x <= 1 the partial derivative with respect to z is
+Here f_* = -sum_i ln(1+x_i/z_i), and f_a = ln(X/(X+r)) with X = 1/(beta_a s) and r = z_a. Put B(x,z) = h(x,z) + ln(1+x/z). Since the start contributes one step, for theta > 0 we get
 
-    ln(1+x/z) - x/(z(z+x)) <= 0.
+    (theta/beta)(E-1) <= h(X,r) + ln(X/r) - c_a/beta_a
+        + sum_{i>a} [B(x_i,z_i) - (c-theta)d_i x_i].
 
-For fixed Z, the derivative in x is ln(1+Z/x) + 1/(Z+x), a decreasing function. The tangent at X>0 and the range 0 <= x <= 1/(beta d) give an upper fee
+### Allowing more weight at the start
 
-    (1+Z) ln(1+X/Z) - X/(Z+X)
-      + max(0, ln(1+Z/X) + 1/(Z+X) - (c-theta)d)/(beta d).
+Take r >= 1 and use z_i = 1 before the start. For i > a, choose a constant Z_i in (0,1] according to degree and use
 
-Use this fee in the binomial sum. Discard the incoming-face fees as before and replace the fee at a by B_1(1/(beta s)) - (c-theta)/beta. The script bounds the two terms separately using monotonicity of B_1 and directed rational logarithm bounds. It takes Z = 1 except in dimension seven. The resulting upper bounds rounded up in dimensions seven through eleven are 32.300579, 48.280367, 68.757340, 96.403682 and 133.520969. The first is below (1643/1000)^7 = 32.319374... . From dimension twelve use the earlier 4 ln(2) (7/5)^n / ln(8/5) bound, checked at twelve.
+    b_i = max(Z_i,1-x_i),    z_i = max(b_i,z_(i-1)-x_i).
 
-### Replaying this estimate
+This preserves monotonicity of P. The following inequality is why a start weight greater than one is useful. Write D(u) = (u+1) ln u - 2(u-1) and C(u) = D(max(1,u)). Since ln u - 1 + 1/u >= 0, D is increasing and C is nonnegative. Then
 
-Save the following two blocks as arithmetic643.py and base643.c. Run Python 3.10+ with assertions enabled and compile with Clang supporting signed 128-bit integers. A failed check must abort. I get 68,062,004 forward calls, 463,063,522 start updates, 46,303,462 reverse simplex tests and largest D = 7,864,320,000,000 at n = 6.
+    B(x_i,z_i) + C(z_i) <= B(x_i,Z_i) + C(z_(i-1)).              (B)
 
-    python arithmetic643.py
-    clang -O3 -std=c11 base643.c -o base643
-    ./base643
+Indeed B(x_i,b_i) <= B(x_i,Z_i) since the partial derivative in z is ln(1+x/z) - x/(z(z+x)) <= 0 for x+z <= 1. When z_i=b_i we are done. In the other case use
+
+    B(x,z) = D(x+z) - D(z) + 2x - x ln x.
+
+Now x_i+z_i = z_(i-1) >= x_i+b_i >= 1. The difference D(z_i)-D(b_i) covers C(z_i), since z_i >= b_i and b_i <= 1. This proves (B). Summing leaves just D(r) to pay at the start.
+
+For fixed Z, the derivative of B(x,Z) in x is ln(1+Z/x) + 1/(Z+x), decreasing in x. The tangent at Y>0 and 0 <= x <= 1/(beta d) give the degree fee
+
+    R_d = (1+Z) ln(1+Y/Z) - Y/(Z+Y)
+        + max(0, ln(1+Z/Y) + 1/(Z+Y) - (c-theta)d)/(beta d).
+
+The final bound is one plus beta/theta times
+
+    sum_d binomial(n,d) R_d - R_s - missing(s)
+      + h(X,r) + ln(X/r) + D(r) - c_a/beta_a.
+
+Here missing(s) discards the other charges in the incoming face exactly as in the earlier estimate. For dimension seven take t=459/1000, theta=41/100 and the table of Z and Y in the script. Take r=11/5 for s>=3, otherwise 1. Only for s=3 take t_a=7/10 instead of t. The first term h(X,r)+ln(X/r) is increasing in X. The script therefore uses the upper endpoint of X, and a lower bound for c_a/beta_a. The largest certified result, with s=3, is 31.900484 after rounding up, below (41/25)^7 = 31.908540... .
+
+In dimensions eight through eleven set Z=r=1, t_a=t, and absorb the initial one into the starting term as theta/beta. The resulting bounds rounded up are 48.280367, 68.757340, 96.403682 and 133.520969. From dimension twelve use the earlier 4 ln(2) (7/5)^n / ln(8/5) estimate, checked at twelve.
+
+### Replay and Lean scope
+
+Save the three blocks below as SuffixCredit.lean, arithmetic640.py and base640.c. The standalone Lean file proves the scalar step (B), its telescoping sum, the supporting tangent and the combined table bound for arbitrary sequences. It uses Mathlib alone. The entropy argument connecting the cube to that estimate and both replay programs are separate from the Lean file. The full uniform 41/25 result is offered for independent replication.
+
+Use Lean 4.33.1 with Mathlib 0df444a3, Python 3.10+ with assertions enabled, and Clang with signed 128-bit integers. Require successful exits. At n = 6 I get 64,273,016 forward calls, 442,524,731 start updates, 247,017,786 reverse simplex tests and largest D = 1,966,080,000,000.
+
+    lake env lean -DautoImplicit=false -DrelaxedAutoImplicit=false SuffixCredit.lean
+    python arithmetic640.py
+    clang -O3 -std=c11 base640.c -o base640
+    ./base640
+
+~~~lean
+import Mathlib
+
+/-! Scalar estimates for the variable suffix weights in the Random-Edge argument.
+The cube entropy input and the rational table are separate. -/
+namespace SuffixCredit
+open Real Set Finset
+noncomputable section
+
+def D (r : ℝ) := (r + 1) * log r - 2 * (r - 1)
+
+def B (x z : ℝ) := (x+z)*log (x+z) - z*log z - x*log x + log (x+z) - log z
+
+def credit (r : ℝ) := D (max 1 r)
+
+theorem identity (x z : ℝ) : B x z = D (x+z) - D z + 2*x - x*log x := by
+  unfold B D
+  ring
+
+theorem derivD {t : ℝ} (ht : 0 < t) :
+    HasDerivAt D (log t - 1 + 1/t) t := by
+  unfold D
+  convert (((hasDerivAt_id' t).add_const 1).mul (Real.hasDerivAt_log ht.ne')).sub
+    (((hasDerivAt_id' t).sub_const 1).const_mul 2) using 1
+  all_goals first | rfl | (field_simp; ring)
+
+theorem growingD : MonotoneOn D (Ioi 0) := by
+  have hd : DifferentiableOn ℝ D (Ioi 0) :=
+    fun _ h => (derivD h).differentiableAt.differentiableWithinAt
+  refine monotoneOn_of_deriv_nonneg (convex_Ioi _) hd.continuousOn
+    (hd.mono interior_subset) ?_
+  intro t ht
+  have h : 0 < t := interior_subset ht
+  rw [(derivD h).deriv]
+  have a := Real.log_le_sub_one_of_pos (inv_pos.mpr h)
+  rw [Real.log_inv] at a
+  rw [one_div]
+  linarith only [a]
+
+@[simp] theorem D_one : D 1 = 0 := by simp [D]
+
+theorem credit_nonneg (r : ℝ) : 0 ≤ credit r := by
+  have h : 1 ≤ max 1 r := le_max_left _ _
+  exact D_one ▸ growingD (show 1 ∈ Ioi (0:ℝ) by norm_num)
+    (show max 1 r ∈ Ioi (0:ℝ) from lt_of_lt_of_le one_pos h) h
+
+theorem below {b : ℝ} (hb : 0 < b) (h1 : b ≤ 1) : D b ≤ 0 := by
+  simpa only [D_one] using growingD (mem_Ioi.mpr hb) (mem_Ioi.mpr one_pos) h1
+
+theorem clamp {x z : ℝ} (hx : 0 ≤ x) (hz : 0 < z) :
+    B x (max z (1-x)) ≤ B x z := by
+  rcases le_total (1-x) z with h|h
+  · rw [max_eq_left h]
+  rw [max_eq_right h,identity,identity]
+  let g : ℝ → ℝ := fun t => D (x+t) - D t
+  have dg (t : ℝ) (ht : t ∈ Icc z (1-x)) : HasDerivAt g
+      ((log (x+t)-1+1/(x+t)) - (log t-1+1/t)) t := by
+    have hp := lt_of_lt_of_le hz ht.1
+    have a := (derivD (add_pos_of_nonneg_of_pos hx hp)).comp t
+      ((hasDerivAt_id' t).const_add x)
+    simp only [mul_one] at a
+    exact a.sub (derivD hp)
+  have hd : DifferentiableOn ℝ g (Icc z (1-x)) :=
+    fun t ht => (dg t ht).differentiableAt.differentiableWithinAt
+  have mono : AntitoneOn g (Icc z (1-x)) := by
+    refine antitoneOn_of_deriv_nonpos (convex_Icc _ _) hd.continuousOn
+      (hd.mono interior_subset) ?_
+    intro t ht
+    have he : t ∈ Icc z (1-x) := interior_subset ht
+    have hp := lt_of_lt_of_le hz he.1
+    have ht' := add_pos_of_nonneg_of_pos hx hp
+    rw [(dg t he).deriv]
+    have l := Real.log_le_sub_one_of_pos (div_pos ht' hp)
+    rw [Real.log_div ht'.ne' hp.ne'] at l
+    have a : (x+t)/t - 1 ≤ 1/t - 1/(x+t) := by
+      field_simp
+      linarith only [mul_nonneg hx (show 0 ≤ 1-(x+t) by linarith only [he.2])]
+    linarith only [l,a]
+  have a := mono (left_mem_Icc.mpr h) (right_mem_Icc.mpr h) h
+  unfold g at a
+  linarith only [a]
+
+def next (r x z : ℝ) := max (max z (1-x)) (r-x)
+
+theorem step {x z : ℝ} (hx : 0 ≤ x) (hz : 0 < z) (hu : z ≤ 1) (r : ℝ) :
+    0 < next r x z ∧ r ≤ x + next r x z ∧
+    B x (next r x z) + credit (next r x z) ≤ B x z + credit r := by
+  let b := max z (1-x)
+  have hb : 0 < b := lt_of_lt_of_le hz (le_max_left _ _)
+  have h1 : b ≤ 1 := max_le hu (by linarith)
+  have h2 : 1 ≤ x+b := by linarith only [show 1-x ≤ b from le_max_right _ _]
+  have h3 : B x b ≤ B x z := clamp hx hz
+  change 0 < max b (r-x) ∧ r ≤ x + max b (r-x) ∧
+    B x (max b (r-x)) + credit (max b (r-x)) ≤ B x z + credit r
+  rcases le_total (r-x) b with h|h
+  · rw [max_eq_left h]
+    have eq : credit b = 0 := by rw [credit,max_eq_left h1,D_one]
+    rw [eq,add_zero]
+    exact ⟨hb,by linarith only [h],h3.trans (le_add_of_nonneg_right (credit_nonneg r))⟩
+  rw [max_eq_right h]
+  have hp := lt_of_lt_of_le hb h
+  have hr : 1 ≤ r := by linarith only [h,h2]
+  refine ⟨hp,by linarith,?_⟩
+  rw [identity,show x+(r-x)=r by ring,credit,credit,max_eq_right hr]
+  rw [identity] at h3
+  have a : 0 ≤ D (x+b) := by
+    simpa only [D_one] using growingD (mem_Ioi.mpr one_pos)
+      (mem_Ioi.mpr (lt_of_lt_of_le one_pos h2)) h2
+  rcases le_total 1 (r-x) with e|e
+  · rw [max_eq_right e]
+    linarith only [a,h3,below hb h1]
+  rw [max_eq_left e,D_one]
+  linarith only [a,h3,growingD (mem_Ioi.mpr hb) (mem_Ioi.mpr hp) h]
+
+def tail (x z : ℕ → ℝ) (r : ℝ) : ℕ → ℝ
+  | 0 => r
+  | k+1 => next (tail x z r k) (x k) (z k)
+
+theorem amortize (x z : ℕ → ℝ) (r : ℝ) (hx : ∀ k, 0 ≤ x k)
+    (hz : ∀ k, 0 < z k) (hu : ∀ k, z k ≤ 1) (n : ℕ) :
+    (∑ i ∈ range n, B (x i) (tail x z r (i+1))) + credit (tail x z r n) ≤
+      (∑ i ∈ range n, B (x i) (z i)) + credit r := by
+  induction n with
+  | zero => simp [tail]
+  | succ n ih =>
+    rw [sum_range_succ,sum_range_succ,tail]
+    linarith only [ih,(step (hx n) (hz n) (hu n) (tail x z r n)).2.2]
+
+theorem tangent {x z y : ℝ} (hx : 0 ≤ x) (hz : 0 < z) (hy : 0 < y) :
+    B x z ≤ (1+z)*log (1+y/z) - y/(z+y) +
+      (log (1+z/y) + 1/(z+y))*x := by
+  have a := add_pos_of_nonneg_of_pos hx hz
+  have b := add_pos hy hz
+  have hz' : 1+y/z = (y+z)/z := by field_simp; ring
+  have hy' : 1+z/y = (y+z)/y := by field_simp
+  have one : x * (log (x+z) - log (y+z) + log y - log x) ≤
+      (x+z)*y/(y+z) - x := by
+    rcases hx.eq_or_lt with h|h
+    · subst x
+      simp
+      positivity
+    have l := Real.log_le_sub_one_of_pos (div_pos (mul_pos a hy) (mul_pos b h))
+    rw [Real.log_div (mul_pos a hy).ne' (mul_pos b h).ne',
+      Real.log_mul a.ne' hy.ne',Real.log_mul b.ne' h.ne'] at l
+    have m := mul_le_mul_of_nonneg_left l hx
+    have e : x * ((x+z)*y / ((y+z)*x)-1) = (x+z)*y/(y+z)-x := by
+      field_simp
+    rw [e] at m
+    linarith only [m]
+  have two := Real.log_le_sub_one_of_pos (div_pos a b)
+  rw [Real.log_div a.ne' b.ne'] at two
+  have three := mul_le_mul_of_nonneg_left two hz.le
+  rw [B,hz',hy',Real.log_div b.ne' hz.ne',Real.log_div b.ne' hy.ne',add_comm z y]
+  have eq : (x+z)*y/(y+z)-x + z*((x+z)/(y+z)-1) = 0 := by
+    field_simp
+    ring
+  have eq' : (x+z)/(y+z)-1 = 1/(y+z)*x - y/(y+z) := by field_simp; ring
+  linarith only [one,two,three,eq,eq']
+
+def fee (z y a m : ℝ) :=
+  (1+z)*log (1+y/z) - y/(z+y) + max 0 (log (1+z/y) + 1/(z+y) - a) * m
+
+theorem fee_bound {x z y a m : ℝ} (hx : 0 ≤ x) (hz : 0 < z) (hy : 0 < y)
+    (hm : x ≤ m) : B x z - a*x ≤ fee z y a m := by
+  let s := log (1+z/y) + 1/(z+y) - a
+  have h : s * x ≤ max 0 s * m := (mul_le_mul_of_nonneg_right
+    (le_max_right 0 s) hx).trans (mul_le_mul_of_nonneg_left hm (le_max_left 0 s))
+  unfold s at h
+  unfold fee
+  linarith only [tangent hx hz hy,h]
+
+theorem table (x z y a m : ℕ → ℝ) (r : ℝ) (hx : ∀ k, 0 ≤ x k)
+    (hz : ∀ k, 0 < z k) (hu : ∀ k, z k ≤ 1)
+    (hy : ∀ k, 0 < y k) (hm : ∀ k, x k ≤ m k) (n : ℕ) :
+    (∑ i ∈ range n, (B (x i) (tail x z r (i+1)) - a i*x i)) ≤
+      (∑ i ∈ range n, fee (z i) (y i) (a i) (m i)) + credit r := by
+  have h := sum_le_sum (s := range n) fun i _ =>
+    fee_bound (a := a i) (hx i) (hz i) (hy i) (hm i)
+  rw [sum_sub_distrib] at h ⊢
+  linarith only [h,amortize x z r hx hz hu n,credit_nonneg (tail x z r n)]
+
+end
+end SuffixCredit
+#print axioms SuffixCredit.amortize
+#print axioms SuffixCredit.table
+~~~
 
 ~~~python
 """Check Bailey's rational charges and the variable-tail entropy estimate.
@@ -3994,6 +4209,22 @@ def row(n,T,U,pts,zs=None):
         a=n-s
         return sum(comb(a,j)*min(fees[j:j+s+1]) for j in range(1,a+1))
     def bound(s):
+        if n==7:
+            # The first item can use a different edge tangent.
+            t0=Q(7,10) if s==3 else t
+            b0=t0*lo(1+1/t0); B0=t0*hi(1+1/t0)
+            c0=lo(1+t0)+b0*(1-hi(t0))
+            assert c0>0
+            z=Q(11,5) if s>=3 else Q(1)
+            xl=1/(B0*s); xu=1/(b0*s)
+            # Upper bound on h(x,z) + log(x/z) + D(z).
+            l0=(z+xu)*hi(1+xu/z)-xu*lo(xu/z)+hi(xu/z)
+            start=l0+(1+z)*hi(z)-2*(z-1)-c0/B0
+            value=total-fees[s]-missing(s)+start
+            assert value>0
+            bound=1+B*value/theta
+            print("start degree",s,"upper (millionths)",-(-10**6*bound//1))
+            return bound
         l=1/(B*s); u=1/(b*s)
         assert c>theta
         start=(2+u)*hi(1+u)-u*lo(u)-(c-theta)*s*l-lo(1+b*s)
@@ -4002,7 +4233,7 @@ def row(n,T,U,pts,zs=None):
         return B*r/theta
     worst=max((bound(s),s) for s in range(1,n+1))
     print("dimension",n,"worst",worst[1],"upper (millionths)",-(-10**6*worst[0]//1))
-    assert worst[0]<Q(1643,1000)**n
+    assert worst[0]<Q(1640,1000)**n
 row(7,459,410,[1285369,449584,176958,70862,28454,11431,4592],
     [593712,808137,916721,965405,985908,994306,997707])
 row(8,492,384,[1414075,431321,159322,61140,23633,9146,3540,1370])
@@ -4010,7 +4241,7 @@ row(9,520,362,[1351250,403767,145313,54176,20325,7633,2867,1077,404])
 row(10,547,342,[1298570,380886,133901,48645,17770,6497,2376,869,318,116])
 row(11,570,325,[1257260,363099,125180,44512,15906,5688,2034,728,260,93,33])
 assert hi(Q(13,20))+Q(5,13)<0
-assert 4*hi(2)<lo(Q(8,5))*Q(1643,1400)**12
+assert 4*hi(2)<lo(Q(8,5))*Q(1640,1400)**12
 from itertools import product
 from math import comb
 
@@ -4063,14 +4294,14 @@ for n in range(4):
           for _,out,rev in orientations(n)]
     assert len(vals)==[1,2,12,728][n]
     print("dimension",n,"orientations",len(vals),"worst",max(vals))
-    assert max(vals)<=Q(1643,1000)**n
+    assert max(vals)<=Q(1640,1000)**n
 print("PASS")
 ~~~
 
 ~~~c
 /* Forward verification. See accompanying reverse checks. */
-static const int rebate[]={0,0,0,0,490000,750000,1200000};
-static const int reserve[]={0,0,0,0,11,17,23};
+static const int rebate[]={0,0,0,0,490000,750000,1420000};
+static const int reserve[]={0,0,0,0,8,12,23};
 extern int printf(const char *, ...);
 extern void exit(int);
 extern int fflush(void *);
@@ -4283,7 +4514,7 @@ int main(void){
         N=1<<dim;int cnt=0;
         I left=0; Z top=1000000,bot=1;
         for(int k=0;k<=dim;k++){
-            if(k){top*=1643;bot*=1000;}
+            if(k){top*=1640;bot*=1000;}
             for(int v=0;v<N;v++)if(__builtin_popcount(v)==k){
                 left+=price[k];rank[v]=cnt;raw[cnt++]=v;
             }
