@@ -5,7 +5,7 @@ import Statements.«random-edge-auso-semismooth-fitness-landscape»
 Random-Edge upper bound by @jamesl34j. See TiltNumbers.both at the end.
 The AUSO core below is adapted from @DataCraftsmanAU (#441, #447), for
 @ChaloupeMusic's definitions in #12. The small-dimension argument uses
-a cubic potential with adjacency and parity terms. The larger dimensions
+a spline potential with adjacency and parity terms. The larger dimensions
 use the suffix entropy method with a quadratic remainder and the unused mass
 of each label at the sink.
 
@@ -13,7 +13,7 @@ The suffix method builds on #690 and #696, @tgg6956g2z-bot's entropy
 and local estimates (#7388, #7391, #9586), and @UplinkDimitri's transport
 identity, scalar and finite estimates (#11228, #11255, #12965). The latter
 were reconstructed from notes #12959 through #12964. The quadratic
-entropy refinement and cubic potential are by @jamesl34j.
+entropy refinement and two-knot estimate are by @jamesl34j.
 -/
 namespace SuffixAUSO
 
@@ -1412,16 +1412,131 @@ theorem geom (n : ℕ) (hn : 54 ≤ n) :
     nlinarith [mul_le_mul_of_nonneg_right h (Nat.cast_nonneg n : (0:ℝ) ≤ n)]
 
 end EarlierCutoff
-/-! The adjacent-pair term is inspired by @darbybailey's distance
-potential (#13139, 682cf893). We use a cubic single-site
-term and subtract a parity penalty from the adjacency interaction. This needs neither a prefix search nor a spline.
-For a degree d move, an outside vertex other than the sender can interact
-with at most min(d,2) recipients. The charges telescope in AdjWalk.sweep. -/
-namespace AdjWalk
+/-! A two-knot spline with the adjacency and parity terms of #696 at 8471458.
+The distance and spline idea comes from @darbybailey (#13139, 682cf893).
+Each squared hinge has an increment bounded below by an affine function
+of the mass already at a recipient (inc). Two degree-dependent slopes
+allow the recipient mass term to be dropped. The sender cost is bounded
+by completing a square and using a chord on the final interval (envelope).
+This gives rational charges without subdivision or a prefix search. -/
+namespace SplineWalk
 open Finset Bio.RandomEdgeAUSO SuffixAUSO
 noncomputable section
 
-def F (x : ℝ) := 15/4*x^2 - 8/5*x^3
+def hinge (t x : ℝ) := (max (x-t) 0)^2
+
+theorem inc (t x a r : ℝ) (ha : 0 ≤ a) (hr : 0 ≤ r) (hr' : r ≤ 1) :
+    2*r*a*(x-t) + (2*r-r^2)*a^2 ≤ hinge t (x+a) - hinge t x := by
+  unfold hinge
+  have h : 0 ≤ 1-r := sub_nonneg.mpr hr'
+  by_cases ht : t ≤ x
+  · rw [max_eq_left (show 0 ≤ x+a-t by linarith),max_eq_left (sub_nonneg.mpr ht)]
+    linarith only [mul_nonneg (mul_nonneg ha h) (sub_nonneg.mpr ht),sq_nonneg (a*(1-r))]
+  rw [max_eq_right (sub_nonpos.mpr (le_of_not_ge ht))]
+  have hs : x+a-t ≤ max (x+a-t) 0 := le_max_left _ _
+  linarith only [sq_nonneg (max (x+a-t) 0-r*a),
+    mul_le_mul_of_nonneg_left hs (mul_nonneg hr ha)]
+
+def F (x : ℝ) := 49/16*x^2 - 3/5*hinge (1/4) x - 84/25*hinge (13/24) x
+
+@[simp] theorem F_zero : F 0 = 0 := by norm_num [F,hinge,max_def]
+
+def cost : ℕ → ℝ
+  | 1 => 102131/100000
+  | 2 => 53106/100000
+  | 3 => 27273/100000
+  | 4 => 18906/100000
+  | 5 => 17892/100000
+  | 6 => 17287/100000
+  | _ => 0
+
+def left : ℕ → ℝ
+  | 1 => 39/50
+  | 2 => 35/48
+  | _ => 0
+
+def right : ℕ → ℝ
+  | 1 => 641/1680
+  | _ => 0
+
+def extra (d : ℝ) := max (7/16) (7/4*(min d 2 / d)-7/16)
+
+def slope (d : ℕ) := 49/8 - 6/5*left d - 168/25*right d
+def curve (d : ℕ) :=
+  49/16 - 3/5*(2*left d-(left d)^2) - 84/25*(2*right d-(right d)^2)
+def offset (d : ℕ) := 6/5*left d*(1/4) + 168/25*right d*(13/24)
+
+theorem recipient (d : ℕ) (hd : 1 ≤ d) (hn : d ≤ 6)
+    (x a : ℝ) (ha : 0 ≤ a) :
+    F (x+a) - F x ≤ slope d*a*x + (curve d*a^2 + offset d*a) := by
+  have h : 0 ≤ left d ∧ left d ≤ 1 ∧ 0 ≤ right d ∧ right d ≤ 1 := by
+    interval_cases d <;> norm_num [left,right]
+  have e := inc (1/4) x a (left d) ha h.1 h.2.1
+  have g := inc (13/24) x a (right d) ha h.2.2.1 h.2.2.2
+  unfold F slope curve offset
+  linarith only [e,g]
+
+theorem spline_sum {n : ℕ} (p : Cube n → ℝ) (T : Finset (Cube n))
+    (hd : 1 ≤ T.card) (hn : T.card ≤ 6) (q : ℝ) (hq : 0 ≤ q) :
+    (∑ u ∈ T, (F (p u + q/(T.card:ℝ))-F (p u))) ≤
+      q * (slope T.card/T.card*(∑ u ∈ T, p u) + curve T.card/T.card*q + offset T.card) := by
+  have hp : 0 < (T.card:ℝ) := by exact_mod_cast (show 0 < T.card by omega)
+  refine (sum_le_sum (s := T) fun u _ =>
+    recipient T.card hd hn (p u) (q/T.card) (div_nonneg hq hp.le)).trans_eq ?_
+  rw [sum_add_distrib,← mul_sum,sum_const,nsmul_eq_mul]
+  field_simp
+  ring
+
+/-- A concave quadratic on the first piece, then a convex quadratic up to 1.
+Bounding the first hinge by a full square lets these two tests cover all q. -/
+theorem envelope (A D C q : ℝ) (hq : q ≤ 1)
+    (hd : 3/5 < D) (hu : D ≤ 3/5+84/25)
+    (mid : (A - 3/10)^2 ≤ 4*(D - 3/5)*(C - 3/80))
+    (last : A-D + 3/5*(1-1/4)^2 + 84/25*(1-13/24)^2 ≤ C) :
+    A*q-D*q^2 + 3/5*hinge (1/4) q + 84/25*hinge (13/24) q ≤ C := by
+  have low (x : ℝ) : A*x-D*x^2 + 3/5*(x-1/4)^2 ≤ C := by
+    apply le_of_mul_le_mul_left _ (show 0 < 4*(D-3/5) by linarith only [hd])
+    linarith only [mid,sq_nonneg (2*(D-3/5)*x-(A-3/10))]
+  have ht : hinge (1/4) q ≤ (q-1/4)^2 := by
+    unfold hinge
+    rw [max_def]
+    split
+    · simp [sq_nonneg]
+    · exact le_rfl
+  rcases le_total q (13/24) with h|h
+  · have e : hinge (13/24) q = 0 := by
+      unfold hinge
+      rw [max_eq_right (sub_nonpos.mpr h)]
+      norm_num
+    rw [e]
+    linarith only [low q,ht]
+  have e : hinge (13/24) q = (q-13/24)^2 := by
+    unfold hinge
+    rw [max_eq_left (sub_nonneg.mpr h)]
+  rw [e]
+  have z := mul_nonneg (sub_nonneg.mpr hu)
+    (mul_nonneg (sub_nonneg.mpr h) (sub_nonneg.mpr hq))
+  linarith only [ht,z,mul_le_mul_of_nonneg_right (low (13/24)) (sub_nonneg.mpr hq),
+    mul_le_mul_of_nonneg_right last (sub_nonneg.mpr h)]
+
+set_option maxHeartbeats 1200000 in
+theorem cap (d : ℕ) (hd : 1 ≤ d) (hn : d ≤ 6)
+    (q y : ℝ) (hq : 0 ≤ q) (h1 : q ≤ 1) (hy : 0 ≤ y) :
+    q - F q + q * (slope d/d*y + curve d/d*q + offset d) +
+      q * (extra d * (1-q-y) - 21/16*y) ≤ cost d := by
+  let A := 1+extra d+offset d
+  let D := 49/16+extra d-curve d/d
+  have h : slope d/d ≤ 21/16+extra d ∧
+      3/5 < D ∧ D ≤ 3/5+84/25 ∧
+      (A - 3/10)^2 ≤ 4*(D - 3/5)*(cost d - 3/80) ∧
+      A-D + 3/5*(1-1/4)^2 + 84/25*(1-13/24)^2 ≤ cost d := by
+    unfold A D
+    interval_cases d <;> norm_num [slope,curve,offset,left,right,cost,extra,min_def,max_def]
+  have e := envelope A D (cost d) q h1 h.2.1 h.2.2.1 h.2.2.2.1 h.2.2.2.2
+  unfold A D at e
+  unfold F
+  linarith only [e,mul_le_mul_of_nonneg_right h.1 (mul_nonneg hq hy)]
+
 def send {n : ℕ} (p : Cube n → ℝ) (v : Cube n) (T : Finset (Cube n)) (u : Cube n) :=
   if u = v then 0 else if u ∈ T then p u + p v / (T.card:ℝ) else p u
 
@@ -1555,11 +1670,11 @@ theorem vanish {n : ℕ} {p : Cube n → ℝ}
   · simp [hw]
   rw [zeroK (h u w hu hw),mul_zero]
 
-def pot {n : ℕ} (p : Cube n → ℝ) := (∑ u, F (p u)) + 37/40 * pair p p -
-    11/20 * side p true * side p false
+def pot {n : ℕ} (p : Cube n → ℝ) := (∑ u, F (p u)) + 7/8 * pair p p -
+    7/16 * side p true * side p false
 
 theorem pot_eq {n : ℕ} (p : Cube n → ℝ) (b : Bool) :
-    pot p = (∑ u, F (p u)) + 37/40 * pair p p - 11/20 * side p b * side p (!b) := by
+    pot p = (∑ u, F (p u)) + 7/8 * pair p p - 7/16 * side p b * side p (!b) := by
   cases b <;> simp [pot]; ring
 
 theorem level {n : ℕ} {u v w : Cube n} (hu : Near v u) (hw : Near v w) :
@@ -1640,99 +1755,6 @@ theorem change_pair {n : ℕ} (p : Cube n → ℝ) (v : Cube n) (T : Finset (Cub
   linarith only [h,eq,mul_le_mul_of_nonneg_left lo (h0 v)]
 
 
-def cost : ℕ → ℝ
-  | 1 => 106034/100000
-  | 2 => 53817/100000
-  | 3 => 27817/100000
-  | 4 => 20424/100000
-  | 5 => 19005/100000
-  | 6 => 18213/100000
-  | _ => 0
-
-def center : ℕ → ℝ
-  | 1 => 727320/1000000
-  | 2 => 483896/1000000
-  | 3 => 342053/1000000
-  | 4 => 287611/1000000
-  | 5 => 263306/1000000
-  | 6 => 250831/1000000
-  | _ => 0
-
-def extra (d : ℝ) := max (11/20) (37/20*(min d 2 / d)-11/20)
-
-def incr (d q y : ℝ) :=
-  (1+extra d)*q - (15/4*(1-1/d)+extra d)*q^2 + 8/5*(1-1/d^2)*q^3 +
-    q*y*((15/2/d-13/10-extra d)-24/5/d^2*(q+y))
-
-theorem poly (A D Q u q c : ℝ) (hq : 0 ≤ q) (h1 : q ≤ 1)
-    (hp : 0 ≤ Q) (hm : Q*(1+2*u) ≤ D)
-    (h0 : D*u^2-2*Q*u^3 ≤ c)
-    (he : D*u^2-2*Q*u^3+A-2*D*u+3*Q*u^2 ≤ c) :
-    A*q-D*q^2+Q*q^3 ≤ c := by
-  have h : 0 ≤ D-Q*(q+2*u) := by linarith only [hm,mul_le_mul_of_nonneg_left h1 hp]
-  linarith only [mul_le_mul_of_nonneg_left he hq,
-    mul_le_mul_of_nonneg_left h0 (sub_nonneg.mpr h1),mul_nonneg h (sq_nonneg (q-u))]
-
-set_option maxHeartbeats 1000000 in
-theorem cap (d : ℕ) (hd : 1 ≤ d) (hn : d ≤ 6)
-    (q y : ℝ) (hq : 0 ≤ q) (h1 : q ≤ 1) (hy : 0 ≤ y) :
-    incr d q y ≤ cost d := by
-  let k := (24:ℝ)/5/(d:ℝ)^2
-  let g := max (15/2/(d:ℝ)-13/10-extra d) 0
-  have hd' : 0 < (d:ℝ) := by exact_mod_cast (show 0 < d by omega)
-  have hk : 0 < k := by unfold k; positivity
-  have e : y*((15/2/(d:ℝ)-13/10-extra d)-k*(q+y)) ≤ g^2/(4*k) - g*q/2 + (if d ≤ 4 then k else 0)/4*q^2 := by
-    by_cases h : d ≤ 4
-    · rw [if_pos h]
-      refine le_trans (mul_le_mul_of_nonneg_left
-      (show (15/2/(d:ℝ)-13/10-extra d)-k*(q+y) ≤ g-k*(q+y) by
-        linarith only [show 15/2/(d:ℝ)-13/10-extra d ≤ g from le_max_left _ _]) hy) ?_
-      apply sub_nonneg.mp
-      field_simp
-      nlinarith only [sq_nonneg (g-k*q-2*k*y)]
-    · have hg : 15/2/(d:ℝ)-13/10-extra d ≤ 0 := by
-        interval_cases d <;> first | omega | norm_num [extra,max_def,min_def]
-      rw [if_neg h,show g=0 from max_eq_right hg]
-      simp only [zero_pow (by decide : (2:ℕ) ≠ 0),zero_div,zero_mul,sub_zero,add_zero]
-      exact mul_nonpos_of_nonneg_of_nonpos hy (sub_nonpos.mpr (hg.trans (by positivity)))
-  let u := center d
-  let A := 1+extra d+g^2/(4*k)
-  let D := 15/4*(1-1/(d:ℝ))+extra d+g/2
-  let Q := 8/5*(1-1/(d:ℝ)^2)+(if d ≤ 4 then k else 0)/4
-  have a : 0 ≤ Q ∧ Q*(1+2*u) ≤ D ∧ D*u^2-2*Q*u^3 ≤ cost d ∧
-      D*u^2-2*Q*u^3+A-2*D*u+3*Q*u^2 ≤ cost d := by
-    unfold Q A D k g u
-    interval_cases d <;> norm_num [center,cost,max_def,extra,min_def]
-  refine le_trans ?_ (poly A D Q u q (cost d) hq h1 a.1 a.2.1 a.2.2.1 a.2.2.2)
-  unfold incr A D Q
-  unfold k at e ⊢
-  linarith only [mul_le_mul_of_nonneg_left e hq]
-
-theorem cubic_sum {n : ℕ} (p : Cube n → ℝ) (T : Finset (Cube n))
-    (hd : 0 < (T.card:ℝ)) (q : ℝ) (hq : 0 ≤ q) :
-    let y := ∑ u ∈ T, p u
-    (∑ u ∈ T, (F (p u + q/(T.card:ℝ))-F (p u))) ≤
-      T.card * (F (y/(T.card:ℝ)+q/(T.card:ℝ))-F (y/(T.card:ℝ))) := by
-  intro y
-  let m := y / (T.card:ℝ)
-  let a := q / (T.card:ℝ)
-  let r := (15:ℝ)/2*a - 24/5*a^2 - 48/5*a*m
-  have ha : 0 ≤ a := div_nonneg hq hd.le
-  have h (u : Cube n) : F (p u+a)-F (p u) ≤ F (m+a)-F m+r*(p u-m) := by
-    unfold F r
-    linarith only [mul_nonneg ha (sq_nonneg (p u-m))]
-  refine le_trans (sum_le_sum (s := T) fun i _ => h i) ?_
-  rw [sum_add_distrib,sum_const,nsmul_eq_mul,← mul_sum,sum_sub_distrib,sum_const,
-      nsmul_eq_mul,show (T.card:ℝ)*m = ∑ u ∈ T, p u from mul_div_cancel₀ y hd.ne',
-      sub_self,mul_zero,add_zero]
-
-end
-end AdjWalk
-
-namespace AdjWalk
-open Finset Bio.RandomEdgeAUSO SuffixAUSO
-noncomputable section
-
 theorem local_cost {n : ℕ} (p : Cube n → ℝ) (v : Cube n) (T : Finset (Cube n))
     (hv : v ∉ T) (hd : 1 ≤ T.card) (hn : T.card ≤ 6)
     (hp : ∑ u, p u = 1) (h0 : ∀ u, 0 ≤ p u)
@@ -1743,13 +1765,6 @@ theorem local_cost {n : ℕ} (p : Cube n → ℝ) (v : Cube n) (T : Finset (Cube
   have hy : 0 ≤ y := sum_nonneg fun _ _ => h0 _
   have hq : p v ≤ 1 := (single_le_sum (s := univ) (f := p)
     (fun u _ => h0 u) (mem_univ v)).trans_eq hp
-  have eq : p v + (F 0-F (p v)) +
-      T.card * (F (y/(T.card:ℝ)+p v/(T.card:ℝ))-F (y/(T.card:ℝ))) +
-      p v * (extra T.card * (1-p v-y) - 13/10*y) =
-      incr T.card (p v) y := by
-    unfold F incr
-    field_simp
-    ring
   have hc (u : Cube n) (hu : u ∈ T) : parity u = !(parity v) := by
     obtain ⟨i,rfl⟩ := hT u hu
     exact parity_flipAt _ _
@@ -1765,29 +1780,27 @@ theorem local_cost {n : ℕ} (p : Cube n → ℝ) (v : Cube n) (T : Finset (Cube
     apply sum_le_sum_of_subset_of_nonneg
     · intro u hu; exact mem_filter.mpr ⟨mem_univ _,hc u hu⟩
     · exact fun u _ _ => h0 u
-  have e1 : 11/20 ≤ extra T.card := le_max_left _ _
-  have e2 : 37/20*(min (T.card:ℝ) 2 / T.card)-11/20 ≤ extra T.card := le_max_right _ _
-  have save : (37/20*(min (T.card:ℝ) 2 / T.card)-11/20)*(side p (parity v)-p v) +
-      11/20*(side p (!(parity v))-y) ≤ extra T.card*(1-p v-y) := by
+  have e1 : 7/16 ≤ extra T.card := le_max_left _ _
+  have e2 : 7/4*(min (T.card:ℝ) 2 / T.card)-7/16 ≤ extra T.card := le_max_right _ _
+  have save : (7/4*(min (T.card:ℝ) 2 / T.card)-7/16)*(side p (parity v)-p v) +
+      7/16*(side p (!(parity v))-y) ≤ extra T.card*(1-p v-y) := by
     refine (add_le_add (mul_le_mul_of_nonneg_right e2 (sub_nonneg.mpr hs))
       (mul_le_mul_of_nonneg_right e1 (sub_nonneg.mpr hyb))).trans_eq ?_
     rw [← mul_add]
     congr 1
     linarith only [hm]
   rw [pot_eq _ (parity v), pot_eq p (parity v),a,b,effect p v T hv (fun _ x => F x)]
-  have z := cubic_sum p T hdp (p v) (h0 v)
-  dsimp only at z
+  rw [F_zero]
+  have z := spline_sum p T hd hn (p v) (h0 v)
   have c := cap T.card hd hn (p v) y (h0 v) hq hy
   have g := change_pair p v T hv hdp h0 hT
-  unfold y at save
-  unfold y at eq c
-  linarith only [eq,z,c,g,mul_le_mul_of_nonneg_left save (h0 v)]
-
+  unfold y at save c
+  linarith only [z,c,g,mul_le_mul_of_nonneg_left save (h0 v)]
 
 end
-end AdjWalk
+end SplineWalk
 
-namespace AdjWalk
+namespace SplineWalk
 open Finset Bio.RandomEdgeAUSO SuffixAUSO
 noncomputable section
 
@@ -1828,7 +1841,7 @@ theorem terminal {n : ℕ} (O : AUSO n) (p : Cube n → ℝ) (hp : ∑ u, p u = 
     unfold side
     rw [hsum (fun u x => if parity u = b then x else 0) (by simp),h1]
   unfold pot
-  rw [hsum (fun u x => x * expSteps O u) (by simp),hsum (fun _ x => F x) (by simp [F]),
+  rw [hsum (fun u x => x * expSteps O u) (by simp),hsum (fun _ x => F x) (by simp),
     h1,he,hpair,hside,hside]
   cases parity (globalSink O) <;> simp
 
@@ -1899,9 +1912,9 @@ theorem sweep {n : ℕ} (O : AUSO n) (hn : n ≤ 6) (S : Finset (Cube n))
     linarith only [step,bills,z]
 
 end
-end AdjWalk
+end SplineWalk
 
-namespace AdjWalk
+namespace SplineWalk
 open Finset Bio.RandomEdgeAUSO SuffixAUSO
 noncomputable section
 
@@ -1948,7 +1961,7 @@ theorem after_start {n : ℕ} (O : AUSO n) (hn : n ≤ 6)
   have hpot : pot p = (outIdx O v).card * F (1/((outIdx O v).card:ℝ)) := by
     rw [pot_eq p (parity v),hpair,hside,mul_zero,mul_zero,zero_mul,add_zero,sub_zero]
     have he (u : Cube n) : F (p u) = if u ∈ T then F (1/(T.card:ℝ)) else 0 := by
-      by_cases ht : u ∈ T <;> simp [p,ht,F]
+      by_cases ht : u ∈ T <;> simp [p,ht]
     simp_rw [he]
     rw [← sum_filter,show univ.filter (fun u => u ∈ T) = T by ext; simp,sum_const,nsmul_eq_mul]
     unfold T
@@ -1971,12 +1984,12 @@ theorem cost_mono (d n : ℕ) (hd : 1 ≤ d) (hn : d ≤ n) (hn' : n ≤ 6) :
 set_option maxHeartbeats 1400000 in
 theorem tabulate (n d : ℕ) (hn : 1 ≤ n) (hn' : n ≤ 6) (hd : 1 ≤ d) (hd' : d ≤ n) :
     (∑ i ∈ Finset.Icc 1 n, (n.choose i:ℝ)*cost i) - (cost d + ((n-d:ℕ):ℝ)*cost n) +
-      1 + d*F (1/(d:ℝ)) - F 1 ≤ (1696/1000:ℝ)^n := by
+      1 + d*F (1/(d:ℝ)) - F 1 ≤ (27/16:ℝ)^n := by
   interval_cases n <;> interval_cases d <;>
-    norm_num [Finset.sum_Icc_succ_top, Nat.choose, cost, F]
+    norm_num [Finset.sum_Icc_succ_top, Nat.choose, cost, F, hinge, max_def]
 
 theorem small {n : ℕ} (O : AUSO n) (hn : n ≤ 6) (v : Cube n) :
-    expSteps O v ≤ (1696/1000:ℝ)^n := by
+    expSteps O v ≤ (27/16:ℝ)^n := by
   classical
   by_cases hd : (outIdx O v).card = 0
   · rw [expSteps_eq_zero_of_card_zero O hd]
@@ -2057,7 +2070,7 @@ theorem small {n : ℕ} (O : AUSO n) (hn : n ≤ 6) (v : Cube n) :
   linarith only [total,step,t,group,hsaved]
 
 end
-end AdjWalk
+end SplineWalk
 
 /-!
 Quadratic entropy correction for Random-Edge by @jamesl34j.
@@ -2750,7 +2763,7 @@ theorem middle_bound {n : ℕ} (O : AUSO n) (v : Cube n) (hn : 6 ≤ n) (hu : n 
   ring
 
 theorem small_numbers (n : ℕ) (hl : 1 ≤ n) (hu : n ≤ 5) :
-    (1696/1000:ℝ)^n ≤ log 2 * exp 2 / 5 * ((n:ℝ)+199/200) * (5/4:ℝ)^n := by
+    (27/16:ℝ)^n ≤ log 2 * exp 2 / 5 * ((n:ℝ)+199/200) * (5/4:ℝ)^n := by
   have e2 : 7.389 ≤ exp 2 := by
     rw [show (2:ℝ) = 1+1 by norm_num, exp_add]
     nlinarith only [exp_one_gt_d9]
@@ -2772,15 +2785,40 @@ theorem all_dimensions {n : ℕ} (O : AUSO n) (v : Cube n) :
     norm_num at a
     have l := log_pos (by norm_num : (1:ℝ) < 2)
     exact a.trans (by positivity)
-  exact (AdjWalk.small O (by omega) v).trans (small_numbers n (by omega) (by omega))
+  exact (SplineWalk.small O (by omega) v).trans (small_numbers n (by omega) (by omega))
 
 end TiltNumbers
 
 namespace TiltNumbers
 open Real TiltEdge Bio.RandomEdgeAUSO
 
-theorem growth (n : ℕ) (hn : 7 ≤ n) :
-    log 2 * exp 2 / 5 * ((n:ℝ)+199/200) * (5/4:ℝ)^n ≤ (1696/1000:ℝ)^n := by
+theorem seven (O : AUSO 7) (v : Cube 7) : expSteps O v ≤ (27/16:ℝ)^7 := by
+  let θ := log (1+4/7)
+  let r : ℝ := 2/5
+  have sl := admissible r le_rfl
+  have hp : 0 < slope r := by linarith only [sl]
+  have hu : slope r ≤ 0.61589 := by
+    unfold TiltEdge.slope r gain
+    linarith only [log_two_lt_d9]
+  have ht : 436/1000 ≤ θ-loss r := by
+    have z := EarlierCutoff.log_lower_cubic (4/7) (by norm_num)
+    unfold θ loss gain r
+    linarith only [z]
+  have h := TiltFlow.estimate O v θ r (by unfold r; norm_num) le_rfl sl
+  rw [show exp θ = (1:ℝ)+4/7 by unfold θ; rw [exp_log (by norm_num)]] at h
+  have e1 : exp 1 ≤ 2.7183 := by linarith only [exp_one_lt_d9]
+  have e3 : 1/6*(exp 1)^3 ≤ 3.348 := by
+    linarith only [pow_le_pow_left₀ (exp_pos _).le e1 3]
+  apply le_of_mul_le_mul_left _ (show (0:ℝ) < 436/1000 by norm_num)
+  refine le_trans (mul_le_mul_of_nonneg_right ht (SuffixAUSO.expSteps_nonneg O v)) (h.trans ?_)
+  refine le_trans (mul_le_mul_of_nonneg_left (add_le_add (add_le_add
+    (mul_le_mul_of_nonneg_right e1 (by norm_num)) (le_refl _))
+    (mul_le_mul_of_nonneg_right e3 (by norm_num))) hp.le) ?_
+  refine le_trans (mul_le_mul_of_nonneg_right hu (by norm_num)) ?_
+  norm_num
+
+theorem growth (n : ℕ) (hn : 8 ≤ n) :
+    log 2 * exp 2 / 5 * ((n:ℝ)+199/200) * (5/4:ℝ)^n ≤ (27/16:ℝ)^n := by
   induction n,hn using Nat.le_induction with
   | base =>
     have h2 : log 2 ≤ 7/10 := by linarith only [log_two_lt_d9]
@@ -2793,12 +2831,12 @@ theorem growth (n : ℕ) (hn : 7 ≤ n) :
       (by positivity)) (by positivity)) ?_
     norm_num
   | succ n hn ih =>
-    have nh : (7:ℝ) ≤ n := by exact_mod_cast hn
+    have nh : (8:ℝ) ≤ n := by exact_mod_cast hn
     have hl : 0 < log 2 := log_pos (by norm_num)
     rw [pow_succ,pow_succ]
     refine le_trans ?_ (mul_le_mul_of_nonneg_right ih (by norm_num))
     push_cast
-    have a : ((n:ℝ)+1+199/200)*(5/4) ≤ ((n:ℝ)+199/200)*(1696/1000) := by
+    have a : ((n:ℝ)+1+199/200)*(5/4) ≤ ((n:ℝ)+199/200)*(27/16) := by
       linarith only [nh]
     linarith only [mul_le_mul_of_nonneg_left a
       (show (0:ℝ) ≤ log 2 * exp 2 / 5 * (5/4:ℝ)^n by positivity)]
@@ -2809,13 +2847,16 @@ namespace TiltNumbers
 open Real Bio.RandomEdgeAUSO
 
 theorem uniform {n : ℕ} (O : AUSO n) (v : Cube n) :
-    expSteps O v ≤ (1696/1000:ℝ)^n := by
+    expSteps O v ≤ (27/16:ℝ)^n := by
   by_cases h : n ≤ 6
-  · exact AdjWalk.small O h v
+  · exact SplineWalk.small O h v
+  by_cases h7 : n = 7
+  · subst n
+    exact seven O v
   exact (all_dimensions O v).trans (growth n (by omega))
 
 theorem both {n : ℕ} (O : AUSO n) (v : Cube n) :
-    expSteps O v ≤ min ((1696/1000:ℝ)^n)
+    expSteps O v ≤ min ((27/16:ℝ)^n)
       (log 2 * exp 2 / 5 * ((n:ℝ)+199/200) * (5/4:ℝ)^n) :=
   le_min (uniform O v) (all_dimensions O v)
 
@@ -2823,5 +2864,5 @@ end TiltNumbers
 
 theorem Bio.random_edge_auso_semismooth_fitness_landscape.proof :
     type_of% @Bio.random_edge_auso_semismooth_fitness_landscape.statement :=
-  Or.inr ⟨(1696:ℝ)/1000, by norm_num, by norm_num,
+  Or.inr ⟨(27:ℝ)/16, by norm_num, by norm_num,
     fun _ O v => (TiltNumbers.both O v).trans (min_le_left _ _)⟩
