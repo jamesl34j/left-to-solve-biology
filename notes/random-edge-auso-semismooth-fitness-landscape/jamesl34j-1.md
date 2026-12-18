@@ -1,6 +1,6 @@
 # Random-Edge upper bounds from overlapping suffixes
 
-**Update.** [Comparison with a reference walk](#comparing-an-arbitrary-walk-with-a-structured-reference) allows deviations from the ordering hypothesis. See [ordered blocks](#ordered-blocks-of-coordinates) for a bound in terms of coordinate dependencies. The [current Lean proof](https://github.com/lefttosolve-bio/left-to-solve-biology/pull/696/commits/84714583ac2386a1e44bb27e586b811a654e4436) gives a uniform base of 1.696. The [standalone board lemmas](#standalone-board-lemmas) require only Mathlib and statement #12. The [December 16 proof](https://github.com/lefttosolve-bio/left-to-solve-biology/pull/696/commits/546db78e46fca4ca80dab7a91c63cfd7e0efbd16) gives a 1.729 base. The [distribution section](#updated-proof-and-the-full-distribution-of-walk-lengths) derives probability and moment bounds from this version. The [face argument](#restricting-to-faces-with-and-without-exits) gives bounds in the number of free coordinates. Earlier sections record the original method.
+**Update.** [Reference test](#a-test-that-uses-the-reference-walk) uses expected discrepancy under the simpler rule. [Comparison with a reference walk](#comparing-an-arbitrary-walk-with-a-structured-reference) allows deviations from the ordering hypothesis. See [ordered blocks](#ordered-blocks-of-coordinates) for a bound in terms of coordinate dependencies. The [current Lean proof](https://github.com/lefttosolve-bio/left-to-solve-biology/pull/696/commits/84714583ac2386a1e44bb27e586b811a654e4436) gives a uniform base of 1.696. The [standalone board lemmas](#standalone-board-lemmas) require only Mathlib and statement #12. The [December 16 proof](https://github.com/lefttosolve-bio/left-to-solve-biology/pull/696/commits/546db78e46fca4ca80dab7a91c63cfd7e0efbd16) gives a 1.729 base. The [distribution section](#updated-proof-and-the-full-distribution-of-walk-lengths) derives probability and moment bounds from this version. The [face argument](#restricting-to-faces-with-and-without-exits) gives bounds in the number of free coordinates. Earlier sections record the original method.
 
 
 This research note gives an argument for the all-dimension bound (177/100)^n and an asymptotic upper bound with leading term (e² ln 2 / 5) n (5/4)^n. The problem of subexponential growth remains open.
@@ -2956,3 +2956,255 @@ end WalkCompare
 #print axioms WalkCompare.perturb_ordered
 #print axioms WalkCompare.perturb_singletons
 ```
+
+## A test that uses the reference walk
+
+This continues WalkCompare. Save the Lean block as ReferenceWalk.lean. Keep the reference orientation P and the discrepancy d as above. Evaluate the finite recursion
+
+    R(v) = d(v) + average over P-successors w of R(w),
+
+taking an empty average as zero. In particular a discrepancy at the P sink counts. The expected total discrepancy under P, starting at v, equals R(v). The computation involves O only through its local direction flags.
+
+If R(v) <= a < 1 for all vertices and E_P <= M everywhere, then
+
+    E_O(v) <= E_P(v) + (M+1) R(v)/(1-a)
+    E_O(v) + 1 <= (M+1)/(1-a).
+
+To see this, replacing the P average of R by the O average adds at most a d(v). Thus R/(1-a) pays for d at every step under O in conditional expectation. WalkCompare.in_expectation gives the first bound via WalkCompare.by_reference. WalkCompare.test gives the second. A change at the P sink that makes it a nonsink forces R >= 1 there, so this test correctly fails in that case. The previous comparison theorem still applies.
+
+For a small independent check I used the orientation that clears one set bit at a time as P. Exact rational enumeration of all 728 AUSOs in dimension three found 30 other orientations satisfying the strict test. Among these the largest maximum of R was 8/9. The example checker follows the Lean block and runs with Python 3.10 or later with assertions enabled.
+
+```lean
+import WalkCompare
+
+/- A perturbation test using only averages along a reference walk. -/
+namespace WalkCompare
+open Finset Bio.RandomEdgeAUSO SuffixAUSO
+noncomputable section
+variable {n : ℕ} (O P : AUSO n)
+
+def avg (v : Cube n) (f : Cube n → ℝ) :=
+  ∑ i, prob O v i * f (flipAt v i)
+
+theorem avg_compare (v : Cube n) (f : Cube n → ℝ) (a : ℝ)
+    (hf : ∀ w, 0 ≤ f w) (ha : ∀ w, f w ≤ a) :
+    avg O v f ≤ avg P v f + a * discrepancy O P v := by
+  have z : avg O v f - avg P v f ≤ a * discrepancy O P v := by
+    unfold avg discrepancy
+    rw [← sum_sub_distrib,mul_sum]
+    apply sum_le_sum
+    intro i _
+    rw [← sub_mul,mul_comm a]
+    exact mul_le_mul (le_max_left _ _) (ha _) (hf _) (le_max_right _ _)
+  linarith only [z]
+
+theorem super_bound (f : Cube n → ℝ) (hf : ∀ w, 0 ≤ f w)
+    (pay : ∀ w, (outIdx O w).card ≠ 0 → 1 + avg O w f ≤ f w) (v : Cube n) :
+    expSteps O v ≤ f v := by
+  suffices h : ∀ k : ℕ, ∀ u, 2^n - O.rank u = k → expSteps O u ≤ f u from h _ _ rfl
+  intro k
+  induction k using Nat.strong_induction_on with
+  | h k ih =>
+    intro u hu
+    by_cases hd : (outIdx O u).card = 0
+    · rw [expSteps_eq_zero_of_card_zero O hd]
+      exact hf _
+    rw [recurse O u hd]
+    refine le_trans (add_le_add le_rfl ?_) (pay u hd)
+    unfold avg
+    apply sum_le_sum
+    intro i _
+    by_cases hi : i ∈ outIdx O u
+    · have inc := O.rank_mono u i ((mem_outIdx_iff O _ _).mp hi)
+      have top := O.rank_lt (flipAt u i)
+      exact mul_le_mul_of_nonneg_left (ih (2^n-O.rank (flipAt u i)) (by omega) _ rfl)
+        (prob_nonneg _ _ _)
+    simp [prob,hi]
+
+/-- An average, rather than a bound for each possible next move, suffices. -/
+theorem in_expectation (M : ℝ) (hM : 0 ≤ M) (hP : ∀ w, expSteps P w ≤ M)
+    (A : Cube n → ℝ) (hA : ∀ w, 0 ≤ A w)
+    (step : ∀ w, (outIdx O w).card ≠ 0 → discrepancy O P w + avg O w A ≤ A w)
+    (v : Cube n) : expSteps O v ≤ expSteps P v + (M+1) * A v := by
+  have c : 0 ≤ M+1 := by linarith
+  apply super_bound O (fun u => expSteps P u + (M+1)*A u)
+    (fun u => add_nonneg (expSteps_nonneg _ _) (mul_nonneg c (hA u))) _ v
+  intro w hd
+  have eq : avg O w (fun u => expSteps P u + (M+1)*A u) =
+      avg O w (expSteps P) + (M+1)*avg O w A := by
+    unfold avg
+    rw [mul_sum,← sum_add_distrib]
+    exact sum_congr rfl fun i _ => by ring
+  have z : 1 + avg O w (expSteps P) ≤ expSteps P w + (M+1)*discrepancy O P w :=
+    local_compare O P w hd M hP
+  rw [eq]
+  linarith only [z,mul_le_mul_of_nonneg_left (step w hd) c]
+
+/-- If reference averages give a uniformly subunit expected discrepancy,
+then a rescaling gives a bound under the perturbed walk. -/
+theorem by_reference (M : ℝ) (hM : 0 ≤ M) (hP : ∀ w, expSteps P w ≤ M)
+    (R : Cube n → ℝ) (hR : ∀ w, 0 ≤ R w)
+    (step : ∀ w, discrepancy O P w + avg P w R ≤ R w)
+    (a : ℝ) (ha : a < 1) (hu : ∀ w, R w ≤ a)
+    (v : Cube n) : expSteps O v ≤ expSteps P v + (M+1)*(R v / (1-a)) := by
+  have pos : 0 < 1-a := sub_pos.mpr ha
+  apply in_expectation O P M hM hP (fun u => R u / (1-a))
+    (fun u => div_nonneg (hR _) pos.le) _ v
+  intro w _
+  have eq : avg O w (fun u => R u / (1-a)) = avg O w R / (1-a) := by
+    unfold avg
+    rw [sum_div]
+    exact sum_congr rfl fun i _ => by ring
+  rw [eq,← le_sub_iff_add_le,← sub_div,le_div_iff₀ pos]
+  linarith only [step w,avg_compare O P w R a hR hu]
+
+/-- Charge the local discrepancy on arrival, including the terminal vertex.
+Here the transition probabilities always come from P. -/
+def toll : ℕ → Cube n → ℝ
+  | 0, _ => 0
+  | k+1, v => discrepancy O P v + avg P v (toll k)
+
+def reference (v : Cube n) := toll O P (2^n) v
+
+theorem toll_nonneg (k : ℕ) (v : Cube n) : 0 ≤ toll O P k v := by
+  induction k generalizing v with
+  | zero => simp [toll]
+  | succ k ih =>
+    rw [toll]
+    exact add_nonneg (nonneg _ _ _) (sum_nonneg fun i _ =>
+      mul_nonneg (prob_nonneg _ _ i) (ih _))
+
+theorem stable (k : ℕ) : ∀ v, 2^n - P.rank v ≤ k →
+    toll O P (k+1) v = toll O P k v := by
+  induction k with
+  | zero =>
+    intro v _
+    have := P.rank_lt v
+    omega
+  | succ k ih =>
+    intro v h
+    rw [toll]
+    conv_rhs => rw [toll]
+    congr 1
+    unfold avg
+    apply sum_congr rfl
+    intro i _
+    by_cases hi : i ∈ outIdx P v
+    · have inc := P.rank_mono v i ((mem_outIdx_iff P _ _).mp hi)
+      rw [ih _ (by omega)]
+    simp [prob,hi]
+
+theorem reference_eq (v : Cube n) :
+    discrepancy O P v + avg P v (reference O P) = reference O P v := by
+  have z := stable O P (2^n) v (Nat.sub_le _ _)
+  rw [toll] at z
+  exact z
+
+theorem test (M : ℝ) (hM : 0 ≤ M) (hP : ∀ w, expSteps P w ≤ M)
+    (a : ℝ) (ha : a < 1) (hu : ∀ w, reference O P w ≤ a)
+    (v : Cube n) : expSteps O v + 1 ≤ (M+1) / (1-a) := by
+  have b := by_reference O P M hM hP (reference O P) (toll_nonneg O P _)
+    (fun w => (reference_eq O P w).le) a ha hu v
+  have pos : 0 < 1-a := sub_pos.mpr ha
+  have u := mul_le_mul_of_nonneg_left (div_le_div_of_nonneg_right (hu v) pos.le)
+    (show 0 ≤ M+1 by positivity)
+  have ident : M + (M+1)*(a/(1-a)) + 1 = (M+1)/(1-a) := by field_simp; ring
+  linarith only [u,b,hP v,ident]
+
+end
+end WalkCompare
+#print axioms WalkCompare.avg_compare
+#print axioms WalkCompare.super_bound
+#print axioms WalkCompare.in_expectation
+#print axioms WalkCompare.by_reference
+#print axioms WalkCompare.reference_eq
+#print axioms WalkCompare.test
+```
+
+~~~python
+"""Exhaustive independent checks of the finite cube examples. Python 3.10+."""
+from fractions import Fraction as Q
+from itertools import product
+from math import comb
+
+if not __debug__: raise RuntimeError('assertions required')
+
+def face_list(n):
+    # Each coordinate is either free, fixed at zero, or fixed at one.
+    for face in product((None, 0, 1), repeat=n):
+        yield {v for v in range(1 << n)
+               if all(b is None or b == ((v >> j) & 1)
+                      for j, b in enumerate(face))}
+
+def orientations(n):
+    V = range(1 << n)
+    faces = list(face_list(n))
+    edges = [(v, v ^ (1 << i)) for v in V for i in range(n)
+             if v < (v ^ (1 << i))]
+    for mask in range(1 << len(edges)):
+        out = [set() for _ in V]
+        for j, (u, v) in enumerate(edges):
+            if (mask >> j) & 1:
+                u, v = v, u
+            out[u].add(v)
+        if not all(sum(not (out[u] & face) for u in face) == 1
+                   for face in faces):
+            continue
+        # Remove a sink of the remaining graph. A cycle prevents completion.
+        todo = set(V)
+        reverse = []
+        while todo:
+            u = next((w for w in sorted(todo) if not (out[w] & todo)), None)
+            if u is None:
+                break
+            todo.remove(u)
+            reverse.append(u)
+        if not todo:
+            yield mask, out, reverse
+
+
+def expectation(out, reverse, charges):
+    values = {}
+    for u in reverse:
+        values[u] = charges[u]
+        if out[u]:
+            values[u] += sum(values[w] for w in out[u]) / len(out[u])
+    return values
+
+def verify(n):
+    V = range(1 << n)
+    reference = [{u ^ (1 << i) for i in range(n) if u & (1 << i)} for u in V]
+    order = sorted(V, key=int.bit_count)
+    P = expectation(reference, order, [Q(bool(r)) for r in reference])
+    assert all(P[u] == u.bit_count() for u in V)
+    total = hits = base = 0
+    worst = Q(0)
+    for mask, out, rev in orientations(n):
+        E = expectation(out, rev, [Q(bool(r)) for r in out])
+        total += 1
+        assert max(E.values()) <= Q(1696,1000)**n
+        delta = [Q(1)-Q(len(out[u] & reference[u]),max(len(out[u]),len(reference[u])))
+                 if out[u] else Q(0) for u in V]
+        assert all(0 <= d <= 1 for d in delta)
+        actual = expectation(out, rev, delta)
+        ref = expectation(reference, order, delta)
+        a = max(ref.values())
+        for v in V:
+            budget = sum(delta[w] for w in V if rev.index(w) <= rev.index(v))
+            assert actual[v] <= budget
+            assert E[v] <= P[v] + (n+1)*actual[v]
+            assert E[v] <= P[v] + (n+1)*budget
+        if a < 1:
+            if a: hits += 1
+            else: base += 1
+            worst = max(a,worst)
+            for v in V:
+                assert E[v] <= P[v] + (n+1)*ref[v]/(1-a)
+                assert E[v]+1 <= (n+1)/(1-a)
+    assert base == 1
+    print("n",n,"AUSOs",total,"nonidentical with a < 1",hits,"largest a < 1",worst)
+
+for n in range(4):
+    verify(n)
+print("PASS")
+~~~
