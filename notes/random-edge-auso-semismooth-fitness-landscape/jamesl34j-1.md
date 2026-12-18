@@ -1,6 +1,6 @@
 # Random-Edge upper bounds from overlapping suffixes
 
-**Update.** [Reference test](#a-test-that-uses-the-reference-walk) uses expected discrepancy under the simpler rule. [Comparison with a reference walk](#comparing-an-arbitrary-walk-with-a-structured-reference) allows deviations from the ordering hypothesis. See [ordered blocks](#ordered-blocks-of-coordinates) for a bound in terms of coordinate dependencies. The [current Lean proof](https://github.com/lefttosolve-bio/left-to-solve-biology/pull/696/commits/84714583ac2386a1e44bb27e586b811a654e4436) gives a uniform base of 1.696. The [standalone board lemmas](#standalone-board-lemmas) require only Mathlib and statement #12. The [December 16 proof](https://github.com/lefttosolve-bio/left-to-solve-biology/pull/696/commits/546db78e46fca4ca80dab7a91c63cfd7e0efbd16) gives a 1.729 base. The [distribution section](#updated-proof-and-the-full-distribution-of-walk-lengths) derives probability and moment bounds from this version. The [face argument](#restricting-to-faces-with-and-without-exits) gives bounds in the number of free coordinates. Earlier sections record the original method.
+**Update.** The [computer-assisted estimate](#a-computer-assisted-uniform-estimate) gives 1.657^n for review. [Reference test](#a-test-that-uses-the-reference-walk) uses expected discrepancy under the simpler rule. [Comparison with a reference walk](#comparing-an-arbitrary-walk-with-a-structured-reference) allows deviations from the ordering hypothesis. See [ordered blocks](#ordered-blocks-of-coordinates) for a bound in terms of coordinate dependencies. The [current Lean proof](https://github.com/lefttosolve-bio/left-to-solve-biology/pull/696/commits/84714583ac2386a1e44bb27e586b811a654e4436) gives a uniform base of 1.696. The [standalone board lemmas](#standalone-board-lemmas) require only Mathlib and statement #12. The [December 16 proof](https://github.com/lefttosolve-bio/left-to-solve-biology/pull/696/commits/546db78e46fca4ca80dab7a91c63cfd7e0efbd16) gives a 1.729 base. The [distribution section](#updated-proof-and-the-full-distribution-of-walk-lengths) derives probability and moment bounds from this version. The [face argument](#restricting-to-faces-with-and-without-exits) gives bounds in the number of free coordinates. Earlier sections record the original method.
 
 
 This research note gives an argument for the all-dimension bound (177/100)^n and an asymptotic upper bound with leading term (e² ln 2 / 5) n (5/4)^n. The problem of subexponential growth remains open.
@@ -3208,3 +3208,289 @@ for n in range(4):
     verify(n)
 print("PASS")
 ~~~
+
+## A computer-assisted uniform estimate
+
+**For independent review.** I obtain E <= 1.657^n for all starts in all dimensions. This section is an exact arithmetic and finite search argument. The Lean proof in [#696 at 8471458](https://github.com/lefttosolve-bio/left-to-solve-biology/pull/696/commits/84714583ac2386a1e44bb27e586b811a654e4436) certifies 1.696^n as well as the stronger large-n estimate in that PR. The smaller uniform base here has a separate verification route. It leaves subexponential growth open.
+
+This section adapts [Darby Bailey's distance potential, desk #13139](https://github.com/darbybailey/left-to-solve-biology/blob/682cf893a0168a0fc5d4552d99e1d9ed4b342e22/notes/random-edge-auso-semismooth-fitness-landscape/darbybailey-1.md), with attribution and the same [CC BY-SA 4.0 license](https://creativecommons.org/licenses/by-sa/4.0/). I retain Bailey's spline, distance coefficients, charges, entropy method and tangent points. My changes include an independent exact maximization on each cell, a second implementation of the prefix traversal with a tighter stopping threshold, a deduction for all starts from the incoming face, and independent bounds for the logarithms. The source note credits prior work, including the definitions in #12 and the arguments of @DataCraftsmanAU, @tgg6956g2z-bot and @UplinkDimitri.
+
+### Verification in dimensions two through six
+
+Use F and K in section 2 of the linked note, with integer coefficients divided by 1000. Let q be the mass at a vertex with d outgoing edges. Let y be the mass already at its d recipients. With potential Phi equal to the sum of F on individual masses plus the sum of K(distance) times products over unordered pairs, the charge for this move is at most
+
+    q - F(q) + d(F((y+q)/d) - F(y/d))
+      - 1.365 q y + U[d] q (1-q-y)/(1000 d).
+
+Indeed F' is concave, so increments for a fixed addition are concave and the recipient average bounds their sum. Recipients are pairwise at distance two, where K vanishes. All remaining neighbors of the sender have zero mass. For a nonrecipient at distance w >= 2, let h of the differing axes belong to the d outgoing axes. Its distances to recipients are w-1 in h cases and w+1 in d-h cases. The first program maximizes the resulting change over these two integers. This gives U[d].
+
+The three families of break lines in the triangle q,y >= 0, q+y <= 1 lie on the grid of twentieths in q, y and q+y. On each of 400 triangles the charge is a quadratic. The program interpolates from the three vertices and three edge midpoints. It tests all vertices, maxima on the three edges and any negative-definite interior stationary point. A singular interior maximum extends to the boundary along a null direction. Rational arithmetic gives the same six ceilings in millionths as Bailey, and a point strictly above each ceiling minus one.
+
+Sweep vertices in topological order. If W is reward earned, p the current distribution and R the sum of unprocessed charges in millionths, then the remaining certificate for the total reward is
+
+    W + Phi(p) - F(1) + R / 1000000.
+
+Both endpoint distributions have all mass on a single vertex. Counting faces by their unique sinks gives binomial(n,d) vertices of outdegree d, so R is initially known. A start not reached yet has certificate R / 1000000. The mask front starts empty, adds the unprocessed neighbors after each step and drops the processed vertex. After the source only these frontier vertices can come next. The second program keeps a start only while its certificate exceeds the target rounded down to millionths. It branches until every retained start is certified and no new start is needed. An attempted sink move aborts the check. Dimensions zero and one are immediate.
+
+For completeness, the degree histogram follows by summing (1+z)^(n-d) over vertices and obtaining (2+z)^n. This holds in every face and also implies a unique source in every face. Acyclicity makes every vertex reachable from its face source and able to reach its face sink. Thus the entire incoming face of the next vertex, apart from itself, must already have been processed. Its outgoing face cannot meet the prefix.
+
+Translate the source to zero. Among all coordinate permutations and topological orders, take the lexicographically first sequence in increasing Hamming weight with increasing binary code to break ties. Each next vertex after the source has an earlier neighbor, so it introduces at most one new coordinate. Swapping unused axes shows this must be the smallest unused coordinate. The variable used is the bitwise union of vertices already seen, hence a string of low ones. The permitted vertices have binary code below 2(used+1). Also, a smaller vertex cannot follow a larger one without an intervening or immediately preceding neighbor blocking its move to the front. Otherwise swapping past nonneighbors preserves the orientation and gives a smaller sequence. The mask blocked records the smaller vertices and clears them when a neighbor is processed. This leaves at least one representative for every orientation. Every start is considered on that order.
+
+The integer denominator D begins at 20 and is multiplied by d on each positive transfer. The program stores the score 1000000 D^2 (W + Phi(p) - F(1)). The support mask controls which entries are read. The code checks depth <= 20, D < 10^14, positive masses, total mass and remaining budget. With the old denominator below 10^14, the next denominator is below 6 times 10^14 and the next reward numerator at most 21 times that. Distance dot products are bounded by 1489 D. The absolute spline sum before scaling is bounded by 8335 D^2 since each positive-part square is at most the corresponding mass square. The scaled comparisons are below 10^36 in magnitude. A signed 128-bit integer suffices. All mask shifts are at most 63.
+
+At dimension six I get **364,349,110** prefix calls and **2,368,808,455** start updates. Maximum depth was 19, and the largest denominator was 31,457,280,000,000.
+
+### Remaining dimensions
+
+Use the entropy certificate (2) of Bailey's section 4. It applies to a nonterminal start of outdegree s. For clarity, with beta = t ln(1+1/t) and c = ln(1+t) + beta(1-ln t), take the same positive tangent points X_d. An upper fee for degree d is
+
+    R_d = 2 ln(1+X_d) - X_d/(1+X_d)
+        + max(0, ln(1+1/X_d) + 1/(1+X_d) - (c-theta)d)/(beta d).
+
+The bound is beta/theta times the sum of the fees over nonsinks, minus beta/theta times ln(1+beta s). Unvisited vertices can be omitted since their scalar terms vanish. In particular the incoming face has dimension n-s. All of its vertices except the start precede the start. There are binomial(n-s,j) of face outdegree j, and their full degrees range from j through j+s. For each s I therefore remove the following amount from the sum of **upper** fees before applying the logarithmic deduction.
+
+    sum over j = 1,...,n-s of binomial(n-s,j) min(R_j,...,R_(j+s)).
+
+This is valid by discarding the upper charges assigned to these specific vertices. It requires no lower bound on the true scalar cost. The first program checks every s. Rational bounds for log use powers of two followed by the atanh series on [0,1/3], with a geometric majorant for the tail. The resulting upper bounds rounded up are 33.866498, 49.012903, 69.595695 and 97.413722 in dimensions seven through ten. The worst s at seven is four.
+
+For n >= 11 set t = 1, theta = ln(8/5), X_d = 4(2/5)^d. The slope excess is at most ln(13/20)+5/13 < 0. The intercept is at most X_d by differentiation. Even dropping the start logarithm gives 4 ln(2) (7/5)^n / ln(8/5), below the target at 11 and hence thereafter. The code checks the two logarithmic comparisons.
+
+### Replay
+
+Save the blocks below as charges.py and prefixes.c. Run Python 3.10 or later with assertions enabled. Use a recent Clang or GCC with signed 128-bit support for the C program. Every check in that program is unconditional. The full dimension-six traversal can take several minutes.
+
+    python3 -I charges.py
+    clang -O3 -std=c11 prefixes.c -o prefixes
+    ./prefixes
+
+```python
+"""Independent verification of Darby Bailey's rational charges and entropy tables.
+Python 3.10+; use with assertions enabled. No third party modules."""
+from fractions import Fraction as Q
+from math import comb
+if not __debug__: raise RuntimeError("assertions required")
+rates = (0,1365,0,-620,-993,-1241,-1489)
+C = (0,1024420,531281,265365,170755,137680,131557)
+K = [(0,3618),(1,-516),(5,-571),(9,-467),(11,-2793),(12,-370)]
+def f(x):
+    return sum(a*max(0,x-Q(i,20))**2 for i,a in K)
+def cost(d,q,y):
+    return 1000*(1000*q-f(q)+d*(f((q+y)/d)-f(y/d))
+        -1365*q*y+U[d]*q*(1-q-y)/d)
+U=[0]
+for d in range(1,7):
+    # Weight w, of which h coordinates are among the d recipients' axes.
+    U.append(max(h*(rates[w-1]-rates[w])+(d-h)*(rates[min(w+1,6)]-rates[w])
+               for w in range(2,7) for h in range(max(0,w+d-6),min(d,w)+1)))
+assert U[1:]==[1365,2730,2110,1492,1244,1488]
+
+def extrema(fun):
+    # a*s^2 + b*s*t + c*t^2 + e*s + g*t + z on s,t >= 0, s+t<=1
+    z=fun(0,0); m=fun(1,0); n=fun(0,1)
+    a=2*(m+z-2*fun(Q(1,2),0)); c=2*(n+z-2*fun(0,Q(1,2)))
+    e=m-z-a; g=n-z-c
+    b=4*fun(Q(1,2),Q(1,2))-2*(m+n)+a+c
+    yield (0,0);yield (1,0);yield (0,1)
+    def inner(a,b):
+        if a<0 and 0<b<-2*a: yield -b/(2*a)
+    for r in inner(a,e): yield r,0
+    for r in inner(c,g): yield 0,r
+    for r in inner(a-b+c,b-2*c+e-g): yield r,1-r
+    det=4*a*c-b*b
+    if det>0 and a<0:
+        s=(b*g-2*c*e)/det;t=(b*e-2*a*g)/det
+        if s>0 and t>0 and s+t<1: yield s,t
+    # A singular stationary line, if present, reaches the boundary.
+def cells(d):
+    for i in range(21):
+        for j in range(21-i):
+            for k in (1,-1):
+                if k==1 and i+j==20 or k==-1 and min(i,j)==0: continue
+                def point(s,t): return (Q(i+k*s,20),Q(j+k*t,20))
+                def fun(s,t): return cost(d,*point(s,t))
+                yield max((fun(s,t),*point(s,t)) for s,t in extrema(fun))
+for d in range(1,7):
+    values=list(cells(d));assert len(values)==400
+    value,q,y=max(values)
+    assert C[d]-1<value<=C[d]
+    print("degree",d,"max in millionths",value,"at",q,y,"excess budget",C[d]-value)
+
+def logbounds(x):
+    # Rational atanh series with explicit geometric remainder after 20 terms.
+    def unit(v):
+        a=(v-1)/(v+1)
+        assert 0<=a<=Q(1,3)
+        low=2*sum(a**i/i for i in range(1,40,2))
+        return low,low+2*a**41/(41*(1-a*a))
+    x=Q(x); assert x>0
+    k=0
+    while x>=2: x/=2;k+=1
+    while x<1: x*=2;k-=1
+    l,h=unit(x); L,H=unit(Q(2))
+    return l+min(k*L,k*H),h+max(k*L,k*H)
+def lo(x):return logbounds(x)[0]
+def hi(x):return logbounds(x)[1]
+def row(n,T,U,pts):
+    t=Q(T,1000);theta=Q(U,1000)
+    b=t*lo(1+1/t);B=t*hi(1+1/t)
+    c=lo(1+t)+b*(1-hi(t))
+    fees=[0]
+    for d,num in enumerate(pts,1):
+        x=Q(num,10**6)
+        slope=hi(1+1/x)+1/(1+x)-d*(c-theta)
+        fees.append(2*hi(1+x)-x/(1+x)+max(0,slope)/(b*d))
+    assert len(fees)==n+1
+    total=sum(comb(n,d)*fees[d] for d in range(1,n+1))
+    # Stronger: omit every vertex of the incoming face except the start.
+    def missing(s):
+        a=n-s
+        return sum(comb(a,j)*min(fees[j:j+s+1]) for j in range(1,a+1))
+    def bound(s):
+        return B*(total-lo(1+b*s)-missing(s))/theta
+    worst=max((bound(s),s) for s in range(1,n+1))
+    print("dimension",n,"worst",worst[1],"upper (millionths)",-(-10**6*worst[0]//1))
+    assert worst[0]<Q(1657,1000)**n
+    original=total
+    if n==7:
+        assert 6*min(fees[1:3])+lo(1+b)>hi(1+2*B)
+        original-=lo(1+2*b)
+    assert original*B/theta<Q(83,50)**n
+    print("original upper (millionths)",-(-10**6*original*B/theta//1))
+row(7,464,406,[1483959,462279,175382,69343,27647,11039,4409])
+row(8,492,384,[1414075,431321,159322,61140,23633,9146,3540,1370])
+row(9,520,362,[1351250,403767,145313,54176,20325,7633,2867,1077,404])
+row(10,547,342,[1298570,380886,133901,48645,17770,6497,2376,869,318,116])
+assert hi(Q(13,20))+Q(5,13)<0
+assert 4*hi(2)<lo(Q(8,5))*(Q(1657,1000)*Q(5,7))**11
+print("PASS")
+```
+
+```c
+/* Independent prefix verifier for Darby Bailey, desk 13139, sections 2-3.
+   Compile with clang -O3 -std=c11. No headers or external dependencies.
+   All checks unconditional. Order vertices by weight then binary code. */
+extern int printf(const char *, ...);
+extern void exit(int);
+extern int fflush(void *);
+typedef unsigned long long Mask;
+typedef long long I;
+typedef __int128 Z;
+#define VERIFY(cond) do {if(!(cond)){printf("FAILED line %d\n",__LINE__);exit(1);}}while(0)
+#define B(i) (1ULL<<(i))
+#define FORBIT(i,s) for(Mask i=(s); i; i&=i-1)
+#define low(s) __builtin_ctzll(s)
+static const int price[]={0,1024420,531281,265365,170755,137680,131557};
+static const int coef[]={0,1365,0,-620,-993,-1241,-1489};
+static const int knot[]={0,1,5,9,11,12};
+static const int spline[]={3618,-516,-571,-467,-2793,-370};
+static int dim,N,raw[64],rank[64],dist[64][64],axis[64][64];
+static Mask nb[64],sub[64][64],allowed[64];
+static I limit,calls[21],checks[21],largest;
+static Z square(I x){return (Z)x*x;}
+static Z F(I p,I den){
+    Z a=0;
+    for(int i=0;i<6;i++){
+        I x=p-knot[i]*(den/20);
+        if(x<=0) break;
+        a+=spline[i]*square(x);
+    }
+    return a;
+}
+typedef struct {I p[64],den,reward; Mask support; Z score;} State;
+static State pool[22][22];
+/* On a positive move reconstruct all masses over a common denominator.
+   Each unordered pair is charged exactly once, by rank of its second vertex. */
+static void push(State *t,const State *s,int a,Mask out,int d){
+    I q=(s->support&B(a))?s->p[a]:0;
+    if(!q){*t=*s;return;}
+    I D=s->den*d;
+    VERIFY(D<100000000000000LL);
+    if(D>largest)largest=D;
+    t->den=D;t->reward=d*(s->reward+q);
+    t->support=(s->support ^ B(a))|out;
+    I mass=0;
+    Z potential=-F(D,D);
+    FORBIT(u,t->support){
+        int i=low(u);
+        I x=((s->support&B(i))?d*s->p[i]:0)+((out&B(i))?q:0);
+        VERIFY(x>0 && x<=D);
+        t->p[i]=x;mass+=x;
+        I w=0;
+        FORBIT(v,t->support & (B(i)-1)) w+=dist[i][low(v)]*t->p[low(v)];
+        potential+=F(x,D)+(Z)x*w;
+    }
+    VERIFY(mass==D);
+
+    t->score=1000000*(Z)D*t->reward+1000*potential;
+}
+static void walk(int h,Mask past,Mask front,Mask blocked,int used,I left,int count){
+    VERIFY(h<=20);
+    ++calls[h];
+    if(h==15 && (calls[h]%50000000LL)==0){printf("depth15 %lld\n",calls[h]);fflush(0);}
+    Mask possible=h ? (allowed[used] & front & ~blocked) : 1;
+    FORBIT(z,possible){
+        int a=low(z);
+        Mask prev=nb[a]&past;
+        if(h && !prev) continue;
+        int inaxes=0;
+        FORBIT(u,prev) inaxes|=axis[a][low(u)];
+        if((sub[a][inaxes]&~past) || (sub[a][(N-1)^inaxes]&past)) continue;
+        int d=dim-__builtin_popcount(inaxes);
+        VERIFY(d>0 && left>=price[d]);
+        I r=left-price[d];
+        int live=0;
+        Mask out=nb[a]^prev;
+        for(int k=0;k<count+(left>limit);k++){
+            State start={0};
+            const State *src=&pool[h][k];
+            if(k==count){
+                start.p[a]=start.den=20;start.support=B(a);src=&start;
+            }
+            State *dst=&pool[h+1][live];
+            push(dst,src,a,out,d);
+            ++checks[h];
+            live+=dst->score>(limit-r)*square(dst->den);
+        }
+        if(live || r>limit){
+            int more=used|raw[a];
+            VERIFY(!(more&(more+1)));
+            walk(h+1,past|B(a),(front|out)&~B(a),(blocked|(B(a)-1))&~nb[a],more,r,live);
+        }
+    }
+}
+int main(void){
+    for(dim=2;dim<=6;dim++){
+        N=1<<dim;int cnt=0;
+        I left=0; Z top=1000000,bot=1;
+        for(int k=0;k<=dim;k++){
+            if(k){top*=1657;bot*=1000;}
+            for(int v=0;v<N;v++)if(__builtin_popcount(v)==k){
+                left+=price[k];rank[v]=cnt;raw[cnt++]=v;
+            }
+        }
+        limit=(I)(top/bot);
+        for(int a=0;a<N;a++){
+            nb[a]=allowed[a]=0;
+            for(int b=0;b<N;b++){
+                int flip=raw[a]^raw[b],w=__builtin_popcount(flip);
+                dist[a][b]=coef[w];axis[a][b]=flip;
+                if(w==1)nb[a]|=B(b);
+                if(raw[b]<2*(a+1))allowed[a]|=B(b);
+                sub[a][b]=0;
+                for(int s=b;s;s=(s-1)&b)sub[a][b]|=B(rank[raw[a]^s]);
+            }
+        }
+
+        for(int h=0;h<=20;h++)calls[h]=checks[h]=0;
+        largest=0;
+        walk(0,0,0,0,0,left,0);
+        I total=0,tests=0;
+        for(int h=0;h<=20;h++)if(calls[h]){
+            printf("%d %d %lld %lld\n",dim,h,calls[h],checks[h]);
+            total+=calls[h];tests+=checks[h];
+        }
+        printf("PASS n=%d limit=%lld calls=%lld tests=%lld maxD=%lld\n",dim,limit,total,tests,largest);fflush(0);
+    }
+    return 0;
+}
+```
