@@ -3926,16 +3926,261 @@ Here missing(s) discards the other charges in the incoming face exactly as in th
 
 In dimensions eight through eleven set Z=r=1, t_a=t, and absorb the initial one into the starting term as theta/beta. The resulting bounds rounded up are 48.280367, 68.757340, 96.403682 and 133.520969. From dimension twelve use the earlier 4 ln(2) (7/5)^n / ln(8/5) estimate, checked at twelve.
 
+### Lean certificate for the reverse search
+
+TerminalTile.full in the first block below proves that a binary tree of successful corner and pair tests suffices for the whole probability simplex. A leaf uses TerminalTile.certified. An internal node uses TerminalTile.bisect. If the weights at the two ends of an edge are b_i <= b_j, assign weight 2 b_i to their midpoint and b_j - b_i to j. This puts the same point in the child replacing i. The other order gives the other child. TerminalTile.midpoint proves the quadratic identity used to update the pair tests.
+
+To match L above, take the linear coefficients a_i/10^6 and constant -F(1), diagonal matrix entries 3618/1000 and off-diagonal entries K(distance)/2000. Index the hinge losses by vertex and knot, using the five positive coefficient magnitudes divided by 1000. The theorem allows arbitrary finite index sets and real data. It checks the mathematical implication for a given tree. The C program implements the search and discards each tree after use. Its integer arithmetic, coverage of orientations and early shortcut remain separate checks.
+
 ### Replay and Lean scope
 
-Save the three blocks below as SuffixCredit.lean, arithmetic640.py and base640.c. The standalone Lean file proves the scalar step (B), its telescoping sum, the supporting tangent and the combined table bound for arbitrary sequences. It uses Mathlib alone. The entropy argument connecting the cube to that estimate and both replay programs are separate from the Lean file. The full uniform 41/25 result is offered for independent replication.
+Save the four blocks below as TerminalTile.lean, SuffixCredit.lean, arithmetic640.py and base640.c. The second standalone Lean file proves the scalar step (B), its telescoping sum, the supporting tangent and the combined table bound for arbitrary sequences. It uses Mathlib alone. The entropy argument connecting the cube to that estimate and both replay programs are separate from the Lean files. The full uniform 41/25 result is offered for independent replication.
 
 Use Lean 4.33.1 with Mathlib 0df444a3, Python 3.10+ with assertions enabled, and Clang with signed 128-bit integers. Require successful exits. At n = 6 I get 64,273,016 forward calls, 442,524,731 start updates, 247,017,786 reverse simplex tests and largest D = 1,966,080,000,000.
 
+    lake env lean -DautoImplicit=false -DrelaxedAutoImplicit=false TerminalTile.lean
     lake env lean -DautoImplicit=false -DrelaxedAutoImplicit=false SuffixCredit.lean
     python arithmetic640.py
     clang -O3 -std=c11 base640.c -o base640
     ./base640
+
+~~~lean
+import Mathlib
+
+/-! Certificate for a region in the reverse Random-Edge search.
+A tile is the set of all weighted means of its listed corners. Matrix entries
+can be signed and need not be symmetric. All computations in this file are real. -/
+namespace TerminalTile
+open Finset
+noncomputable section
+
+variable {I A H : Type} [Fintype I] [Fintype A] [Fintype H]
+
+structure Weights (I : Type) [Fintype I] where
+  w : I → ℝ
+  pos : ∀ i, 0 ≤ w i
+  total : ∑ i, w i = 1
+
+def avg (b : Weights I) (f : I → ℝ) := ∑ i, b.w i * f i
+
+theorem const_avg (b : Weights I) (c : ℝ) : avg b (fun _ => c) = c := by
+  rw [avg,← sum_mul,b.total,one_mul]
+
+theorem avg_mono (b : Weights I) {f g : I → ℝ} (h : ∀ i, f i ≤ g i) :
+    avg b f ≤ avg b g := sum_le_sum fun i _ => mul_le_mul_of_nonneg_left (h i) (b.pos i)
+
+theorem avg_sub (b : Weights I) (f g : I → ℝ) :
+    avg b (fun i => f i - g i) = avg b f - avg b g := by
+  simp [avg,mul_sub,sum_sub_distrib]
+
+theorem avg_add (b : Weights I) (f g : I → ℝ) :
+    avg b (fun i => f i + g i) = avg b f + avg b g := by
+  simp [avg,mul_add,sum_add_distrib]
+
+theorem avg_scale (b : Weights I) (r : ℝ) (f : I → ℝ) :
+    avg b (fun i => r * f i) = r * avg b f := by
+  unfold avg
+  rw [mul_sum]
+  exact sum_congr rfl fun i _ => by ring
+
+theorem avg_sum (b : Weights I) (f : I → A → ℝ) :
+    avg b (fun i => ∑ j, f i j) = ∑ j, avg b (fun i => f i j) := by
+  unfold avg
+  simp_rw [mul_sum]
+  exact sum_comm
+
+def center (b : Weights I) (v : I → A → ℝ) (a : A) := avg b (fun i => v i a)
+
+def quad (M : A → A → ℝ) (x : A → ℝ) := ∑ a, ∑ c, M a c * (x a * x c)
+
+theorem product_gap (b : Weights I) (f g : I → ℝ) :
+    avg b (fun i => avg b (fun j => (f i-f j)*(g i-g j))) =
+      2 * (avg b (fun i => f i*g i) - avg b f * avg b g) := by
+  have he (i j : I) : (f i-f j)*(g i-g j) =
+      f i*g i - f i*g j - g i*f j + f j*g j := by ring
+  simp_rw [he,avg_add,avg_sub,const_avg,avg_scale]
+  have h (c : ℝ) (u : I → ℝ) : avg b (fun i => u i * c) = c*avg b u := by
+    simp_rw [mul_comm _ c]
+    exact avg_scale b c u
+  rw [h (avg b g) f,h (avg b f) g]
+  ring
+
+theorem quad_gap (b : Weights I) (M : A → A → ℝ) (v : I → A → ℝ) :
+    avg b (fun i => avg b (fun j => quad M (v i - v j))) =
+    2 * (avg b (fun i => quad M (v i)) - quad M (center b v)) := by
+  unfold quad
+  simp only [Pi.sub_apply,avg_sum,avg_scale]
+  rw [← sum_sub_distrib,mul_sum]
+  apply sum_congr rfl
+  intro a _
+  rw [← sum_sub_distrib,mul_sum]
+  apply sum_congr rfl
+  intro c _
+  rw [product_gap b (fun i => v i a) (fun i => v i c)]
+  unfold center
+  ring
+
+def hinge (x t : ℝ) := (max (x-t) 0)^2
+
+theorem hinge_avg (b : Weights I) (f : I → ℝ) (t : ℝ) :
+    hinge (avg b f) t ≤ avg b (fun i => hinge (f i) t) := by
+  let m := max (avg b f-t) 0
+  have hm : 0 ≤ m := le_max_right _ _
+  have hl (i : I) : 2*m*(f i - t)-m^2 ≤ hinge (f i) t := by
+    unfold hinge
+    linarith only [sq_nonneg (max (f i-t) 0-m),
+      mul_le_mul_of_nonneg_left (le_max_left (f i-t) 0) hm]
+  have h := avg_mono b hl
+  rw [avg_sub,avg_scale,avg_sub,const_avg,const_avg] at h
+  refine le_trans ?_ h
+  unfold m hinge
+  rw [max_def]
+  split <;> exact le_of_eq (by ring)
+
+def linear (u p : A → ℝ) := ∑ a, u a * p a
+def loss (c t : H → ℝ) (s : H → A) (p : A → ℝ) :=
+  ∑ j, c j * hinge (p (s j)) (t j)
+
+def L (M : A → A → ℝ) (u : A → ℝ) (k : ℝ)
+    (c t : H → ℝ) (s : H → A) (p : A → ℝ) :=
+  linear u p + k + quad M p - loss c t s p
+
+theorem gap (b : Weights I) (v : I → A → ℝ)
+    (M : A → A → ℝ) (u : A → ℝ) (k : ℝ)
+    (c t : H → ℝ) (s : H → A) (hc : ∀ j, 0 ≤ c j) :
+    2 * avg b (fun i => L M u k c t s (v i)) ≤
+      2 * L M u k c t s (center b v) + avg b (fun i => avg b (fun j => quad M (v i - v j))) := by
+  have a : avg b (fun i => linear u (v i)) = linear u (center b v) := by
+    simp only [linear,avg_sum,avg_scale,center]
+  have l : loss c t s (center b v) ≤ avg b (fun i => loss c t s (v i)) := by
+    simp only [loss,center,avg_sum,avg_scale]
+    exact sum_le_sum fun j _ => mul_le_mul_of_nonneg_left
+      (hinge_avg b (fun i => v i (s j)) (t j)) (hc j)
+  unfold L
+  rw [avg_sub,avg_add,avg_add,a,const_avg,quad_gap]
+  linarith only [l]
+
+theorem certified (v : I → A → ℝ) (M : A → A → ℝ) (u : A → ℝ) (k : ℝ)
+    (c t : H → ℝ) (s : H → A) (hc : ∀ j, 0 ≤ c j)
+    (vertices : ∀ i, 0 ≤ L M u k c t s (v i))
+    (edges : ∀ i j, i ≠ j → quad M (v i - v j) ≤ L M u k c t s (v i) + L M u k c t s (v j))
+    (b : Weights I) : 0 ≤ L M u k c t s (center b v) := by
+  have h (i j : I) : quad M (v i - v j) ≤ L M u k c t s (v i) + L M u k c t s (v j) := by
+    by_cases e : i = j
+    · subst j
+      rw [sub_self,show quad M 0 = 0 by simp [quad]]
+      exact add_nonneg (vertices i) (vertices i)
+    exact edges i j e
+  have q := avg_mono b (fun i => avg_mono b (h i))
+  simp only [avg_add,const_avg] at q
+  linarith only [gap b v M u k c t s hc,q]
+
+variable [DecidableEq I]
+
+def split (v : I → A → ℝ) (i j : I) (q : I) (a : A) :=
+  if q = i then (v i a + v j a)/2 else v q a
+
+def shift (b : Weights I) (i j : I) (hne : i ≠ j) (hle : b.w i ≤ b.w j) : Weights I where
+  w q := b.w q + (if q = i then b.w i else 0) - (if q = j then b.w i else 0)
+  pos q := by
+    by_cases h : q = j
+    · subst q
+      rw [if_neg (Ne.symm hne),if_pos rfl,add_zero]
+      exact sub_nonneg.mpr hle
+    rw [if_neg h,sub_zero]
+    exact add_nonneg (b.pos _) (by split <;> simp [b.pos])
+  total := by
+    rw [sum_sub_distrib,sum_add_distrib,b.total,sum_ite_eq',sum_ite_eq']
+    simp
+
+omit [Fintype A] in
+theorem preserve (v : I → A → ℝ) (b : Weights I) (i j : I) (hne : i ≠ j)
+    (hle : b.w i ≤ b.w j) :
+    center (shift b i j hne hle) (split v i j) = center b v := by
+  funext a
+  have eq (q : I) : (shift b i j hne hle).w q * split v i j q a =
+      b.w q * v q a + (if q = i then b.w i * v j a else 0) -
+        (if q = j then b.w i * v j a else 0) := by
+    by_cases hi : q = i
+    · subst q
+      simp only [shift,split,if_pos,hne,if_false]
+      ring
+    by_cases hj : q = j
+    · subst q
+      simp only [shift,split,if_pos,hi,if_false]
+      ring
+    simp [shift,split,hi,hj]
+  unfold center avg
+  simp_rw [eq]
+  rw [sum_sub_distrib,sum_add_distrib,sum_ite_eq',sum_ite_eq']
+  simp
+
+def valid (v : I → A → ℝ) (P : (A → ℝ) → Prop) := ∀ b : Weights I, P (center b v)
+
+omit [Fintype A] in
+theorem bisect (v : I → A → ℝ) (P : (A → ℝ) → Prop) (i j : I) (hne : i ≠ j)
+    (h1 : valid (split v i j) P) (h2 : valid (split v j i) P) : valid v P := by
+  intro b
+  rcases le_total (b.w i) (b.w j) with h|h
+  · rw [← preserve v b i j hne h]
+    exact h1 _
+  rw [← preserve v b j i hne.symm h]
+  exact h2 _
+
+theorem whole [DecidableEq A] (P : (A → ℝ) → Prop)
+    (h : valid (fun i a : A => if i = a then 1 else 0) P)
+    (p : A → ℝ) (hp : ∀ i, 0 ≤ p i) (ht : ∑ i, p i = 1) : P p := by
+  let b : Weights A := ⟨p,hp,ht⟩
+  have eq : center b (fun i a : A => if i = a then 1 else 0) = p := by
+    funext a
+    simp [center,avg,b]
+  exact eq ▸ h b
+
+theorem midpoint (M : A → A → ℝ) (u v w : A → ℝ) :
+    4 * quad M ((fun a => (u a + v a)/2) - w) =
+    2 * (quad M (u-w) + quad M (v-w)) - quad M (u-v) := by
+  simp only [quad, Pi.sub_apply, mul_add, mul_sum, ← sum_add_distrib, ← sum_sub_distrib]
+  apply sum_congr rfl
+  intro i _
+  apply sum_congr rfl
+  intro j _
+  ring
+
+inductive ProofTree (M : A → A → ℝ) (u : A → ℝ) (k : ℝ)
+    (c t : H → ℝ) (s : H → A) : (I → A → ℝ) → Prop
+  | leaf (v : I → A → ℝ)
+      (vertices : ∀ i, 0 ≤ L M u k c t s (v i))
+      (edges : ∀ i j, i ≠ j → quad M (v i - v j) ≤ L M u k c t s (v i) + L M u k c t s (v j)) :
+      ProofTree M u k c t s v
+  | branch (v : I → A → ℝ) (i j : I) (hne : i ≠ j)
+      (left : ProofTree M u k c t s (split v i j))
+      (right : ProofTree M u k c t s (split v j i)) :
+      ProofTree M u k c t s v
+
+theorem sound {M : A → A → ℝ} {u : A → ℝ} {k : ℝ}
+    {c t : H → ℝ} {s : H → A} {v : I → A → ℝ}
+    (hc : ∀ j, 0 ≤ c j) (tree : ProofTree M u k c t s v) :
+    valid v (fun p => 0 ≤ L M u k c t s p) := by
+  induction tree with
+  | leaf v verts edges => exact certified v M u k c t s hc verts edges
+  | branch v i j hne _ _ l r => exact bisect v _ i j hne l r
+
+theorem full [DecidableEq A] {M : A → A → ℝ} {u : A → ℝ} {k : ℝ}
+    {c t : H → ℝ} {s : H → A} (hc : ∀ j, 0 ≤ c j)
+    (tree : ProofTree M u k c t s (fun i a : A => if i = a then 1 else 0))
+    (p : A → ℝ) (hp : ∀ i, 0 ≤ p i) (ht : ∑ i, p i = 1) :
+    0 ≤ L M u k c t s p :=
+  whole _ (sound hc tree) p hp ht
+
+end
+end TerminalTile
+#print axioms TerminalTile.certified
+#print axioms TerminalTile.bisect
+#print axioms TerminalTile.whole
+
+#print axioms TerminalTile.midpoint
+#print axioms TerminalTile.full
+~~~
 
 ~~~lean
 import Mathlib
