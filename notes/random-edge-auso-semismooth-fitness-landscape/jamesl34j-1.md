@@ -1,8 +1,8 @@
 # Random-Edge upper bounds from overlapping suffixes
 
-**Current bounds.** The [terminal entropy calculation](#computer-assisted-bound-with-terminal-entropy) gives (8/5)^n for every start by a computer-assisted argument. The [Lean proof #696](https://github.com/lefttosolve-bio/left-to-solve-biology/pull/696/commits/97ca49d780530c7925b7c9d797ff14b89ab0f3e1) at 97ca49d gives (1677/1000)^n and a stronger asymptotic bound conditional on statement #12.
+**Current bounds.** The [terminal entropy calculation](#computer-assisted-bound-with-terminal-entropy) gives (8/5)^n for every start by a computer-assisted argument. The [Lean proof #696](https://github.com/lefttosolve-bio/left-to-solve-biology/pull/696/commits/6fe799307bc661dd96d0b8bd436fd67489ce1bbd) at 6fe7993 gives (167/100)^n and an outdegree-dependent asymptotic bound conditional on statement #12.
 
-The [calibrated fees and terminal block](#calibrated-fees-and-a-terminal-block) section derives the terminal inequality used in the new calculation. The three replay files follow in the final section. The older [two-ended search](#a-two-ended-search-and-variable-suffix-weights) gives (41/25)^n with a different finite computation.
+The [calibrated fees and terminal block](#calibrated-fees-and-a-terminal-block) section derives the terminal inequality used in the new calculation. The [Lean bridge](#a-lean-bridge-from-the-cube-to-terminal-entropy) now proves the reduction on the cube, including flow conservation, scale selection and the terminal calculation. The three replay programs remain independent obligations. The older [two-ended search](#a-two-ended-search-and-variable-suffix-weights) gives (41/25)^n with a different finite computation.
 
 **Recent Lean additions**
 
@@ -5677,4 +5677,850 @@ def replay(n):
     print(n,'checked through',floor,'states',sum(seen.values()),'stopped',sum(stops.values()),'peak4',peak,flush=True)
 for n in range(4,9):replay(n)
 print('PASS')
+~~~
+
+## A Lean bridge from the cube to terminal entropy
+
+This addition formalizes the reduction behind the [(8/5)^n calculation](#computer-assisted-bound-with-terminal-entropy). It works on the actual AUSO of [proposed statement #12](https://github.com/lefttosolve-bio/left-to-solve-biology/pull/12/commits/60baa7061e77abb1676c47226794c9710334fd8f). The proof continues the credited entropy argument of [Darby Bailey, desk #13139](https://github.com/darbybailey/left-to-solve-biology/blob/682cf893a0168a0fc5d4552d99e1d9ed4b342e22/notes/random-edge-auso-semismooth-fitness-landscape/darbybailey-1.md), under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). I retain that license and the earlier credits. The formalization here is by @jamesl34j.
+
+### What the theorem checks
+
+`BlockBridge.cube_bound` takes a forward prefix v(0), ..., v(m) and a weight vector w on the cube, positive exactly on the closed terminal block. The prefix and block together must contain every successor of a prefix vertex. Every prefix vertex after the start needs an earlier predecessor. The order outside this subgraph plays no role.
+
+* `of_cut` constructs the sequence of remaining masses. `exists_balance` constructs the outgoing flow from local incoming sums. `of_balance` proves conservation against every test function vanishing on the block.
+* Write gap(f) for the unnormalized entropy of f minus its internal edge sum. `cube_gap` uses the entropy theorem of #696. When we delete a vertex of mass p leaving mass U, the change in gap equals h(p,U) minus the sum of h on its outgoing edges. Weight these identities by the nondecreasing P values. The intermediate gaps have favorable signs and the surviving gap has coefficient z at the last prefix vertex. This is `ledger`.
+* `per_sender` applies the log tangent on each outgoing edge. The test function L E(u) minus log f(0,u) incorporates the walk recurrence and log transport in one step. `core` combines these inequalities, and `priced` applies the calibrated fees. The block estimate uses the full cube with zero weights off the block. An edge with a zero endpoint contributes zero.
+* `scale_from_peak` proves the choice of b under the contradiction hypothesis E > T. For the small search take K = 0.56 n. If b = 1 and r <= 9/4 then K(r-b) <= 0.70 n. Taking b >= r always works. The C program tests the available cases. `cap` uses H as a lower bound for the unnormalized block value, C as the common weight unit and G as the terminal allowance.
+
+In particular, the theorem assumes no supplied walk probabilities, suffix entropy inequalities or entry distribution. It still needs the ordered cut, positive scalar parameters and the explicit inequalities in its statement. To get the numerical result, the degree count and exclusions must pay for the budget, and the search must supply the cut and bounds or handle a start inside the block. The enumeration, coverage and numerical checks in the replay programs remain outside this Lean theorem. The fully formal uniform bound in #696 at 6fe7993 is (167/100)^n.
+
+### How to build BlockBridge
+
+Use Lean 4.33.1 and the pinned Mathlib of #696. Compile the statement from #12 at the linked commit. Save [the single proof file at 6fe7993](https://github.com/jamesl34j/left-to-solve-biology/blob/6fe799307bc661dd96d0b8bd436fd67489ce1bbd/proofs/random-edge-auso-semismooth-fitness-landscape.lean) as EdgeDegree.lean. Save the earlier blocks from this note as SuffixCredit.lean, SuffixMixture.lean and TerminalEntropy.lean. With the current folder on LEAN_PATH, compile each of those four files to the corresponding olean before this one. I used `lean -DautoImplicit=false -DrelaxedAutoImplicit=false -o BlockBridge.olean BlockBridge.lean`. All four axiom checks below reported only propext, Classical.choice and Quot.sound.
+
+~~~lean
+import EdgeDegree
+import SuffixMixture
+import TerminalEntropy
+
+/- Replacing the rest of a topological order by a terminal distribution.
+   The potential is the difference between entropy and the internal edge
+   sum, both in unnormalized units. -/
+namespace BlockBridge
+open Real Finset SuffixMixture SuffixCredit
+noncomputable section
+
+variable {V : Type} [Fintype V]
+
+def lump (x : ℝ) := x*log x
+
+def incident (A : V → Finset V) (f : V → ℝ) (v : V) :=
+  ∑ u ∈ A v, h (f v) (f u)
+
+def gap (A : V → Finset V) (f : V → ℝ) :=
+  lump (∑ v, f v) - (∑ v, lump (f v)) - ∑ v, incident A f v
+
+open Bio.RandomEdgeAUSO MetricWalk SuffixAUSO in
+theorem cube_gap {n : ℕ} (O : AUSO n) (f : Cube n → ℝ) (hf : ∀ v, 0 ≤ f v) :
+    0 ≤ gap (nextSet O) f := by
+  have e (v : Cube n) : incident (nextSet O) f v = SuffixAUSO.oriented O.orient f v := by
+    unfold incident nextSet
+    rw [sum_image (fun _ _ _ _ he => flipAt_inj _ he)]
+    unfold outIdx
+    rw [sum_filter]
+    rfl
+  unfold gap
+  simp_rw [e]
+  rw [SuffixAUSO.cube_sum n O.orient f O.consistent]
+  exact sub_nonneg.mpr (EdgeEntropy.cube_entropy n f hf)
+
+theorem homogeneous (A : V → Finset V) (f : V → ℝ) (hf : ∀ v, 0 ≤ f v)
+    (r : ℝ) (hr : 0 < r) : gap A (fun v => r*f v) = r*gap A f := by
+  have one (x : ℝ) : lump (r*x) = r*lump x + r*x*log r := by
+    by_cases he : x = 0
+    · simp [he,lump]
+    unfold lump
+    rw [log_mul hr.ne' he]
+    ring
+  have e (v u : V) : h (r*f v) (r*f u) = r*h (f v) (f u) := by
+    rcases (hf u).eq_or_lt with a|a
+    · simp [← a,h]
+    exact SuffixMixture.scale (hf v) a hr
+  have two (v : V) : incident A (fun u => r*f u) v = r*incident A f v := by
+    unfold incident
+    rw [mul_sum]
+    exact sum_congr rfl fun u _ => e v u
+  unfold gap
+  simp_rw [two,one]
+  rw [← mul_sum,one,sum_add_distrib,← mul_sum,← sum_mul,← mul_sum,← mul_sum]
+  ring
+
+theorem change {A : V → Finset V} (u : V) (f g : V → ℝ)
+    (zero : g u = 0) (same : ∀ v, v ≠ u → g v = f v)
+    (past : ∀ v, u ∈ A v → f v = 0) :
+    gap A f - gap A g = h (f u) (∑ v, g v) - incident A f u := by
+  classical
+  have row (v : V) (hv : v ≠ u) : incident A f v = incident A g v := by
+    apply sum_congr rfl
+    intro w hw
+    rw [same v hv]
+    by_cases a : w = u
+    · subst w
+      simp [past v hw,h]
+    rw [same w a]
+  have inc : incident A g u = 0 := by simp [incident,zero,h]
+  have linear (R : ℝ → ℝ) (hR : R 0 = 0) :
+      ∑ v, R (f v) = R (f u) + ∑ v, R (g v) := by
+    rw [← sum_erase_add _ _ (mem_univ u), ← sum_erase_add _ (fun v => R (g v)) (mem_univ u),
+      zero,hR,add_zero,add_comm]
+    congr 1
+    exact sum_congr rfl fun v hv => by rw [same v (mem_erase.mp hv).1]
+  have edge : ∑ v, incident A f v = incident A f u + ∑ v, incident A g v := by
+    rw [← sum_erase_add _ _ (mem_univ u),← sum_erase_add _ (incident A g) (mem_univ u),
+      inc,add_zero,add_comm]
+    congr 1
+    exact sum_congr rfl fun v hv => row v (mem_erase.mp hv).1
+  unfold gap
+  rw [linear (fun x => x) rfl,linear lump (by simp [lump]),edge]
+  unfold h lump
+  ring
+
+end
+end BlockBridge
+
+namespace BlockBridge
+open Real Set SuffixMixture
+noncomputable section
+
+def beta (x : ℝ) := x * (log (1+x)-log x)
+def intercept (t : ℝ) := log (1+t)+beta t*(1-log t)
+
+theorem beta_deriv {x : ℝ} (hx : 0 < x) :
+    HasDerivAt beta (log (1+x)-log x-1/(1+x)) x := by
+  have a := hasDerivAt_id' x
+  have g := a.mul (((a.const_add 1).log (by dsimp; positivity : 1+x ≠ 0)).sub
+    (hasDerivAt_log hx.ne'))
+  apply HasDerivAt.congr_deriv g
+  simp only [Pi.sub_apply]
+  field_simp
+  ring
+
+theorem beta_mono : MonotoneOn beta (Ioi 0) := by
+  have hd : DifferentiableOn ℝ beta (Ioi 0) := fun x hx =>
+    (beta_deriv hx).differentiableAt.differentiableWithinAt
+  refine monotoneOn_of_deriv_nonneg (convex_Ioi _) hd.continuousOn (hd.mono interior_subset) ?_
+  intro x hx
+  have hy : 0 < x := interior_subset hx
+  rw [(beta_deriv hy).deriv]
+  have q := log_le_sub_one_of_pos (show 0 < x/(1+x) by positivity)
+  rw [log_div hy.ne' (by positivity)] at q
+  have h : x/(1+x) - 1 = -(1/(1+x)) := by field_simp; ring
+  linarith only [q,h]
+
+def error (t x : ℝ) := h 1 x - beta t*log x
+
+theorem err_deriv (t : ℝ) {x : ℝ} (hx : 0 < x) :
+    HasDerivAt (error t) ((beta x-beta t)/x) x := by
+  have i := hasDerivAt_id' x
+  have a := i.const_add 1
+  have l := hasDerivAt_log hx.ne'
+  have H := ((((a.mul (a.log (by dsimp; positivity : 1+x ≠ 0))).sub_const
+    (1*log 1))).sub (i.mul l)).sub (l.const_mul (beta t))
+  apply HasDerivAt.congr_deriv H
+  unfold beta
+  field_simp
+  ring
+
+theorem support {t x : ℝ} (ht : 0 < t) (hx : 0 < x) :
+    intercept t + beta t*log x ≤ h 1 x := by
+  have eq : error t t = intercept t := by
+    simp only [error,intercept,h,log_one,beta]
+    ring
+  rw [← le_sub_iff_add_le,← eq]
+  change error t t ≤ error t x
+  rcases le_total t x with e|e
+  · have hd : DifferentiableOn ℝ (error t) (Ici t) :=
+      fun _ hy => (err_deriv t (ht.trans_le hy)).differentiableAt.differentiableWithinAt
+    have mon : MonotoneOn (error t) (Ici t) := by
+      refine monotoneOn_of_deriv_nonneg (convex_Ici _) hd.continuousOn (hd.mono interior_subset) ?_
+      intro y hy
+      have hty : t ≤ y := interior_subset hy
+      have hp := ht.trans_le hty
+      rw [(err_deriv t hp).deriv]
+      exact div_nonneg (sub_nonneg.mpr (beta_mono ht hp hty)) hp.le
+    exact mon (mem_Ici.mpr le_rfl) (mem_Ici.mpr e) e
+  have hd : DifferentiableOn ℝ (error t) (Ioc 0 t) :=
+    fun _ hy => (err_deriv t hy.1).differentiableAt.differentiableWithinAt
+  have ant : AntitoneOn (error t) (Ioc 0 t) := by
+    refine antitoneOn_of_deriv_nonpos (convex_Ioc _ _) hd.continuousOn
+      (hd.mono interior_subset) ?_
+    intro y hy
+    have hty : y ∈ Ioc (0:ℝ) t := interior_subset hy
+    rw [(err_deriv t hty.1).deriv]
+    exact div_nonpos_of_nonpos_of_nonneg (sub_nonpos.mpr (beta_mono hty.1 ht hty.2)) hty.1.le
+  exact ant ⟨hx,e⟩ ⟨ht,le_rfl⟩ e
+
+theorem edge {t a b : ℝ} (ht : 0 < t) (ha : 0 < a) (hb : 0 < b) :
+    a*(intercept t + beta t*(log b-log a)) ≤ h a b := by
+  have z := mul_le_mul_of_nonneg_left (support ht (div_pos hb ha)) ha.le
+  rw [log_div hb.ne' ha.ne'] at z
+  have d := SuffixMixture.scale (show (0:ℝ) ≤ 1 by norm_num) (div_pos hb ha) ha
+  rw [mul_one,mul_div_cancel₀ _ ha.ne'] at d
+  exact z.trans_eq d.symm
+
+end
+end BlockBridge
+
+namespace BlockBridge
+open Real Finset SuffixMixture SuffixCredit
+noncomputable section
+variable {V : Type} [Fintype V] {A : V → Finset V} {m : ℕ}
+  {x z t : ℕ → ℝ} {v : ℕ → V} {f : ℕ → V → ℝ}
+
+/-- A forward sweep of m vertices. f i is the auxiliary mass remaining
+at stage i. The outgoing neighbors of v i all still have positive mass. -/
+structure Sweep (A : V → Finset V) (v : ℕ → V) (m : ℕ) (x z : ℕ → ℝ)
+    (f : ℕ → V → ℝ) : Prop where
+  good : Good x z
+  init : ∑ u, f 0 u = 1
+  nn : ∀ i ≤ m, ∀ u, 0 ≤ f i u
+  sender : ∀ i < m, f i (v i) = p x z i
+  live : ∀ i < m, 0 < f i (v i)
+  future : ∀ i < m, ∀ u ∈ A (v i), 0 < f i u
+  drop : ∀ i < m, f (i+1) (v i) = 0
+  keep : ∀ i < m, ∀ u, u ≠ v i → f (i+1) u = f i u
+  past : ∀ i < m, ∀ u, v i ∈ A u → f i u = 0
+
+theorem mass_left (s : Sweep A v m x z f) :
+    ∀ i ≤ m, ∑ u, f i u = U x z i := by
+  classical
+  intro i hi
+  induction i with
+  | zero => exact s.init
+  | succ i ih =>
+    have c := ih (by omega)
+    rw [← sum_erase_add _ _ (mem_univ (v i)),s.sender i hi] at c
+    rw [← sum_erase_add _ _ (mem_univ (v i)),s.drop i hi,add_zero]
+    rw [sum_congr rfl (fun u hu => s.keep i hi u (mem_erase.mp hu).1)]
+    linarith only [c,SuffixMixture.unit s.good i]
+
+theorem unchanged (s : Sweep A v m x z f) {i : ℕ} (hi : i ≤ m)
+    (u : V) (hp : 0 < f i u) : f i u = f 0 u := by
+  induction i with
+  | zero => rfl
+  | succ i ih =>
+    have hn : u ≠ v i := by
+      intro e
+      rw [e,s.drop i hi] at hp
+      exact lt_irrefl _ hp
+    rw [s.keep i hi u hn] at hp ⊢
+    exact ih (by omega) hp
+
+theorem weighted (g : Good x z) (i : ℕ) : P x z (i+1) * p x z i = x i := by
+  have hp := survival g i
+  have hd := SuffixMixture.den g i
+  rw [P,p]
+  field_simp
+
+theorem ledger (s : Sweep A v m x z f)
+    (cube : ∀ w : V → ℝ, (∀ u, 0 ≤ w u) → 0 ≤ gap A w) :
+    (∑ i ∈ range m, P x z (i+1)*incident A (f i) (v i)) ≤
+      (∑ i ∈ range m, h (x i) (z i)) + P x z m*gap A (f m) := by
+  let J := fun i => P x z i * gap A (f i)
+  have step (i : ℕ) (hi : i ∈ range m) :
+      P x z (i+1)*incident A (f i) (v i) ≤ h (x i) (z i) + (J (i+1)-J i) := by
+    have hi' := mem_range.mp hi
+    have g := s.good
+    have k := change (v i) (f i) (f (i+1)) (s.drop i hi') (s.keep i hi') (s.past i hi')
+    rw [s.sender i hi',mass_left s (i+1) hi'] at k
+    have e := SuffixMixture.scale (show 0 ≤ p x z i by
+      rw [← s.sender i hi']; exact (s.live i hi').le) (survival g (i+1))
+      (show 0 < P x z (i+1) from div_pos (SuffixMixture.den g i) (survival g i))
+    rw [weighted g,residual g] at e
+    have d : 0 ≤ P x z (i+1) - P x z i :=
+      nonneg_of_mul_nonneg_left (SuffixMixture.nonneg g i) (survival g i)
+    unfold J
+    linarith only [e,congrArg (fun a => P x z (i+1)*a) k,
+      mul_nonneg d (cube _ (s.nn i hi'.le))]
+  have a := sum_le_sum step
+  rw [sum_add_distrib,sum_range_sub] at a
+  unfold J at a
+  rw [show P x z 0 = 0 by rfl,zero_mul,sub_zero] at a
+  exact a
+
+end
+end BlockBridge
+
+namespace BlockBridge
+open Real Finset SuffixMixture SuffixCredit
+noncomputable section
+
+variable {V : Type} [Fintype V] {A : V → Finset V} {m : ℕ}
+  {x z t : ℕ → ℝ} {v : ℕ → V} {f : ℕ → V → ℝ}
+
+def jump (A : V → Finset V) (F : V → ℝ) (a : V) :=
+  ∑ b ∈ A a, (F a - F b)
+
+theorem beta_positive (t : ℝ) (ht : 0 < t) : 0 < beta t :=
+  mul_pos ht (sub_pos.mpr (log_lt_log ht (by linarith)))
+
+/-- The balance test uses only functions zero on the terminal set. -/
+def Conserves (A : V → Finset V) (v : ℕ → V) (m : ℕ) (q : ℕ → ℝ) (mu : V → ℝ) :=
+  ∀ F : V → ℝ, (∀ u, 0 < mu u → F u = 0) →
+    ∑ i ∈ range m, q i * jump A F (v i) = F (v 0)
+
+theorem transport (s : Sweep A v m x z f) (hm : 0 < m) (q : ℕ → ℝ)
+    (hq : ∀ i < m, 0 ≤ q i) (flow : Conserves A v m q (f m))
+    (F : V → ℝ) (B : ℝ) (ends : ∀ u, 0 < f m u → F u ≤ B) :
+    F (v 0) - B ≤ ∑ i ∈ range m, q i * jump A F (v i) := by
+  let G := fun u => if 0 < f m u then 0 else F u - B
+  have ht (i : ℕ) (hi : i < m) : G (v i) = F (v i) - B := by
+    have h : ¬0 < f m (v i) := by
+      intro h
+      have persist : ∀ j ≤ m, 0 < f j (v i) → i < j → False := by
+        intro j hj hpos
+        induction j with
+        | zero => omega
+        | succ j ih =>
+          intro lt
+          have ne : v i ≠ v j := by
+            intro eq
+            rw [eq,s.drop j hj] at hpos
+            exact lt_irrefl _ hpos
+          have hne : i ≠ j := fun e => ne (congrArg v e)
+          rw [s.keep j hj _ ne] at hpos
+          exact ih (by omega) hpos (by omega)
+      exact persist m le_rfl h hi
+    exact if_neg h
+  rw [← ht 0 hm,← flow G (fun _ h => if_pos h)]
+  refine sum_le_sum fun i hi => mul_le_mul_of_nonneg_left ?_ (hq i (mem_range.mp hi))
+  refine sum_le_sum fun u _ => ?_
+  rw [ht i (mem_range.mp hi)]
+  unfold G
+  split
+  next h => linarith only [ends u h]
+  linarith
+
+theorem per_sender (s : Sweep A v m x z f) (i : ℕ) (hi : i < m)
+    (E : V → ℝ) (bell : jump A E (v i) = (A (v i)).card)
+    (L r : ℝ) (hr : 0 < r) :
+    (intercept r - L*beta r)*(A (v i)).card*x i +
+      (beta r*x i)*jump A (fun u => L*E u-log (f 0 u)) (v i) ≤
+      P x z (i+1)*incident A (f i) (v i) := by
+  let a := v i
+  have z0 := s.live i hi
+  have main (u : V) (hu : u ∈ A a) :
+      intercept r*x i +
+        (beta r*x i)*((L*E a-log (f 0 a))-(L*E u-log (f 0 u))) ≤
+      P x z (i+1)*h (f i a) (f i u) + (beta r*x i*L)*(E a-E u) := by
+    have h := edge hr z0 (s.future i hi u hu)
+    have k := mul_le_mul_of_nonneg_left h
+      (show 0 ≤ P x z (i+1) from (div_pos (SuffixMixture.den s.good i) (survival s.good i)).le)
+    rw [← mul_assoc,show P x z (i+1)*f i (v i) = x i by
+      rw [s.sender i hi,weighted s.good]] at k
+    rw [← unchanged s hi.le a z0, ← unchanged s hi.le u (s.future i hi u hu)]
+    unfold a
+    linarith only [k]
+  have all := sum_le_sum main
+  rw [sum_add_distrib,sum_const,nsmul_eq_mul,← mul_sum,sum_add_distrib,← mul_sum,← mul_sum] at all
+  unfold a at all
+  unfold jump at bell ⊢
+  unfold incident
+  rw [bell] at all
+  linarith only [all]
+
+end
+end BlockBridge
+
+namespace BlockBridge
+open Real Finset SuffixMixture SuffixCredit
+noncomputable section
+
+variable {V : Type} [Fintype V] {A : V → Finset V} {m : ℕ}
+  {x z t : ℕ → ℝ} {v : ℕ → V} {f : ℕ → V → ℝ}
+
+def bill (A : V → Finset V) (v : ℕ → V) (t : ℕ → ℝ) (L : ℝ) (i : ℕ) :=
+  (intercept (t i) - L*beta (t i))*(A (v i)).card
+
+theorem core (s : Sweep A v (m+1) x z f)
+    (cube : ∀ w : V → ℝ, (∀ u, 0 ≤ w u) → 0 ≤ gap A w)
+    (E : V → ℝ) (bell : ∀ i < m+1, jump A E (v i) = (A (v i)).card)
+    (ht : ∀ i < m+1, 0 < t i)
+    (flow : Conserves A v (m+1) (fun i => beta (t i)*x i) (f (m+1)))
+    (mu : V → ℝ) (hmu : ∀ u, 0 ≤ mu u)
+    (final : f (m+1) = fun u => U x z (m+1)*mu u)
+    (L G b : ℝ) (hb : z m ≤ b)
+    (endcap : ∀ u, 0 < mu u → L*E u - log (mu u) + b*gap A mu ≤ G) :
+    L*E (v 0) ≤ (∑ i ∈ range (m+1), (B (x i) (z i) - bill A v t L i*x i)) +
+      log (p x z 0) + G := by
+  have hp := survival s.good (m+1)
+  let F := fun u => L*E u - log (f 0 u)
+  have bound (u : V) (hu : 0 < f (m+1) u) :
+      F u ≤ G - b*gap A mu - log (U x z (m+1)) := by
+    unfold F
+    rw [← unchanged s le_rfl u hu,final]
+    rw [final] at hu
+    have h : 0 < mu u := pos_of_mul_pos_right hu hp.le
+    rw [log_mul hp.ne' h.ne']
+    linarith only [endcap u h]
+  have a := transport s (Nat.succ_pos m) (fun i => beta (t i)*x i)
+    (fun i hi => mul_nonneg (beta_positive _ (ht i hi)).le (s.good.nx i)) flow F _ bound
+  have e := sum_le_sum (s := range (m+1)) fun i hi =>
+    per_sender s i (mem_range.mp hi) E (bell i (mem_range.mp hi)) L (t i) (ht i (mem_range.mp hi))
+  rw [sum_add_distrib] at e
+  have q := ledger s cube
+  have last : P x z (m+1) * gap A (f (m+1)) ≤ b * gap A mu := by
+    rw [final,homogeneous A mu hmu _ hp,← mul_assoc,residual s.good]
+    exact mul_le_mul_of_nonneg_right hb (cube mu hmu)
+  have j := SuffixMixture.normalize s.good (m+1)
+  rw [SuffixMixture.mixture s.good] at j
+  unfold F at a
+  rw [s.sender 0 (Nat.succ_pos _)] at a
+  unfold bill
+  rw [sum_sub_distrib]
+  linarith only [a,e,q,last,j]
+
+end
+end BlockBridge
+
+namespace BlockBridge
+open Real Finset SuffixMixture SuffixCredit
+noncomputable section
+
+variable {V : Type} [Fintype V] {A : V → Finset V} {m : ℕ}
+  {x z t : ℕ → ℝ} {v : ℕ → V} {f : ℕ → V → ℝ}
+
+
+def scales (R : ℕ → ℝ) := fun j => TerminalEntropy.scale (R j)
+def initial (X r t : ℝ) := D r + h X r + log (X/r) - intercept t / beta t
+
+theorem short_table (x R a : ℕ → ℝ) (r : ℝ) (hx : ∀ i, 0 ≤ x i)
+    (hR : ∀ i, 0 < R i) (m : ℕ) (ha : ∀ i < m, TerminalEntropy.charge (R i) ≤ a i) :
+    (∑ i ∈ range m, (B (x i) (tail x (scales R) r (i+1)) - a i*x i))
+      ≤ (∑ i ∈ range m, TerminalEntropy.price (R i)) + credit r := by
+  have h := sum_le_sum (s := range m) fun i hi =>
+    TerminalEntropy.calibrated (hR i) (hx i) (ha i (mem_range.mp hi))
+  have c := amortize x (scales R) r hx
+    (fun i => (TerminalEntropy.scale_bounds (hR i)).1)
+    (fun i => (TerminalEntropy.scale_bounds (hR i)).2) m
+  rw [sum_sub_distrib] at h ⊢
+  unfold scales at c ⊢
+  linarith only [h,c,credit_nonneg (tail x (fun j => TerminalEntropy.scale (R j)) r m)]
+
+theorem priced {X r L : ℝ} {R : ℕ → ℝ} (hX : 0 < X) (hr : 1 ≤ r)
+    (hx : ∀ i, 0 ≤ x i) (hR : ∀ i, 0 < R i)
+    (s : Sweep A v (m+1) (SuffixMixture.cons X x) (tail x (scales R) r) f)
+    (cube : ∀ w : V → ℝ, (∀ u, 0 ≤ w u) → 0 ≤ gap A w)
+    (E : V → ℝ) (bell : ∀ i < m+1, jump A E (v i) = (A (v i)).card)
+    (ht : ∀ i < m+1, 0 < t i)
+    (flow : Conserves A v (m+1) (fun i => beta (t i)*SuffixMixture.cons X x i) (f (m+1)))
+    (mu : V → ℝ) (hmu : ∀ u, 0 ≤ mu u)
+    (final : f (m+1) = fun u => U (SuffixMixture.cons X x) (tail x (scales R) r) (m+1)*mu u)
+    (first : beta (t 0)*X*(A (v 0)).card = 1)
+    (cost : ∀ i < m, TerminalEntropy.charge (R i) ≤ bill A v t L (i+1))
+    (G b : ℝ) (hb : max 1 (r - ∑ i ∈ range m, x i) ≤ b)
+    (endcap : ∀ u, 0 < mu u → L*E u - log (mu u) + b*gap A mu ≤ G) :
+    L*(E (v 0)-1) ≤ initial X r (t 0) +
+      (∑ i ∈ range m, TerminalEntropy.price (R i)) + G := by
+  have stop := TerminalEntropy.final_scale x (scales R) r hx
+    (fun i => (TerminalEntropy.scale_bounds (hR i)).2) m
+  have q := core s cube E bell ht flow mu hmu final L G b (stop.trans hb) endcap
+  rw [sum_range_succ'] at q
+  have tab := short_table x R (fun i => bill A v t L (i+1)) r hx hR m cost
+  rw [credit,max_eq_right hr] at tab
+  have hr' : 0 < r := lt_of_lt_of_le one_pos hr
+  have init : B X r + log (p (SuffixMixture.cons X x) (tail x (scales R) r) 0) = h X r + log (X/r) := by
+    rw [p,U,SuffixMixture.cons,tail,one_mul,log_div hX.ne' (add_pos hX hr').ne',log_div hX.ne' hr'.ne']
+    unfold h B
+    ring
+  have fac : bill A v t L 0 * X = intercept (t 0) / beta (t 0) - L := by
+    have pos := beta_positive _ (ht 0 (Nat.succ_pos _))
+    unfold bill
+    field_simp
+    linarith only [congrArg (fun w => intercept (t 0)*w) first,
+      congrArg (fun w => L*beta (t 0)*w) first]
+  simp only [SuffixMixture.cons,show tail x (scales R) r 0 = r from rfl] at q
+  unfold initial
+  linarith only [fac,tab,init,q]
+
+end
+end BlockBridge
+
+namespace BlockBridge
+open Real Finset SuffixMixture SuffixCredit
+noncomputable section
+
+variable {V : Type} [Fintype V] {A : V → Finset V} {m : ℕ}
+  {x z t : ℕ → ℝ} {v : ℕ → V} {f : ℕ → V → ℝ}
+
+
+def blockValue (A : V → Finset V) (w : V → ℝ) :=
+  (∑ u, lump (w u)) + ∑ u, incident A w u
+
+theorem block_gap (A : V → Finset V) {W : ℝ} (w : V → ℝ)
+    (hw : ∀ i, 0 ≤ w i) (hs : ∑ i, w i = W) (hp : 0 < W) :
+    gap A (fun u => w u/W) = log W - blockValue A w / W := by
+  have f : (fun u => w u/W) = fun u => W⁻¹*w u :=
+    funext fun u => by rw [div_eq_inv_mul]
+  rw [f,homogeneous A w hw _ (inv_pos.mpr hp)]
+  unfold gap blockValue
+  rw [hs]
+  unfold lump
+  field_simp
+  ring
+
+theorem cap (A : V → Finset V) (w E : V → ℝ) {W T L b H G : ℝ}
+    (hw : ∀ i, 0 ≤ w i) (hs : ∑ i, w i = W) (hp : 0 < W)
+    (hL : ∀ i, 0 < w i → L*E i ≤ log (w i) - log T)
+    (hb : 0 ≤ b) (hH : H ≤ blockValue A w)
+    (hg : log W - log T + b*(log W-H/W) ≤ G) :
+    ∀ u, 0 < w u/W → L*E u - log (w u/W) + b*gap A (fun i => w i/W) ≤ G := by
+  intro u hu
+  have h := (div_pos_iff_of_pos_right hp).mp hu
+  rw [block_gap A w hw hs hp,log_div h.ne' hp.ne']
+  have a := mul_le_mul_of_nonneg_left (div_le_div_of_nonneg_right hH hp.le) hb
+  linarith only [a,hg,hL u h]
+
+open Bio.RandomEdgeAUSO MetricWalk in
+theorem cube_jump {n : ℕ} (O : AUSO n) (u : Cube n) (hd : (nextSet O u).card ≠ 0) :
+    jump (nextSet O) (expSteps O) u = (nextSet O u).card := by
+  have h := next_exp O u (by rwa [← count_next])
+  have hp : ((nextSet O u).card:ℝ) ≠ 0 := by exact_mod_cast hd
+  field_simp at h
+  unfold jump
+  rw [sum_sub_distrib,sum_const,nsmul_eq_mul]
+  linarith only [h]
+
+end
+end BlockBridge
+
+namespace BlockBridge
+open Real Finset SuffixMixture SuffixCredit
+noncomputable section
+
+variable {V : Type} [Fintype V] {A : V → Finset V} {m : ℕ}
+  {x z t : ℕ → ℝ} {v : ℕ → V} {f : ℕ → V → ℝ}
+
+
+/-- A cut in a forward ordering of a closed subgraph. Only the prefix
+needs an order. The block is the support of w. -/
+structure Cut (A : V → Finset V) (v : ℕ → V) (m : ℕ) (w : V → ℝ) : Prop where
+  unique : ∀ i < m, ∀ j < m, v i = v j → i = j
+  apart : ∀ i < m, w (v i) = 0
+  later : ∀ i < m, ∀ j < m, v j ∈ A (v i) → i < j
+  cover : ∀ i < m, ∀ u ∈ A (v i), 0 < w u ∨ ∃ j < m, v j = u
+  closed : ∀ u, 0 < w u → ∀ a ∈ A u, 0 < w a
+
+variable {w : V → ℝ}
+
+open Classical in
+def rest (v : ℕ → V) (m : ℕ) (x z : ℕ → ℝ) (w : V → ℝ) (i : ℕ) (u : V) :=
+  (∑ j ∈ Ico i m, if v j = u then p x z j else 0) + U x z m * w u
+
+theorem of_cut (g : Good x z) (order : Cut A v m w) (hw : ∀ u, 0 ≤ w u)
+    (hs : ∑ u, w u = 1) (live : ∀ i < m, 0 < x i) :
+    Sweep A v m x z (rest v m x z w) := by
+  classical
+  have pp (i : ℕ) (hi : i < m) : 0 < p x z i :=
+    div_pos (mul_pos (survival g i) (live i hi)) (SuffixMixture.den g i)
+  have nn (i : ℕ) (u : V) : 0 ≤ ∑ j ∈ Ico i m, if v j = u then p x z j else 0 :=
+    sum_nonneg fun j hj => ite_nonneg (pp j (mem_Ico.mp hj).2).le le_rfl
+  have sender (i j : ℕ) (hj : j < m) (hij : i ≤ j) :
+      rest v m x z w i (v j) = p x z j := by
+    rw [rest,order.apart j hj,mul_zero,add_zero,sum_eq_single_of_mem j (mem_Ico.mpr ⟨hij,hj⟩)]
+    · simp
+    intro k hk hne
+    exact if_neg (fun he => hne (order.unique k (mem_Ico.mp hk).2 j hj he))
+  refine ⟨g,?_,fun i _ u => add_nonneg (nn i u) (mul_nonneg (survival g m).le (hw u)),
+    fun i hi => sender i i hi le_rfl, fun i hi => (sender i i hi le_rfl).symm ▸ pp i hi,?_,?_,?_,?_⟩
+  · unfold rest
+    rw [sum_add_distrib,sum_comm,← mul_sum,hs,mul_one]
+    have eq := (div_eq_one_iff_eq (survival g 0).ne').mp (probability g 0 m (Nat.zero_le _))
+    simpa [U] using eq
+  · intro i hi u hu
+    rcases order.cover i hi u hu with h|⟨j,hj,rfl⟩
+    · exact add_pos_of_nonneg_of_pos (nn i u) (mul_pos (survival g m) h)
+    rw [sender i j hj (order.later i hi j hj hu).le]
+    exact pp j hj
+  · intro i hi
+    rw [rest,order.apart i hi,mul_zero,add_zero]
+    refine sum_eq_zero fun j hj => if_neg ?_
+    intro eq
+    have k := order.unique j (mem_Ico.mp hj).2 i hi eq
+    have := (mem_Ico.mp hj).1
+    omega
+  · intro i hi u h
+    unfold rest
+    rw [← sum_Ico_consecutive _ (Nat.le_succ i) hi,Nat.Ico_succ_singleton,sum_singleton,
+      if_neg (Ne.symm h),zero_add]
+  · intro i hi u hu
+    have hw0 : w u = 0 := by
+      refine le_antisymm (le_of_not_gt fun h => ?_) (hw u)
+      have a := order.closed u h _ hu
+      rw [order.apart i hi] at a
+      exact lt_irrefl _ a
+    rw [rest,hw0,mul_zero,add_zero]
+    refine sum_eq_zero fun j hj => if_neg ?_
+    rintro rfl
+    exact (not_lt_of_ge (mem_Ico.mp hj).1) (order.later j (mem_Ico.mp hj).2 i hi hu)
+
+end
+end BlockBridge
+
+namespace BlockBridge
+open Real Finset SuffixMixture SuffixCredit
+noncomputable section
+
+variable {V : Type} {A : V → Finset V} {m : ℕ}
+  {x z t : ℕ → ℝ} {v : ℕ → V} {f : ℕ → V → ℝ}
+
+
+variable {w : V → ℝ} [DecidableEq V]
+
+def income (A : V → Finset V) (v : ℕ → V) (q : ℕ → ℝ) (j : ℕ) :=
+  ∑ i ∈ range j, if v j ∈ A (v i) then q i else 0
+
+def Balance (A : V → Finset V) (v : ℕ → V) (m : ℕ) (q : ℕ → ℝ) :=
+  ∀ j < m, q j * (A (v j)).card = (if j = 0 then 1 else 0) + income A v q j
+
+theorem of_balance (order : Cut A v m w) (hm : 0 < m) (q : ℕ → ℝ)
+    (bal : Balance A v m q) (r : ℝ) (hr : 0 < r) :
+    Conserves A v m q (fun u => r*w u) := by
+  intro F ends
+  have one (i : ℕ) (hi : i ∈ range m) :
+      ∑ u ∈ A (v i), F u = ∑ j ∈ range m, if v j ∈ A (v i) then F (v j) else 0 := by
+    let S := (range m).filter fun j => v j ∈ A (v i)
+    have he : ∑ u ∈ S.image v, F u = ∑ u ∈ A (v i), F u := by
+      apply sum_subset
+      · intro u hu
+        obtain ⟨j,hj,rfl⟩ := mem_image.mp hu
+        exact (mem_filter.mp hj).2
+      · intro u hu hn
+        rcases order.cover i (mem_range.mp hi) u hu with h|⟨j,hj,rfl⟩
+        · exact ends u (mul_pos hr h)
+        exact False.elim (hn (mem_image.mpr ⟨j,mem_filter.mpr ⟨mem_range.mpr hj,hu⟩,rfl⟩))
+    rw [← he,← sum_filter,sum_image]
+    intro j hj k hk e
+    exact order.unique j (mem_range.mp (mem_filter.mp hj).1)
+      k (mem_range.mp (mem_filter.mp hk).1) e
+  have two (j : ℕ) (hj : j ∈ range m) :
+      (∑ i ∈ range m, q i * (if v j ∈ A (v i) then F (v j) else 0)) =
+        income A v q j * F (v j) := by
+    unfold income
+    rw [sum_mul]
+    simp only [ite_mul,zero_mul,mul_ite,mul_zero]
+    refine (sum_subset (range_mono (mem_range.mp hj).le) ?_).symm
+    intro i hi hn
+    exact if_neg fun h => hn (mem_range.mpr (order.later i (mem_range.mp hi)
+      j (mem_range.mp hj) h))
+  have per (i : ℕ) (hi : i ∈ range m) :
+      q i * jump A F (v i) = ((if i = 0 then 1 else 0) + income A v q i)*F (v i) -
+      ∑ j ∈ range m, q i * (if v j ∈ A (v i) then F (v j) else 0) := by
+    rw [jump,sum_sub_distrib,sum_const,nsmul_eq_mul,one i hi,mul_sub,← mul_assoc,
+      bal i (mem_range.mp hi),mul_sum]
+  rw [sum_congr rfl per,sum_sub_distrib,sum_comm (s := range m) (t := range m),
+    sum_congr rfl two,← sum_sub_distrib]
+  simp [add_mul,ite_mul,hm]
+theorem exists_balance (A : V → Finset V) (v : ℕ → V) (m : ℕ)
+    (hd : ∀ i < m, (A (v i)).card ≠ 0)
+    (reach : ∀ i < m, i ≠ 0 → ∃ j < i, v i ∈ A (v j)) :
+    ∃ q, Balance A v m q ∧ ∀ i < m, 0 < q i := by
+  induction m with
+  | zero => exact ⟨fun _ => 0, fun _ h => (Nat.not_lt_zero _ h).elim,
+      fun _ h => (Nat.not_lt_zero _ h).elim⟩
+  | succ m ih =>
+    obtain ⟨q,hq,hp⟩ := ih (fun i hi => hd i (by omega)) (fun i hi => reach i (by omega))
+    let y := (if m = 0 then 1 else 0) + income A v q m
+    have hy : 0 < y := by
+      by_cases he : m = 0
+      · simp [y,he,income]
+      unfold y income
+      rw [if_neg he,zero_add]
+      obtain ⟨j,hj,h⟩ := reach m (by omega) he
+      apply sum_pos'
+      · intro i hi
+        exact ite_nonneg (hp i (mem_range.mp hi)).le le_rfl
+      exact ⟨j,mem_range.mpr hj,by rw [if_pos h]; exact hp j hj⟩
+    have hd' : 0 < ((A (v m)).card:ℝ) := by exact_mod_cast Nat.pos_of_ne_zero (hd m (by omega))
+    let g := fun i => if i = m then y/((A (v m)).card:ℝ) else q i
+    have same (i : ℕ) (hi : i ≤ m) : income A v g i = income A v q i := by
+      refine sum_congr rfl fun j hj => ?_
+      have := mem_range.mp hj
+      simp [g,show j ≠ m by omega]
+    refine ⟨g,?_,?_⟩
+    · intro i hi
+      rw [same i (by omega)]
+      by_cases h : i = m
+      · subst i
+        unfold g
+        rw [if_pos rfl,div_mul_cancel₀ _ hd'.ne']
+      unfold g
+      rw [if_neg h]
+      exact hq i (by omega)
+    intro i hi
+    unfold g
+    split
+    · exact div_pos hy hd'
+    exact hp i (by omega)
+
+end
+end BlockBridge
+
+namespace BlockBridge
+open Real Finset SuffixMixture SuffixCredit
+noncomputable section
+
+variable {V : Type} [Fintype V] {A : V → Finset V} {m : ℕ}
+  {x z t : ℕ → ℝ} {v : ℕ → V} {f : ℕ → V → ℝ}
+
+
+theorem scale_from_peak {X r b K M T : ℝ} (s : Sweep A v (m+1) (SuffixMixture.cons X x) z f)
+    (E : V → ℝ) (bell : ∀ i < m+1, jump A E (v i) = (A (v i)).card)
+    (ht : ∀ i < m+1, 0 < t i)
+    (flow : Conserves A v (m+1) (fun i => beta (t i)*SuffixMixture.cons X x i) (f (m+1)))
+    (first : beta (t 0)*X*(A (v 0)).card = 1)
+    (peak : ∀ u, 0 < f (m+1) u → E u ≤ M)
+    (speed : ∀ i < m, beta (t (i+1))*(A (v (i+1))).card ≤ K)
+    (hk : 0 ≤ K) (hb : 1 ≤ b) (split : r ≤ b ∨ 1 + M + K*(r-b) ≤ T)
+    (bad : T < E (v 0)) : max 1 (r - ∑ i ∈ range m, x i) ≤ b := by
+  have hx (i : ℕ) : 0 ≤ x i := s.good.nx (i+1)
+  refine max_le hb ?_
+  rcases split with a|a
+  · exact (sub_le_self _ (sum_nonneg fun i _ => hx i)).trans a
+  have start := transport s (Nat.succ_pos _) _
+    (fun i hi => mul_nonneg (beta_positive _ (ht i hi)).le (s.good.nx i)) flow E M peak
+  rw [sum_range_succ',bell 0 (Nat.succ_pos _),SuffixMixture.cons,first] at start
+  have c := sum_le_sum (s := range m) (fun i hi =>
+    show beta (t (i+1))*SuffixMixture.cons X x (i+1)*jump A E (v (i+1)) ≤ K*x i by
+      rw [bell (i+1) (by have := mem_range.mp hi; omega),SuffixMixture.cons,mul_right_comm]
+      exact mul_le_mul_of_nonneg_right (speed i (mem_range.mp hi)) (hx i))
+  rw [← mul_sum] at c
+  by_contra! hn
+  have hb' : ∑ i ∈ range m, x i ≤ r-b := by linarith only [hn]
+  linarith only [a,bad,start,c,mul_le_mul_of_nonneg_left hb' hk]
+
+end
+end BlockBridge
+
+namespace BlockBridge
+open Real Finset SuffixMixture SuffixCredit
+noncomputable section
+
+variable {V : Type} {A : V → Finset V} {m : ℕ}
+  {x z t : ℕ → ℝ} {v : ℕ → V} {f : ℕ → V → ℝ}
+
+
+variable {w : V → ℝ}
+
+theorem normalize_cut (order : Cut A v m w) {W : ℝ} (hp : 0 < W) :
+    Cut A v m (fun u => w u/W) where
+  unique := order.unique
+  apart i hi := by rw [order.apart i hi,zero_div]
+  later := order.later
+  cover i hi u hu := (order.cover i hi u hu).imp_left fun h => div_pos h hp
+  closed _ h _ hu := div_pos (order.closed _ ((div_pos_iff_of_pos_right hp).mp h) _ hu) hp
+
+theorem make_flow [DecidableEq V] {X : ℝ} (order : Cut A v (m+1) w)
+    (hd : ∀ i < m+1, (A (v i)).card ≠ 0)
+    (reach : ∀ i < m+1, i ≠ 0 → ∃ j < i, v i ∈ A (v j))
+    (ht : ∀ i < m+1, 0 < t i)
+    (first : beta (t 0)*X*(A (v 0)).card = 1) :
+    ∃ x : ℕ → ℝ, (∀ i, 0 < x i) ∧ ∀ r : ℝ, 0 < r →
+      Conserves A v (m+1) (fun i => beta (t i)*SuffixMixture.cons X x i)
+        (fun u => r*w u) := by
+  obtain ⟨q,bal,live⟩ := exists_balance A v (m+1) hd reach
+  let x := fun i => if i < m then q (i+1) / beta (t (i+1)) else 1
+  have eq (i : ℕ) (hi : i < m+1) : beta (t i)*SuffixMixture.cons X x i = q i := by
+    cases i with
+    | zero =>
+      have a := bal 0 hi
+      simp only [if_true,income,range_zero,sum_empty,add_zero] at a
+      exact mul_right_cancel₀ (show ((A (v 0)).card:ℝ) ≠ 0 by exact_mod_cast hd 0 hi)
+        (first.trans a.symm)
+    | succ i =>
+      rw [SuffixMixture.cons,show x i = q (i+1) / beta (t (i+1)) from if_pos (by omega),
+        mul_div_cancel₀ _ (beta_positive _ (ht _ hi)).ne']
+  refine ⟨x,?_,?_⟩
+  · intro i
+    unfold x
+    split
+    · exact div_pos (live _ (by omega)) (beta_positive _ (ht _ (by omega)))
+    exact one_pos
+  intro r hr F endF
+  have e := of_balance order (Nat.succ_pos m) q bal r hr F endF
+  exact (sum_congr rfl fun i hi => congrArg (fun y => y*jump A F (v i))
+    (eq i (mem_range.mp hi))).trans e
+
+end
+end BlockBridge
+
+namespace BlockBridge
+open Real Finset SuffixMixture SuffixCredit Bio.RandomEdgeAUSO MetricWalk
+noncomputable section
+
+/-- Reduction on an actual AUSO. Vectors have zero-based indices.
+There are m+1 prefix vertices, including the start. The terminal parameters
+are independent of how the walk enters the block. -/
+theorem cube_bound {n m : ℕ} (O : AUSO n) (v : ℕ → Cube n) (w : Cube n → ℝ)
+    (t R : ℕ → ℝ) {X r L W T M K b H G C : ℝ}
+    (order : Cut (nextSet O) v (m+1) w)
+    (hd : ∀ i < m+1, (nextSet O (v i)).card ≠ 0)
+    (reach : ∀ i < m+1, i ≠ 0 → ∃ j < i, v i ∈ nextSet O (v j))
+    (ht : ∀ i < m+1, 0 < t i) (hR : ∀ i, 0 < R i)
+    (hX : 0 < X) (hr : 1 ≤ r) (hL : 0 < L)
+    (first : beta (t 0)*X*(nextSet O (v 0)).card = 1)
+    (cost : ∀ i < m, TerminalEntropy.charge (R i) ≤ bill (nextSet O) v t L (i+1))
+    (hw : ∀ u, 0 ≤ w u) (hs : ∑ u, w u = W) (hp : 0 < W)
+    (hlog : ∀ u, 0 < w u → L*expSteps O u ≤ log (w u) - log C)
+    (peak : ∀ u, 0 < w u → expSteps O u ≤ M)
+    (speed : ∀ i < m, beta (t (i+1))*(nextSet O (v (i+1))).card ≤ K)
+    (hk : 0 ≤ K) (hb : 1 ≤ b) (split : r ≤ b ∨ 1 + M + K*(r-b) ≤ T)
+    (hH : H ≤ blockValue (nextSet O) w)
+    (hg : log W - log C + b*(log W-H/W) ≤ G)
+    (budget : initial X r (t 0) + (∑ i ∈ range m, TerminalEntropy.price (R i)) + G
+      ≤ L*(T-1)) : expSteps O (v 0) ≤ T := by
+  classical
+  by_contra! bad
+  obtain ⟨x,hx,fl⟩ := make_flow order hd reach ht first
+  let y := SuffixMixture.cons X x
+  let z := tail x (scales R) r
+  let mu := fun u => w u/W
+  have pm (u : Cube n) : 0 ≤ mu u := div_nonneg (hw u) hp.le
+  have sm : ∑ u, mu u = 1 := by
+    unfold mu
+    rw [← sum_div,hs,div_self hp.ne']
+  have good : Good y z := feasible hX hr (fun i => (hx i).le)
+    (fun i => (TerminalEntropy.scale_bounds (hR i)).1)
+    (fun i => (TerminalEntropy.scale_bounds (hR i)).2)
+  have live (i : ℕ) (_ : i < m+1) : 0 < y i := by
+    cases i with
+    | zero => exact hX
+    | succ i => exact hx i
+  let f := rest v (m+1) y z mu
+  have s := of_cut good (normalize_cut order hp) pm sm live
+  have final : f (m+1) = fun u => U y z (m+1)*mu u := by
+    funext u
+    simp [f,rest]
+  have hp' := survival good (m+1)
+  have flow : Conserves (nextSet O) v (m+1) (fun i => beta (t i)*y i) (f (m+1)) := by
+    rw [final,show (fun u => U y z (m+1)*mu u) = (fun u => (U y z (m+1)/W)*w u) by
+      funext u; unfold mu; ring]
+    exact fl _ (div_pos hp' hp)
+  have pm' (u : Cube n) (hu : 0 < f (m+1) u) : expSteps O u ≤ M := by
+    rw [final] at hu
+    exact peak u ((div_pos_iff_of_pos_right hp).mp (pos_of_mul_pos_right hu hp'.le))
+  have bell (i : ℕ) (hi : i < m+1) := cube_jump O (v i) (hd i hi)
+  have ke := scale_from_peak s (expSteps O) bell ht flow first pm' speed hk hb split bad
+  have endcap := cap (nextSet O) w (expSteps O) hw hs hp hlog (zero_le_one.trans hb) hH hg
+  have c := priced hX hr (fun i => (hx i).le) hR s (cube_gap O) (expSteps O)
+    bell ht flow mu pm final first cost G b ke endcap
+  exact (not_lt_of_ge (c.trans budget)) (mul_lt_mul_of_pos_left (sub_lt_sub_right bad 1) hL)
+
+end
+end BlockBridge
+
+#print axioms BlockBridge.core
+#print axioms BlockBridge.of_cut
+#print axioms BlockBridge.exists_balance
+#print axioms BlockBridge.cube_bound
 ~~~
