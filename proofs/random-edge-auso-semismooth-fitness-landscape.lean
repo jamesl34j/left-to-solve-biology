@@ -2429,7 +2429,7 @@ For a positive edge ratio t = head / tail, keeping a quadratic remainder
 in log t on [3/10,1] yields an affine lower bound for h(1,t) at any
 parameter r in [0,2/5]. The scale is L-gain*r and the loss in the intercept
 is only gain*r^2/2, where L = log 2. Rescale the suffix labels to match.
-Theorems TiltFlow.estimate and TiltNumbers.all_dimensions use this saving.
+Theorems TiltFlow.estimate_more and TiltNumbers.degree_bound use this saving.
 -/
 
 namespace TiltEdge
@@ -3135,35 +3135,272 @@ theorem estimate_more {n : ℕ} (O : AUSO n) (v : Bio.RandomEdgeAUSO.Cube n) (θ
   apply mul_le_mul_of_nonneg_left _ L.le
   linarith only [B,hG]
 
-theorem estimate {n : ℕ} (O : AUSO n) (v : Bio.RandomEdgeAUSO.Cube n) (θ t : ℝ)
-    (ht0 : 0 ≤ t) (htu : t ≤ 2/5) (htl : 8/13 ≤ slope t) :
-    (θ - loss t) * expSteps O v ≤ slope t * (exp 1*((1+exp θ/4)^n-1) + 1/20 +
-      1/6*(exp 1)^3*((1+(exp θ/4)^3)^n-1)) := by
-  have c (x : ℝ) (hx : 0 ≤ x) (hm : x ≤ 13/8) :
-      θ*x + 0 ≤ exp 1*(exp θ/4) + 1/6*(exp 1)^3*(exp θ/4)^3 +
-        x * LocalFlow.penalty x 1 - (2+x)*log (1+x) := by
-    simpa using major x θ 1 hx hm
-  have a : (0:ℝ) ≤ (∑ i ∈ range (2^n), if i+1 < idx O v then (0:ℝ) else 0) +
-      opening (degrees O (idx O v)) := by
-    simp only [ite_self,sum_const_zero,zero_add]
-    unfold opening
-    split <;> try norm_num
-    split <;> norm_num
-  have p (k : ℕ) : (if k=1 then (0:ℝ) else 0) + 0 ≤
-      exp 1*(exp θ/4)^k + 1/6*(exp 1)^3*((exp θ/4)^3)^k := by
-    rw [ite_self,add_zero]
-    positivity
-  simpa using estimate_more O v θ t ht0 htu htl 0 c (fun _ => 0) p 0 a
-
-theorem relaxed {n : ℕ} (O : AUSO n) (v : Bio.RandomEdgeAUSO.Cube n) (θ t : ℝ)
-    (ht0 : 0 ≤ t) (htu : t ≤ 2/5) (htl : 8/13 ≤ slope t) :
-    (θ - loss t) * expSteps O v ≤ slope t *
-      (exp 1*(1+exp θ/4)^n + 1/6*(exp 1)^3*(1+(exp θ/4)^3)^n) := by
-  refine (estimate O v θ t ht0 htu htl).trans (mul_le_mul_of_nonneg_left ?_ (by linarith only [htl]))
-  linarith only [exp_one_gt_d9, pow_nonneg (exp_pos 1).le 3]
-
 end
 end TiltFlow
+
+/-! A strict superset of the starting outmap forces a vertex to be
+earlier. Their generating function (earlier) recovers the factor
+1 - (1/5)^d for a start of degree d, without changing the remainder
+199/200 in the asymptotic bound. -/
+namespace OrderFilter
+open Finset Bio.RandomEdgeAUSO SuffixAUSO SiblingWalk
+noncomputable section
+
+/-- A vertex pointing outward along a whole face precedes every
+vertex of that face. A vertex pointing inward comes after them. -/
+theorem extreme {n : ℕ} (O : AUSO n) (v w : Cube n) (S : Finset (Fin n))
+    (hfix : ∀ i ∉ S, w i = v i) (b : Bool) (hb : ∀ i ∈ S, O.orient v i = b) :
+    if b then idx O v ≤ idx O w else idx O w ≤ idx O v := by
+  classical
+  let T := univ.filter fun y : Cube n => ∀ i ∉ S, y i = v i
+  have hw : w ∈ T := mem_filter.mpr ⟨Finset.mem_univ _, hfix⟩
+  have stays (u : Cube n) (hu : u ∈ T) (j : Fin n) (hj : j ∈ S) : flipAt u j ∈ T := by
+    refine mem_filter.mpr ⟨Finset.mem_univ _,fun i hi => ?_⟩
+    rw [flipAt_ne_coord _ (show i ≠ j by rintro rfl; contradiction)]
+    exact (mem_filter.mp hu).2 i hi
+  cases b
+  · obtain ⟨u,hu,he⟩ := exists_max_image T (idx O) ⟨w,hw⟩
+    have e : u = v := by
+      apply separate O v u S (mem_filter.mp hu).2
+      intro i hi
+      rw [hb i hi]
+      apply Bool.eq_false_iff.mpr
+      intro h
+      exact (not_lt_of_ge (he _ (stays u hu i hi)))
+        (Nat.succ_lt_succ (topoRank_lt_of_orient O h))
+    subst u
+    exact he w hw
+  obtain ⟨u,hu,he⟩ := exists_min_image T (idx O) ⟨w,hw⟩
+  have e : u = v := by
+    apply separate O v u S (mem_filter.mp hu).2
+    intro i hi
+    rw [hb i hi]
+    by_contra h
+    exact (not_lt_of_ge (he _ (stays u hu i hi)))
+      (Nat.succ_lt_succ (back O (Bool.eq_false_iff.mpr h)))
+  subst u
+  exact he w hw
+
+/-- Any linear extension of the directed graph orders the outmaps by
+reverse inclusion. Splice coordinates on opposite sides of the cut. -/
+theorem antitone {n : ℕ} (O : AUSO n) {u v : Cube n}
+    (h : outIdx O v ⊆ outIdx O u) : idx O u ≤ idx O v := by
+  let w : Cube n := fun i => if i ∈ outIdx O v then v i else u i
+  have a : idx O u ≤ idx O w := extreme O u w (outIdx O u)
+    (fun i hi => if_neg (mt (fun hv => h hv) hi)) true (fun i hi => (mem_outIdx_iff O u i).mp hi)
+  have b : idx O w ≤ idx O v := extreme O v w (outIdx O v)ᶜ
+    (fun i hi => if_pos (by simpa using hi)) false
+    (fun i hi => Bool.eq_false_iff.mpr (mt (mem_outIdx_iff O v i).mpr (Finset.mem_compl.mp hi)))
+  exact a.trans b
+
+theorem strict {n : ℕ} (O : AUSO n) {u v : Cube n}
+    (h : outIdx O v ⊆ outIdx O u) (hne : u ≠ v) : idx O u < idx O v := by
+  refine lt_of_le_of_ne (antitone O h) ?_
+  intro e
+  exact hne ((topoEquiv O).symm.injective (Fin.ext (Nat.succ.inj e)))
+
+theorem supersets {n : ℕ} (S : Finset (Fin n)) (y : ℝ) :
+    (∑ T : Finset (Fin n), if S ⊆ T then y^T.card else 0) =
+      y^S.card * (1+y)^(n-S.card) := by
+  classical
+  have h : ((1+y)^(n-S.card)) = ∑ U ∈ Sᶜ.powerset, y^U.card := by
+    simpa [Finset.card_compl] using (Finset.prod_one_add (f := fun _ : Fin n => y) Sᶜ)
+  rw [h,mul_sum,← sum_filter]
+  symm
+  refine sum_bij (fun U _ => S ∪ U) ?_ ?_ ?_ ?_
+  · intro U _
+    exact mem_filter.mpr ⟨Finset.mem_univ _,Finset.subset_union_left⟩
+  · intro U hu V hv he
+    have du := mem_powerset.mp hu
+    have dv := mem_powerset.mp hv
+    ext i
+    have e := Finset.ext_iff.mp he i
+    rw [Finset.mem_union,Finset.mem_union] at e
+    by_cases h : i ∈ S
+    · exact iff_of_false (fun h' => Finset.mem_compl.mp (du h') h) (fun h' => Finset.mem_compl.mp (dv h') h)
+    simpa [h] using e
+  · intro T ht
+    exact ⟨T \ S,mem_powerset.mpr (fun _ hu => Finset.mem_compl.mpr (Finset.mem_sdiff.mp hu).2),
+      Finset.union_sdiff_of_subset (mem_filter.mp ht).2⟩
+  intro U hu
+  have hd : Disjoint S U := Finset.disjoint_left.mpr fun _ hi hj =>
+    Finset.mem_compl.mp ((mem_powerset.mp hu) hj) hi
+  rw [Finset.card_union_of_disjoint hd,pow_add]
+
+def missed (n d : ℕ) (y : ℝ) := y^d*((1+y)^(n-d)-1)
+
+theorem earlier {n : ℕ} (O : AUSO n) (v : Cube n) (y : ℝ) (hy : 0 ≤ y) :
+    missed n (outIdx O v).card y ≤
+      ∑ u, if idx O u < idx O v then y^(outIdx O u).card else 0 := by
+  classical
+  let e := Equiv.ofBijective (outIdx O) (outIdx_bijective O)
+  have ss := e.sum_comp (fun T => if outIdx O v ⊆ T then y^T.card else 0)
+  rw [supersets] at ss
+  have all : (∑ u, if outIdx O v ⊆ outIdx O u then y^(outIdx O u).card else 0) ≤
+      ∑ u, ((if idx O u < idx O v then y^(outIdx O u).card else 0) +
+        (if v = u then y^(outIdx O v).card else 0)) := by
+    apply sum_le_sum
+    intro u _
+    by_cases he : u = v
+    · subst u
+      simp
+    rw [if_neg (Ne.symm he),add_zero]
+    split
+    next h =>
+      rw [if_pos (strict O h he)]
+    split <;> positivity
+  rw [sum_add_distrib,sum_ite_eq,if_pos (Finset.mem_univ v)] at all
+  change (∑ u, if outIdx O v ⊆ outIdx O u then y^(outIdx O u).card else 0) = _ at ss
+  unfold missed
+  linarith only [ss,all]
+
+def portion (s : ℕ) := (1/5:ℝ)^s
+def driftRate (n : ℕ) := 4/((n:ℝ)+5/2)
+
+open Real TiltEdge TiltFlow
+
+theorem start_piece (s : ℕ) (hs : 1 ≤ s) (y : ℝ) (hy : 0 ≤ y) (hu : y ≤ 2/5) :
+    exp 1*y^s ≤ opening s + portion s*11 := by
+  have a : exp 1 ≤ 11/4 := by linarith only [exp_one_lt_d9]
+  refine le_trans (mul_le_mul a (pow_le_pow_left₀ hy hu s) (by positivity) (by norm_num)) ?_
+  by_cases t : 3 ≤ s
+  · have h := pow_le_pow_of_le_one (by norm_num : (0:ℝ) ≤ 2/5) (by norm_num) t
+    rw [opening,if_pos t]
+    have hh : 0 ≤ portion s := by unfold portion; positivity
+    linarith only [h,hh]
+  have u : s ≤ 2 := by omega
+  interval_cases s <;> norm_num [opening,portion]
+
+theorem drift_nonneg (n : ℕ) : 0 ≤ driftRate n := by unfold driftRate; positivity
+
+theorem displaced (n s : ℕ) (hs : 1 ≤ s) (hn : s ≤ n) (y : ℝ) (hy : 0 ≤ y)
+    (h : (1+y)*(1/5)*(1+driftRate n) ≤ y) :
+    portion s * ((1+y)^n * (1+driftRate n)) ≤ y^s * (1+y)^(n-s) := by
+  have d := drift_nonneg n
+  have h1 : 1+driftRate n ≤ (1+driftRate n)^s := by
+    simpa using pow_le_pow_right₀ (show (1:ℝ) ≤ 1+driftRate n by linarith only [d]) hs
+  have q := pow_le_pow_left₀ (by positivity) h s
+  rw [mul_pow,mul_pow] at q
+  have main := mul_le_mul_of_nonneg_right
+    ((mul_le_mul_of_nonneg_left h1 (by positivity)).trans q)
+    (show 0 ≤ (1+y)^(n-s) by positivity)
+  refine le_trans (le_of_eq ?_) main
+  rw [show (1+y)^n = (1+y)^s*(1+y)^(n-s) by rw [← pow_add,Nat.add_sub_of_le hn]]
+  unfold portion
+  ring
+
+def budgetAt (n : ℕ) (y : ℝ) :=
+  exp 1*((1+y)^n-1) + 1/20 + 1/6*(exp 1)^3*((1+y^3)^n-1)
+
+theorem adjusted (n s : ℕ) (hs : 1 ≤ s) (hn : s ≤ n) (y : ℝ) (hy : 0 ≤ y) (hu : y ≤ 2/5)
+    (h : (1+y)*(1/5)*(1+driftRate n) ≤ y)
+    (hm : 11+1/20+3.35*((1+y^3)^n-1) ≤ 2.7*(1+driftRate n*(1+y)^n)) :
+    portion s * budgetAt n y ≤ exp 1 * missed n s y + opening s := by
+  have d := drift_nonneg n
+  have h3 : 1/6*(exp 1)^3 ≤ 3.35 := by
+    linarith only [pow_le_pow_left₀ (exp_pos _).le exp_one_lt_d9.le 3]
+  have he : (2.7:ℝ) ≤ exp 1 := by linarith only [exp_one_gt_d9]
+  have h1 := mul_le_mul_of_nonneg_left (displaced n s hs hn y hy h) (exp_pos 1).le
+  have p : 0 ≤ portion s := by unfold portion; positivity
+  have h2 := mul_le_mul_of_nonneg_left (hm.trans
+    (mul_le_mul_of_nonneg_right he (by positivity))) p
+  have h4 := mul_le_mul_of_nonneg_left (mul_le_mul_of_nonneg_right h3
+    (sub_nonneg.mpr (one_le_pow₀ (n := n) (show 1 ≤ 1+y^3 by linarith [pow_nonneg hy 3])))) p
+  unfold budgetAt missed
+  linarith only [h1,h2,h4,start_piece s hs y hy hu]
+
+theorem by_degree {n : ℕ} (O : AUSO n) (v : Cube n)
+    (θ t : ℝ) (ht0 : 0 ≤ t) (htu : t ≤ 2/5) (htl : 8/13 ≤ slope t) :
+    (θ - loss t) * expSteps O v ≤ slope t *
+      (budgetAt n (exp θ/4) - (exp 1 * missed n (outIdx O v).card (exp θ/4) +
+        opening (outIdx O v).card)) := by
+  let y := exp θ/4
+  have hy : 0 ≤ y := by unfold y; positivity
+  have c (x : ℝ) (hx : 0 ≤ x) (hx' : x ≤ 13/8) :
+      θ*x + 0 ≤ exp 1*y + 1/6*(exp 1)^3*y^3 + x*LocalFlow.penalty x 1 - (2+x)*log (1+x) := by
+    simpa [y] using major x θ 1 hx hx'
+  let P := fun k : ℕ => exp 1*y^k
+  have hP (k : ℕ) : (if k=1 then (0:ℝ) else 0) + P k ≤
+      exp 1*y^k + 1/6*(exp 1)^3*(y^3)^k := by
+    rw [ite_self,zero_add]
+    exact le_add_of_nonneg_right (by positivity)
+  have g : exp 1 * missed n (outIdx O v).card y + opening (outIdx O v).card ≤
+      (∑ i ∈ range (2^n), if i+1 < idx O v then P (degrees O (i+1)) else 0) +
+        opening (degrees O (idx O v)) := by
+    rw [sum_idx O (fun i => if i < idx O v then P (degrees O i) else 0)]
+    simp only [degrees,read_idx,P]
+    apply add_le_add _ le_rfl
+    have a := mul_le_mul_of_nonneg_left (earlier O v y hy) (exp_pos 1).le
+    simpa only [mul_sum,mul_ite,mul_zero] using a
+  simpa only [budgetAt,mul_zero,sub_zero] using estimate_more O v θ t ht0 htu htl 0 c P hP _ g
+
+theorem remaining_nonneg (s : ℕ) : 0 ≤ 1-portion s := by
+  unfold portion
+  exact sub_nonneg.mpr (pow_le_one₀ (by norm_num) (by norm_num))
+
+theorem reduced {n : ℕ} (O : AUSO n) (v : Cube n) (hd : 1 ≤ (outIdx O v).card)
+    (θ t : ℝ) (ht0 : 0 ≤ t) (htu : t ≤ 2/5) (htl : 8/13 ≤ slope t)
+    (y : ℝ) (eq : exp θ/4 = y) (hu : y ≤ 2/5)
+    (h : (1+y)*(1/5)*(1+driftRate n) ≤ y)
+    (hm : 11+1/20+3.35*((1+y^3)^n-1) ≤ 2.7*(1+driftRate n*(1+y)^n)) :
+    (θ - loss t) * expSteps O v ≤
+      (1 - portion (outIdx O v).card) * (slope t * budgetAt n y) := by
+  have z := by_degree O v θ t ht0 htu htl
+  have hy : 0 ≤ y := by rw [← eq]; positivity
+  rw [eq] at z
+  have hn : (outIdx O v).card ≤ n :=
+    (card_le_univ _).trans_eq (Fintype.card_fin _)
+  rw [mul_left_comm]
+  refine z.trans (mul_le_mul_of_nonneg_left ?_ (by linarith only [htl]))
+  linarith only [adjusted n _ hd hn y hy hu h hm]
+
+set_option maxHeartbeats 4000000 in
+theorem medium (n : ℕ) (hl : 7 ≤ n) (hu : n ≤ 53) :
+    let y := (1+5/((n:ℝ)+3/2))/4
+    y ≤ 2/5 ∧ (1+y)*(1/5)*(1+driftRate n) ≤ y ∧
+    11+1/20+3.35*((1+y^3)^n-1) ≤ 2.7*(1+driftRate n*(1+y)^n) := by
+  dsimp only
+  unfold driftRate
+  interval_cases n <;> norm_num
+
+theorem tail_growth (n : ℕ) (hn : 54 ≤ n) :
+    ((n:ℝ)+5/2)*(12 + 3.35*(133/125:ℝ)^n) ≤ 10*(5/4:ℝ)^n := by
+  induction n,hn using Nat.le_induction with
+  | base => norm_num
+  | succ n hn ih =>
+    have a : (54:ℝ) ≤ n := by exact_mod_cast hn
+    rw [pow_succ,pow_succ,Nat.cast_succ]
+    linarith only [ih,a,mul_le_mul_of_nonneg_right a (show 0 ≤ (133/125:ℝ)^n by positivity),
+      show 0 ≤ (133/125:ℝ)^n by positivity]
+
+theorem high (n : ℕ) (hn : 54 ≤ n) :
+    let y := (1+5/(n:ℝ))/4
+    y ≤ 2/5 ∧ (1+y)*(1/5)*(1+driftRate n) ≤ y ∧
+    11+1/20+3.35*((1+y^3)^n-1) ≤ 2.7*(1+driftRate n*(1+y)^n) := by
+  intro y
+  have h : (54:ℝ) ≤ n := by exact_mod_cast hn
+  have hl : 0 < (n:ℝ) := by linarith only [h]
+  have hn' : 0 < (n:ℝ)+5/2 := by positivity
+  have hu : y ≤ 2/5 := by unfold y; field_simp; linarith only [h]
+  refine ⟨hu,?_,?_⟩
+  · unfold y driftRate
+    field_simp
+    linarith only [h]
+  have hy : 0 < y := by unfold y; positivity
+  have z : 1+y^3 ≤ 133/125 := by
+    linarith only [pow_le_pow_left₀ hy.le hu 3]
+  have z' : 5/4 ≤ 1+y := by unfold y; linarith only [show 0 ≤ 5/(n:ℝ) by positivity]
+  have g := tail_growth n hn
+  have sm := mul_le_mul_of_nonneg_left (pow_le_pow_left₀ (by positivity) z n) hn'.le
+  have lg := pow_le_pow_left₀ (by norm_num) z' n
+  have c : 12 + 3.35*(1+y^3)^n ≤ driftRate n*(1+y)^n * 2.7 := by
+    unfold driftRate
+    field_simp
+    linarith only [g,sm,lg,show 0 ≤ (1+y)^n by positivity]
+  linarith only [c]
+
+end
+end OrderFilter
 
 namespace TiltNumbers
 open Real TiltEdge
@@ -3199,8 +3436,23 @@ end TiltNumbers
 namespace TiltNumbers
 open Real TiltEdge EarlierCutoff Bio.RandomEdgeAUSO
 
-theorem large_bound {n : ℕ} (O : AUSO n) (v : Cube n) (hn : 54 ≤ n) :
-    expSteps O v ≤ log 2 * exp 2 / 5 * ((n:ℝ)+199/200) * (5/4:ℝ)^n := by
+theorem middle_numbers (n : ℕ) (hn : 6 ≤ n) (hu : n ≤ 53) :
+    let x := 5/((n:ℝ)+3/2)
+    let r := min (2/5:ℝ) (721/100/((n:ℝ)+1))
+    let y := (1+x)/4
+    let low := 2*x/(2+x) + 2/3*(x/(2+x))^3 - loss r
+    0 < low ∧ (1-193147/693148*r) *
+      (2.7183*((1+y)^n-1) + 1/20 + 3.348*((1+y^3)^n-1)) ≤
+      low * (7.389/5*((n:ℝ)+199/200)*(5/4:ℝ)^n) := by
+  dsimp only
+  unfold loss gain
+  interval_cases n <;> norm_num [min_def]
+
+open Real Bio.RandomEdgeAUSO TiltEdge OrderFilter EarlierCutoff SuffixAUSO
+
+theorem dlarge {n : ℕ} (O : AUSO n) (v : Cube n) (hn : 54 ≤ n) (hd : 1 ≤ (outIdx O v).card) :
+    expSteps O v ≤ (1-portion (outIdx O v).card) *
+      (log 2 * exp 2 / 5 * ((n:ℝ)+199/200) * (5/4:ℝ)^n) := by
   have h54 : (54:ℝ) ≤ n := by exact_mod_cast hn
   have np : 0 < (n:ℝ) := by linarith
   let θ := log (1+5/(n:ℝ))
@@ -3244,7 +3496,13 @@ theorem large_bound {n : ℕ} (O : AUSO n) (v : Cube n) (hn : 54 ≤ n) :
     linarith only [h54]
   have hlr := admissible r hr'
   have hpos : 0 < slope r := by linarith only [hlr]
-  have h := (TiltFlow.relaxed O v θ r hr hr' hlr).trans
+  obtain ⟨hu,hp₁,hp₂⟩ := high n hn
+  rw [← hy] at hu hp₁ hp₂
+  have h := reduced O v hd θ r hr hr' hlr y rfl hu hp₁ hp₂
+  have right : budgetAt n y ≤ exp 1*(1+y)^n + 1/6*(exp 1)^3*(1+y^3)^n := by
+    unfold budgetAt
+    linarith only [exp_one_gt_d9,pow_nonneg (exp_pos 1).le 3]
+  have e := (mul_le_mul_of_nonneg_left right hpos.le).trans
     (mul_le_mul_of_nonneg_left
       (add_le_add (mul_le_mul_of_nonneg_left hmain (exp_pos 1).le)
         (mul_le_mul he hsmall (by positivity) (by positivity))) hpos.le)
@@ -3260,7 +3518,8 @@ theorem large_bound {n : ℕ} (O : AUSO n) (v : Cube n) (hn : 54 ≤ n) :
     (lt_of_lt_of_le (by positivity) hb) (by positivity)
   have hs : 5/m*z-loss r ≤ θ-loss r := by linarith only [ht]
   apply le_of_mul_le_mul_left _ (hp.trans_le hs)
-  refine h.trans ?_
+  rw [mul_left_comm]
+  refine h.trans (mul_le_mul_of_nonneg_left (e.trans ?_) (remaining_nonneg _))
   rw [show exp 2 = exp 1 ^ 2 by rw [sq, ← exp_add]; norm_num]
   calc
     _ = slope r * (exp 1 ^ 2 * B * (1/a + 11/24*(409/500:ℝ)^n)) := by ring
@@ -3273,26 +3532,9 @@ theorem large_bound {n : ℕ} (O : AUSO n) (v : Cube n) (hn : 54 ≤ n) :
           (by positivity))) (by positivity)
     _ = _ := by unfold B; ring
 
-end TiltNumbers
-
-namespace TiltNumbers
-open Real TiltEdge Bio.RandomEdgeAUSO
-
-set_option maxHeartbeats 12500000 in
-theorem middle_numbers (n : ℕ) (hn : 6 ≤ n) (hu : n ≤ 53) :
-    let x := 5/((n:ℝ)+3/2)
-    let r := min (2/5:ℝ) (721/100/((n:ℝ)+1))
-    let y := (1+x)/4
-    let low := 2*x/(2+x) + 2/3*(x/(2+x))^3 - loss r
-    0 < low ∧ (1-193147/693148*r) *
-      (2.7183*((1+y)^n-1) + 1/20 + 3.348*((1+y^3)^n-1)) ≤
-      low * (7.389/5*((n:ℝ)+199/200)*(5/4:ℝ)^n) := by
-  dsimp only
-  unfold loss gain
-  interval_cases n <;> norm_num [min_def]
-
-theorem middle_bound {n : ℕ} (O : AUSO n) (v : Cube n) (hn : 6 ≤ n) (hu : n ≤ 53) :
-    expSteps O v ≤ log 2 * exp 2 / 5 * ((n:ℝ)+199/200) * (5/4:ℝ)^n := by
+theorem dmiddle {n : ℕ} (O : AUSO n) (v : Cube n) (hn : 7 ≤ n) (hu : n ≤ 53) (hd : 1 ≤ (outIdx O v).card) :
+    expSteps O v ≤ (1-portion (outIdx O v).card) *
+      (log 2 * exp 2 / 5 * ((n:ℝ)+199/200) * (5/4:ℝ)^n) := by
   let x := 5/((n:ℝ)+3/2)
   let r := min (2/5:ℝ) (721/100/((n:ℝ)+1))
   let y := (1+x)/4
@@ -3308,7 +3550,7 @@ theorem middle_bound {n : ℕ} (O : AUSO n) (v : Cube n) (hn : 6 ≤ n) (hu : n 
     unfold low θ
     linarith only [EarlierCutoff.log_lower_cubic x hx]
   have eq : exp θ/4 = y := by unfold θ y; rw [exp_log (by positivity)]
-  obtain ⟨hp,hm⟩ := middle_numbers n hn hu
+  obtain ⟨hp,hm⟩ := middle_numbers n (by omega) hu
   change 0 < low at hp
   have e1 : exp 1 ≤ 2.7183 := by linarith only [exp_one_lt_d9]
   have e2 : 7.389 ≤ exp 2 := by
@@ -3319,10 +3561,12 @@ theorem middle_bound {n : ℕ} (O : AUSO n) (v : Cube n) (hn : 6 ≤ n) (hu : n 
   have a : 0 ≤ (1+y)^n-1 := sub_nonneg.mpr (one_le_pow₀ (le_add_of_nonneg_right hy))
   have b : 0 ≤ (1+y^3)^n-1 := sub_nonneg.mpr (one_le_pow₀ (le_add_of_nonneg_right
       (pow_nonneg hy 3)))
-  have h := TiltFlow.estimate O v θ r hr hr' (admissible r hr')
-  rw [eq] at h
+  obtain ⟨hyu,hy1,hy2⟩ := medium n hn hu
+  have h := reduced O v hd θ r hr hr' (admissible r hr') y eq hyu hy1 hy2
   apply le_of_mul_le_mul_left _ (hp.trans_le ht)
-  refine h.trans ?_
+  rw [mul_left_comm]
+  refine h.trans (mul_le_mul_of_nonneg_left ?_ (remaining_nonneg _))
+  unfold budgetAt
   refine le_trans (mul_le_mul (factor r hr) (add_le_add (add_le_add
     (mul_le_mul_of_nonneg_right e1 a) (le_refl (1/20:ℝ))) (mul_le_mul_of_nonneg_right e3 b))
     (by positivity) (by positivity)) ?_
@@ -3335,30 +3579,40 @@ theorem middle_bound {n : ℕ} (O : AUSO n) (v : Cube n) (hn : 6 ≤ n) (hu : n 
   apply le_of_eq
   ring
 
-theorem small_numbers (n : ℕ) (hl : 1 ≤ n) (hu : n ≤ 5) :
-    (167/100:ℝ)^n ≤ log 2 * exp 2 / 5 * ((n:ℝ)+199/200) * (5/4:ℝ)^n := by
+theorem dsmall (n : ℕ) (hl : 1 ≤ n) (hu : n ≤ 6) (s : ℕ) (hs : 1 ≤ s) :
+    (167/100:ℝ)^n ≤ (1-portion s) * (log 2 * exp 2 / 5 * ((n:ℝ)+199/200) * (5/4:ℝ)^n) := by
   have e2 : 7.389 ≤ exp 2 := by
     rw [show (2:ℝ) = 1+1 by norm_num, exp_add]
     nlinarith only [exp_one_gt_d9]
   have h2 : 0.693 ≤ log 2 := by linarith only [log_two_gt_d9]
-  refine le_trans ?_ (mul_le_mul_of_nonneg_right (mul_le_mul_of_nonneg_right
+  have hp : (4/5:ℝ) ≤ 1-portion s := by
+    unfold portion
+    have h := pow_le_pow_of_le_one (by norm_num : (0:ℝ) ≤ 1/5) (by norm_num) hs
+    linarith only [h]
+  refine le_trans ?_ (mul_le_mul hp (mul_le_mul_of_nonneg_right (mul_le_mul_of_nonneg_right
     (div_le_div_of_nonneg_right (mul_le_mul h2 e2 (by norm_num) (by positivity)) (by norm_num))
-    (by positivity)) (by positivity))
+    (by positivity)) (by positivity)) (by positivity) (remaining_nonneg _))
   interval_cases n <;> norm_num
+
+theorem degree_bound {n : ℕ} (O : AUSO n) (v : Cube n) :
+    expSteps O v ≤ (1-portion (outIdx O v).card) *
+      (log 2 * exp 2 / 5 * ((n:ℝ)+199/200) * (5/4:ℝ)^n) := by
+  by_cases hd : (outIdx O v).card = 0
+  · rw [expSteps_eq_zero_of_card_zero O hd,hd]
+    simp [portion]
+  have hd' : 1 ≤ (outIdx O v).card := Nat.pos_of_ne_zero hd
+  by_cases h : 54 ≤ n
+  · exact dlarge O v h hd'
+  by_cases h' : 7 ≤ n
+  · exact dmiddle O v h' (by omega) hd'
+  have hl := (Finset.card_le_univ (outIdx O v)).trans_eq (Fintype.card_fin n)
+  exact (FamilyWalk.smallR O (by omega) v).trans (dsmall n (hd'.trans hl) (by omega) _ hd')
 
 theorem all_dimensions {n : ℕ} (O : AUSO n) (v : Cube n) :
     expSteps O v ≤ log 2 * exp 2 / 5 * ((n:ℝ)+199/200) * (5/4:ℝ)^n := by
-  by_cases h : 54 ≤ n
-  · exact large_bound O v h
-  by_cases h' : 6 ≤ n
-  · exact middle_bound O v h' (by omega)
-  by_cases h0 : n = 0
-  · subst n
-    have a := SuffixAUSO.expSteps_le_pow_sub_one O v
-    norm_num at a
-    have l := log_pos (by norm_num : (1:ℝ) < 2)
-    exact a.trans (by positivity)
-  exact (FamilyWalk.smallR O (by omega) v).trans (small_numbers n (by omega) (by omega))
+  have hl := log_pos (by norm_num : (1:ℝ) < 2)
+  have h : 1 - portion (outIdx O v).card ≤ 1 := sub_le_self _ (by unfold portion; positivity)
+  exact (degree_bound O v).trans (mul_le_of_le_one_left (by positivity) h)
 
 end TiltNumbers
 
@@ -3491,8 +3745,9 @@ theorem uniform {n : ℕ} (O : AUSO n) (v : Cube n) :
 
 theorem both {n : ℕ} (O : AUSO n) (v : Cube n) :
     expSteps O v ≤ min ((167/100:ℝ)^n)
-      (log 2 * exp 2 / 5 * ((n:ℝ)+199/200) * (5/4:ℝ)^n) :=
-  le_min (uniform O v) (all_dimensions O v)
+      ((1 - (1/5:ℝ)^(outIdx O v).card) *
+       (log 2 * exp 2 / 5 * ((n:ℝ)+199/200) * (5/4:ℝ)^n)) :=
+  le_min (uniform O v) (degree_bound O v)
 
 end TiltNumbers
 
