@@ -8831,3 +8831,137 @@ end ReverseOrder
 #print axioms ReverseOrder.full_reachable
 #print axioms ReverseOrder.full_cube
 ~~~
+
+## Dimension seven and eight without a search
+
+The finite price tables can also certify intermediate bounds by themselves. For every AUSO and every start the following gives E ≤ (41/25)^7 for n = 7 and E ≤ (1617/1000)^8 for n = 8. These strengthen the dimension-specific conclusions of the [uniform 1.647 proof](https://github.com/lefttosolve-bio/left-to-solve-biology/pull/696/commits/81992e0ea301b8c15ccd9fd6016c87a2662eda2d). Proving (8/5)^n for these dimensions still requires the coverage argument above.
+
+Use only the global sink as the terminal block in BlockBudget.sink_bound. For starting degree d, the available budget is the initial cost plus the total of all fees less the fees on the full up-set of the starting outmap. Bounding the initial cost by PriceCheck.limit and dividing the budget by L gives an upper bound on E minus one. The n = 8 row can reuse the old table by adding back the rebate divided by L. At n = 7 use L = 0.790 and t = 0.454. A new rational enclosure of the rate and seven charges is just enough to cross 1.64.
+
+Save this block as SinkPrices.lean and compile with PriceCheck.lean from the preceding sections. Use EdgeDegree.lean from the same 4071848 revision as PriceCheck. The Lean audit reported only propext, Classical.choice and Quot.sound. The preceding credits and CC BY-SA 4.0 license apply.
+
+```lean
+import PriceCheck
+
+/- The price tests can also be used without a finite search. Pay the
+entire sum of fees outside the start's omitted set and use only the
+global sink as the terminal block. -/
+namespace SinkPrices
+open SuffixAUSO Real Finset BlockBudget BlockBridge Bio.RandomEdgeAUSO PriceCheck
+noncomputable section
+
+theorem from_rows {n : ℕ} (O : AUSO n) (a : Cube n) (upper : n ≤ 8)
+    (R F : ℕ → ℝ) {t L T : ℝ} (ht : 0 < t) (hL : 0 < L) (hT : 0 ≤ T)
+    (hf : ∀ d ≤ n, 0 ≤ F d) (hR : ∀ d, 0 < R d)
+    (rows : ∀ d, 1 ≤ d → d ≤ n →
+      TerminalEntropy.charge (R d) ≤ (intercept t-L*beta t)*d ∧
+      TerminalEntropy.price (R d) ≤ F d)
+    (cost : ∀ d, 1 ≤ d → d ≤ n →
+      limit d + binSum F n 0 - binSum F n d ≤ L*(T-1)) :
+    expSteps O a ≤ T := by
+  by_cases h : (outIdx O a).card = 0
+  · rw [expSteps_eq_zero_of_card_zero O h]
+    exact hT
+  let d := degree O a
+  have hd : 1 ≤ d := Nat.pos_of_ne_zero h
+  have hu : d ≤ n := (card_le_univ _).trans_eq (Fintype.card_fin n)
+  have ha := initial_pos d
+  let X := 1/(beta (angle d)*d)
+  have bp := beta_positive _ ha
+  have pd : 0 < (d:ℝ) := Nat.cast_pos.mpr hd
+  have hx : 0 < X := by unfold X; positivity
+  have first : beta (angle d)*X*d = 1 := by unfold X; field_simp
+  refine sink_bound O a R F hf hR ht ha hx (initial_range d).1 hL first
+    (fun i j k => (rows i j k).1) (fun i j k => (rows i j k).2) ?_ hT
+  exact le_trans (sub_le_sub (add_le_add (initial_upper d hd (hu.trans upper) X hx first) le_rfl) le_rfl) (cost d hd hu)
+
+theorem no_search {n : ℕ} (O : AUSO n) (a : Cube n) (hl : 5 ≤ n) (hu : n ≤ 8) :
+    expSteps O a ≤ (8/5:ℝ)^n + rebate n / coeff n := by
+  have hT : 0 < coeff n := by unfold coeff; split_ifs <;> norm_num
+  have hr : 0 < rebate n := by unfold rebate; split_ifs <;> norm_num
+  refine from_rows O a hu (param n) (fee n) (t := tilt n)
+    (by unfold tilt; split_ifs <;> norm_num) hT (by positivity) ?_ ?_ (rates n hl hu).2 ?_
+  · intro i _
+    unfold fee
+    split_ifs <;> first | unfold fee680 | unfold fee700 | unfold fee750
+    all_goals split <;> norm_num
+  · intro i
+    unfold param
+    split_ifs <;> first | unfold param680 | unfold param700 | unfold param750
+    all_goals split <;> norm_num
+  intro i hi he
+  linarith only [pay n i hl hu hi he,mul_div_cancel₀ (rebate n) hT.ne']
+
+theorem eight (O : AUSO 8) (a : Cube 8) : expSteps O a ≤ (1617/1000:ℝ)^8 := by
+  exact (no_search O a (by decide) (by decide)).trans (by norm_num [rebate,coeff])
+set_option maxHeartbeats 2000000 in
+theorem rate790 :
+    (90258295:ℝ)/100000000 ≤ intercept (454/1000) - 790/1000*beta (454/1000) ∧
+    beta (454/1000) ≤ 0.56 := by
+  refine rate (by norm_num) 1 1 ?_ ?_ ?_ ?_ ?_ ?_ <;> norm_num [high,low,series]
+
+def param790 : ℕ → ℝ
+  | 1 => 2203397132/1000000000
+  | 2 => 569560454/1000000000
+  | 3 => 199041236/1000000000
+  | 4 => 76297290/1000000000
+  | 5 => 30259803/1000000000
+  | 6 => 12161974/1000000000
+  | 7 => 4914195/1000000000
+  | _ => 1
+
+def fee790 : ℕ → ℝ
+  | 1 => 1164212/1000000
+  | 2 => 450796/1000000
+  | 3 => 181523/1000000
+  | 4 => 73527/1000000
+  | 5 => 29812/1000000
+  | 6 => 12089/1000000
+  | 7 => 4903/1000000
+  | _ => 0
+
+set_option maxHeartbeats 8000000 in
+theorem rows790 (d : ℕ) (hl : 1 ≤ d) (hu : d ≤ 7) :
+    TerminalEntropy.charge (param790 d) ≤
+      (intercept (454/1000)-790/1000*beta (454/1000))*d ∧
+    TerminalEntropy.price (param790 d) ≤ fee790 d := by
+  suffices h : TerminalEntropy.charge (param790 d) ≤ 90258295/100000000*d ∧
+      TerminalEntropy.price (param790 d) ≤ fee790 d from
+    ⟨h.1.trans (mul_le_mul_of_nonneg_right rate790.1 (Nat.cast_nonneg _)),h.2⟩
+  interval_cases d
+  · refine entry 1 2 ?_ ?_ ?_ ?_ ?_ <;>
+      norm_num [param790,fee790,high,series]
+  · refine entry 2 1 ?_ ?_ ?_ ?_ ?_ <;>
+      norm_num [param790,fee790,high,series]
+  · refine entry 3 1 ?_ ?_ ?_ ?_ ?_ <;>
+      norm_num [param790,fee790,high,series]
+  · refine entry 4 1 ?_ ?_ ?_ ?_ ?_ <;>
+      norm_num [param790,fee790,high,series]
+  · refine entry 6 1 ?_ ?_ ?_ ?_ ?_ <;>
+      norm_num [param790,fee790,high,series]
+  · refine entry 7 1 ?_ ?_ ?_ ?_ ?_ <;>
+      norm_num [param790,fee790,high,series]
+  · refine entry 8 1 ?_ ?_ ?_ ?_ ?_ <;>
+      norm_num [param790,fee790,high,series]
+
+set_option maxHeartbeats 3000000 in
+theorem sharp7 (O : AUSO 7) (a : Cube 7) : expSteps O a ≤ (41/25:ℝ)^7 := by
+  refine from_rows O a (by decide) param790 fee790 (t := 454/1000) (L := 790/1000)
+    (by norm_num) (by norm_num) (by positivity) ?_ ?_ rows790 ?_
+  · intro d _
+    unfold fee790
+    split <;> norm_num
+  · intro d
+    unfold param790
+    split <;> norm_num
+  intro d lo hi
+  interval_cases d <;> norm_num [limit,fee790,binSum,sum_range_succ,Nat.choose]
+
+
+end
+end SinkPrices
+
+#print axioms SinkPrices.no_search
+#print axioms SinkPrices.eight
+#print axioms SinkPrices.sharp7
+```
