@@ -1,8 +1,8 @@
 # Random-Edge upper bounds from overlapping suffixes
 
-**Current bounds.** The [terminal entropy calculation](#computer-assisted-bound-with-terminal-entropy) gives (8/5)^n for every start by a computer-assisted argument. The [Lean proof #696](https://github.com/lefttosolve-bio/left-to-solve-biology/pull/696/commits/6fe799307bc661dd96d0b8bd436fd67489ce1bbd) at 6fe7993 gives (167/100)^n and an outdegree-dependent asymptotic bound conditional on statement #12.
+**Current bounds.** The [terminal entropy calculation](#computer-assisted-bound-with-terminal-entropy) gives (8/5)^n for every start by a computer-assisted argument. The [Lean proof #696](https://github.com/lefttosolve-bio/left-to-solve-biology/pull/696/commits/407184858a5a6ec48b40e3ae84d0f7021e6677ca) at 4071848 gives (5/3)^n and an outdegree-dependent asymptotic bound conditional on statement #12.
 
-The [calibrated fees and terminal block](#calibrated-fees-and-a-terminal-block) section derives the terminal inequality used in the new calculation. The [Lean bridge](#a-lean-bridge-from-the-cube-to-terminal-entropy) now proves the reduction on the cube, including flow conservation, scale selection and the terminal calculation. The three replay programs remain independent obligations. The older [two-ended search](#a-two-ended-search-and-variable-suffix-weights) gives (41/25)^n with a different finite computation.
+The [calibrated fees and terminal block](#calibrated-fees-and-a-terminal-block) section derives the terminal inequality used in the new calculation. The [Lean bridge](#a-lean-bridge-from-the-cube-to-terminal-entropy) now proves the reduction on the cube, including flow conservation, scale selection and the terminal calculation. The [degree budget and dimension nine](#degree-budget-and-dimension-nine) section proves (8/5)^n in Lean for every n >= 9. For smaller dimensions the numerical conclusion still relies on the replay programs. The older [two-ended search](#a-two-ended-search-and-variable-suffix-weights) gives (41/25)^n with a different finite computation.
 
 **Recent Lean additions**
 
@@ -6523,4 +6523,784 @@ end BlockBridge
 #print axioms BlockBridge.of_cut
 #print axioms BlockBridge.exists_balance
 #print axioms BlockBridge.cube_bound
+~~~
+
+## Degree budget and dimension nine
+
+**Lean result.** For every n >= 9 and every starting vertex, the expected length is at most (8/5)^n. The theorem is `NineRows.from_nine` below. It uses the definitions in proposed statement #12 at 60baa7061e77abb1676c47226794c9710334fd8f. It requires no finite traversal, numerical oracle or unproved table. For the computer-assisted all-dimension result, the outstanding replay obligations are now confined to dimensions zero through eight.
+
+### The degree budget
+
+Here is an alternative to the incoming face calculation. Write S for the outmap at the start and s for its size. The outmap bijection and `OrderFilter.antitone` in #696 imply that every label containing S occurs at or before the start. For any nonnegative table F define
+
+    binSum(F,n,s) = sum_{j=0}^{n-s} choose(n-s,j) F(s+j).
+
+The cost of the vertices strictly after the start is at most binSum(F,n,0) minus binSum(F,n,s). This saves F(s) and at least the previous M_s, since F(s+j) is one of the entries in the minimum there. The deduction needs no monotonicity of F. When F is decreasing on positive indices the two deductions coincide.
+
+`BlockBudget.make_prefix` takes the reachable vertices outside a closed terminal block containing the sink, lists them by increasing rank and proves the prefix hypotheses. The start in the block is handled by its direct expectation bound. Otherwise `BlockBudget.budget` charges every later prefix vertex and every block vertex at most once. `BlockBudget.interval_bound` checks the mathematical implication of a successful stopping test using rounded expectations and one-sided logarithm estimates. Its H sum runs over positive weights and their outgoing edges. The walk recurrence and the lower estimate for H are proved separately as `walk_upper` and `block_lower`. The assumptions about reachability, closure, the log enclosures, the numerical inequalities and coverage by the traversal still have to be discharged for each application.
+
+### Avoiding a search in dimension nine
+
+For a singleton block at the sink take weight and unit both one. The block contributes zero. `BlockBudget.sink_bound` removes all graph hypotheses except the AUSO itself and the starting outdegree in the scalar test. In dimension nine use L = 7/10, t = 1/2 both at the start and elsewhere, and r = 1. This choice permits a short table with some slack. The normalized start contribution is at most 3.1 X - 3.68 where X = 1/(s beta) and beta >= 0.549. The proof of this line uses the tangent to h(X,1) at 1/2 and the tangent to log X there. The table costs 49.5275 before any deduction. The check compares the resulting rational upper bound with L((8/5)^9 - 1) for each positive s.
+
+For the log bounds we use a lower cubic estimate on the ratio of a power of two to the argument. For small x we also use log(1+x) <= (x/2)(1+1/(1+x)), proved by differentiation. In dimension ten and higher the asymptotic bound in #696 suffices directly.
+
+### Build and attribution
+
+Use the preceding build instructions for BlockBridge with [the proof file at 4071848](https://github.com/jamesl34j/left-to-solve-biology/blob/407184858a5a6ec48b40e3ae84d0f7021e6677ca/proofs/random-edge-auso-semismooth-fitness-landscape.lean) as EdgeDegree.lean. Rebuild BlockBridge.olean with that version. Save these two blocks as BlockBudget.lean and NineRows.lean and compile in that order. All eight axiom reports contain only propext, Classical.choice and Quot.sound. The Lean checks use 4.33.1 with the pinned Mathlib. These additions by @jamesl34j continue the entropy method credited above, including [Darby Bailey, desk #13139](https://github.com/darbybailey/left-to-solve-biology/blob/682cf893a0168a0fc5d4552d99e1d9ed4b342e22/notes/random-edge-auso-semismooth-fitness-landscape/darbybailey-1.md), under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). The credits and license are retained.
+
+~~~lean
+import BlockBridge
+namespace BlockBudget
+open Real Finset Bio.RandomEdgeAUSO MetricWalk SuffixAUSO BlockBridge
+noncomputable section
+variable {n : ℕ}
+
+/-- Total price on all labels containing a fixed s-element set. -/
+def binSum (F : ℕ → ℝ) (n s : ℕ) :=
+  ∑ j ∈ range (n-s+1), ((n-s).choose j : ℝ)*F (s+j)
+
+theorem by_sets (S : Finset (Fin n)) (F : ℕ → ℝ) :
+    (∑ T : Finset (Fin n), if S ⊆ T then F T.card else 0) = binSum F n S.card := by
+  classical
+  have a : ∑ U ∈ Sᶜ.powerset, F (S.card + U.card) = binSum F n S.card := by
+    have maps : ∀ U ∈ Sᶜ.powerset, U.card ∈ range (n-S.card+1) := by
+      intro U hu
+      have b := card_le_card (mem_powerset.mp hu)
+      rw [card_compl,Fintype.card_fin] at b
+      exact mem_range.mpr (Nat.lt_succ_of_le b)
+    unfold binSum
+    rw [← sum_fiberwise_of_maps_to maps]
+    apply sum_congr rfl
+    intro j _
+    have eq : Sᶜ.powerset.filter (fun U => U.card = j) = Sᶜ.powersetCard j := by
+      ext U
+      simp [mem_powersetCard]
+    rw [sum_congr rfl (fun U hu => show F (S.card + U.card) = F (S.card + j) by
+      rw [(mem_filter.mp hu).2]),sum_const,eq,nsmul_eq_mul,card_powersetCard,card_compl,
+      Fintype.card_fin]
+  rw [← a,← sum_filter]
+  symm
+  refine sum_bij (fun U _ => S ∪ U) ?_ ?_ ?_ ?_
+  · intro U _
+    exact mem_filter.mpr ⟨Finset.mem_univ _,Finset.subset_union_left⟩
+  · intro U hu V hv he
+    have du := mem_powerset.mp hu
+    have dv := mem_powerset.mp hv
+    ext i
+    have e := Finset.ext_iff.mp he i
+    rw [Finset.mem_union,Finset.mem_union] at e
+    by_cases h : i ∈ S
+    · exact iff_of_false (fun h' => Finset.mem_compl.mp (du h') h) (fun h' => Finset.mem_compl.mp (dv h') h)
+    simpa [h] using e
+  · intro T ht
+    exact ⟨T \ S,mem_powerset.mpr (fun _ hu => Finset.mem_compl.mpr (Finset.mem_sdiff.mp hu).2),
+      Finset.union_sdiff_of_subset (mem_filter.mp ht).2⟩
+  intro U hu
+  have hd : Disjoint S U := Finset.disjoint_left.mpr fun _ hi hj =>
+    Finset.mem_compl.mp ((mem_powerset.mp hu) hj) hi
+  rw [Finset.card_union_of_disjoint hd]
+
+def degree (O : AUSO n) (u : Cube n) := (outIdx O u).card
+
+theorem after_price (O : AUSO n) (a : Cube n) (F : ℕ → ℝ) (hf : ∀ d ≤ n, 0 ≤ F d) :
+    (∑ u, if idx O a < idx O u then F (degree O u) else 0) ≤
+      binSum F n 0 - binSum F n (degree O a) := by
+  classical
+  let e := Equiv.ofBijective (outIdx O) (outIdx_bijective O)
+  have tot : ∑ u, F (degree O u) = binSum F n 0 := by
+    have b := by_sets (n := n) ∅ F
+    simpa [degree,e] using (e.sum_comp (fun S => F S.card)).trans (by simpa using b)
+  have omitSum :
+      (∑ u, if outIdx O a ⊆ outIdx O u then F (degree O u) else 0) =
+        binSum F n (degree O a) :=
+    (e.sum_comp (fun S => if outIdx O a ⊆ S then F S.card else 0)).trans (by_sets _ F)
+  rw [← tot,← omitSum,le_sub_iff_add_le,← sum_add_distrib]
+  apply sum_le_sum
+  intro u _
+  have h := hf (degree O u) ((card_le_univ _).trans_eq (Fintype.card_fin n))
+  by_cases hsub : outIdx O a ⊆ outIdx O u
+  · rw [if_pos hsub,if_neg (not_lt_of_ge (OrderFilter.antitone O hsub)),zero_add]
+  rw [if_neg hsub,add_zero]
+  split <;> first | exact le_rfl | exact h
+
+end
+end BlockBudget
+
+namespace BlockBudget
+open Real Finset Bio.RandomEdgeAUSO MetricWalk SuffixAUSO BlockBridge
+noncomputable section
+variable {n : ℕ}
+
+inductive Visit (O : AUSO n) (a : Cube n) : Cube n → Prop
+  | start : Visit O a a
+  | move {u z : Cube n} : Visit O a u → z ∈ nextSet O u → Visit O a z
+
+theorem rank_le {O : AUSO n} {a u : Cube n} (h : Visit O a u) :
+    idx O a ≤ idx O u := by
+  induction h with
+  | start => exact le_rfl
+  | move _ edge ih => exact ih.trans (Nat.succ_le_succ (ahead edge).1.le)
+
+/-- List an arbitrary nonempty set in increasing topological order. -/
+theorem list_set (O : AUSO n) (S : Finset (Cube n)) (a : Cube n) (ha : a ∈ S) :
+    ∃ (m : ℕ) (v : ℕ → Cube n),
+      (∀ i < m+1, v i ∈ S) ∧ (∀ u ∈ S, ∃ i < m+1, v i = u) ∧
+      ∀ i < m+1, ∀ j < m+1, i < j → idx O (v i) < idx O (v j) := by
+  classical
+  let I := S.image (idx O)
+  have hi : 0 < I.card := card_pos.mpr ⟨_,mem_image_of_mem _ ha⟩
+  let m := I.card - 1
+  have e : I.card = m+1 := by omega
+  let p := I.orderEmbOfFin e
+  have ex (i : Fin (m+1)) : ∃ u ∈ S, idx O u = p i :=
+    mem_image.mp (I.orderEmbOfFin_mem e i)
+  choose f hf he using ex
+  let v := fun i => if h : i < m+1 then f ⟨i,h⟩ else a
+  refine ⟨m,v,?_,?_,?_⟩
+  · intro i h
+    rw [show v i = f ⟨i,h⟩ from dif_pos h]
+    exact hf _
+  · intro u hu
+    have h : idx O u ∈ I := mem_image_of_mem _ hu
+    rw [← I.image_orderEmbOfFin_univ e] at h
+    obtain ⟨i,_,h⟩ := mem_image.mp h
+    refine ⟨i.val,i.isLt,?_⟩
+    rw [show v i.val = f i from dif_pos i.isLt]
+    exact idx_inj O ((he i).trans h)
+  intro i hi j hj lt
+  simp only [v,dif_pos hi,dif_pos hj,he]
+  exact p.strictMono (show (⟨i,hi⟩ : Fin (m+1)) < ⟨j,hj⟩ from lt)
+
+end
+end BlockBudget
+
+namespace BlockBudget
+open Real Finset Bio.RandomEdgeAUSO MetricWalk SuffixAUSO BlockBridge
+noncomputable section
+variable {n : ℕ}
+
+structure Prefix (O : AUSO n) (a : Cube n) (w : Cube n → ℝ) (m : ℕ) (v : ℕ → Cube n) : Prop where
+  first : v 0 = a
+  order : Cut (nextSet O) v (m+1) w
+  moving : ∀ i < m+1, (nextSet O (v i)).card ≠ 0
+  prior : ∀ i < m+1, i ≠ 0 → ∃ j < i, v i ∈ nextSet O (v j)
+  late : ∀ i < m, idx O a < idx O (v (i+1))
+
+theorem make_prefix (O : AUSO n) (a : Cube n) (w : Cube n → ℝ)
+    (hw : ∀ u, 0 ≤ w u) (ha : w a = 0) (hsink : 0 < w (globalSink O))
+    (closed : ∀ u, 0 < w u → ∀ b ∈ nextSet O u, 0 < w b) :
+    ∃ m v, Prefix O a w m v := by
+  classical
+  let S := univ.filter (fun u => Visit O a u ∧ w u = 0)
+  have mem (u : Cube n) : u ∈ S ↔ Visit O a u ∧ w u = 0 := by simp [S]
+  have h : a ∈ S := (mem a).mpr ⟨.start,ha⟩
+  obtain ⟨m,v,hv,hit,mono⟩ := list_set O S a h
+  have live (i : ℕ) (hi : i < m+1) := (mem (v i)).mp (hv i hi)
+  have start : v 0 = a := by
+    obtain ⟨j,hj,e⟩ := hit a h
+    by_cases hz : j = 0
+    · rwa [hz] at e
+    have b := mono 0 (Nat.succ_pos _) j hj (Nat.pos_of_ne_zero hz)
+    rw [e] at b
+    exact False.elim (not_lt_of_ge (rank_le (live 0 (Nat.succ_pos _)).1) b)
+  have uniq (i : ℕ) (hi : i < m+1) (j : ℕ) (hj : j < m+1) (he : v i = v j) :
+      i = j := by
+    rcases lt_trichotomy i j with e|e|e
+    · exact (ne_of_lt (mono i hi j hj e) (congrArg (idx O) he)).elim
+    · exact e
+    exact (ne_of_lt (mono j hj i hi e) (congrArg (idx O) he.symm)).elim
+  have later (i : ℕ) (hi : i < m+1) (j : ℕ) (hj : j < m+1) (e : v j ∈ nextSet O (v i)) :
+      i < j := by
+    have b : idx O (v i) < idx O (v j) := Nat.succ_lt_succ (ahead e).1
+    rcases lt_trichotomy i j with p|p|p
+    · exact p
+    · subst j
+      exact (lt_irrefl _ b).elim
+    exact ((not_lt_of_gt b) (mono j hj i hi p)).elim
+  refine ⟨m,v,start,⟨uniq,fun i hi => (live i hi).2,later,?_,closed⟩,?_,?_,?_⟩
+  · intro i hi u hu
+    rcases (hw u).eq_or_lt with eq|pos
+    · exact Or.inr (hit u ((mem u).mpr ⟨.move (live i hi).1 hu,eq.symm⟩))
+    exact Or.inl pos
+  · intro i hi he
+    rw [count_next] at he
+    have b := (live i hi).2
+    rw [(card_outIdx_eq_zero_iff O _).mp he] at b
+    exact hsink.ne b.symm
+  · intro i hi hn
+    have move (u : Cube n) (e : u = v i) (p : Visit O a u) :
+        ∃ j < i, v i ∈ nextSet O (v j) := by
+      cases p with
+      | start => exact False.elim (hn (uniq i hi 0 (Nat.succ_pos _) (e.symm.trans start.symm)))
+      | @move y _ path edge =>
+        rw [e] at edge
+        have zero : w y = 0 := by
+          rcases (hw y).eq_or_lt with hz|hz
+          · exact hz.symm
+          exact ((closed y hz _ edge).ne (live i hi).2.symm).elim
+        obtain ⟨j,hj,rfl⟩ := hit y ((mem y).mpr ⟨path,zero⟩)
+        exact ⟨j,later j hj i hi edge,edge⟩
+    exact move _ rfl (live i hi).1
+  intro i hi
+  rw [← start]
+  exact mono 0 (by omega) (i+1) (by omega) (by omega)
+
+end
+end BlockBudget
+
+namespace BlockBudget
+open Real Finset Bio.RandomEdgeAUSO MetricWalk SuffixAUSO BlockBridge
+noncomputable section
+variable {n : ℕ}
+
+open Classical in
+def blockPrice (O : AUSO n) (w : Cube n → ℝ) (F : ℕ → ℝ) :=
+  ∑ u ∈ univ.filter (fun u => 0 < w u), F (degree O u)
+
+theorem budget {O : AUSO n} {a : Cube n} {m : ℕ} {v : ℕ → Cube n} {w : Cube n → ℝ}
+    (p : Prefix O a w m v) (vis : ∀ u, 0 < w u → Visit O a u)
+    (F : ℕ → ℝ) (hf : ∀ d ≤ n, 0 ≤ F d) :
+    (∑ i ∈ range m, F (degree O (v (i+1)))) + blockPrice O w F ≤
+      binSum F n 0 - binSum F n (degree O a) := by
+  classical
+  let f := fun u => F (degree O u)
+  let A := (range m).image (fun i => v (i+1))
+  let B := univ.filter (fun u => 0 < w u)
+  have map : ∑ u ∈ A, f u = ∑ i ∈ range m, F (degree O (v (i+1))) := by
+    unfold A f
+    rw [sum_image]
+    intro i hi j hj e
+    exact Nat.succ.inj (p.order.unique (i+1) (Nat.succ_lt_succ (mem_range.mp hi))
+      (j+1) (Nat.succ_lt_succ (mem_range.mp hj)) e)
+  have sep : Disjoint A B := by
+    refine disjoint_left.mpr ?_
+    intro u hu h
+    obtain ⟨i,hi,rfl⟩ := mem_image.mp hu
+    exact (mem_filter.mp h).2.ne (p.order.apart _ (Nat.succ_lt_succ (mem_range.mp hi))).symm
+  have sub : A ∪ B ⊆ univ.filter (fun u => idx O a < idx O u) := by
+    intro u hu
+    refine mem_filter.mpr ⟨mem_univ _,?_⟩
+    rcases mem_union.mp hu with ha|hb
+    · obtain ⟨i,hi,rfl⟩ := mem_image.mp ha
+      exact p.late i (mem_range.mp hi)
+    have pos := (mem_filter.mp hb).2
+    refine lt_of_le_of_ne (rank_le (vis _ pos)) ?_
+    intro e
+    have h := p.order.apart 0 (Nat.succ_pos _)
+    rw [p.first,idx_inj O e] at h
+    exact pos.ne h.symm
+  refine le_trans ?_ (after_price O a F hf)
+  rw [← map,← sum_filter]
+  change ∑ u ∈ A, f u + ∑ u ∈ B, f u ≤ _
+  rw [← sum_union sep]
+  exact sum_le_sum_of_subset_of_nonneg sub fun u _ _ =>
+    hf _ ((card_le_univ _).trans_eq (Fintype.card_fin n))
+
+end
+end BlockBudget
+
+namespace BlockBudget
+open Real Finset Bio.RandomEdgeAUSO MetricWalk SuffixAUSO BlockBridge
+noncomputable section
+variable {n : ℕ}
+
+/-- A per-degree table, one start calculation and a closed reachable block
+suffice. The prefix and its probability flow are constructed internally. -/
+theorem table_bound (O : AUSO n) (a : Cube n) (w : Cube n → ℝ) (R F : ℕ → ℝ)
+    {t t₀ X r L W T M K b H g C : ℝ}
+    (hf : ∀ d ≤ n, 0 ≤ F d) (hR : ∀ d, 0 < R d)
+    (ht : 0 < t) (ht₀ : 0 < t₀) (hX : 0 < X) (hr : 1 ≤ r) (hL : 0 < L)
+    (first : beta t₀*X*degree O a = 1)
+    (hc : ∀ d, 1 ≤ d → d ≤ n → TerminalEntropy.charge (R d) ≤ (intercept t-L*beta t)*d)
+    (hfee : ∀ d, 1 ≤ d → d ≤ n → TerminalEntropy.price (R d) ≤ F d)
+    (start : initial X r t₀ + binSum F n 0 - binSum F n (degree O a) - g ≤ L*(T-1))
+    (hw : ∀ u, 0 ≤ w u) (hs : ∑ u, w u = W) (hp : 0 < W)
+    (hsink : 0 < w (globalSink O))
+    (closed : ∀ u, 0 < w u → ∀ y ∈ nextSet O u, 0 < w y)
+    (vis : ∀ u, 0 < w u → Visit O a u)
+    (hlog : ∀ u, 0 < w u → L*expSteps O u ≤ log (w u) - log C)
+    (peak : ∀ u, 0 < w u → expSteps O u ≤ M) (hM : M ≤ T)
+    (speed : beta t*n ≤ K) (hb : 1 ≤ b) (split : r ≤ b ∨ 1 + M + K*(r-b) ≤ T)
+    (hH : H ≤ blockValue (nextSet O) w)
+    (hg : log W - log C + b*(log W-H/W) ≤ blockPrice O w F - g) :
+    expSteps O a ≤ T := by
+  classical
+  rcases (hw a).eq_or_lt with ha|ha
+  case inr => exact (peak a ha).trans hM
+  obtain ⟨m,v,p⟩ := make_prefix O a w hw ha.symm hsink closed
+  let rate : ℕ → ℝ := SuffixMixture.cons t₀ (fun _ => t)
+  let R' := fun i => R (degree O (v (i+1)))
+  have up (u : Cube n) : degree O u ≤ n :=
+    (card_le_univ _).trans_eq (Fintype.card_fin n)
+  have lo (i : ℕ) (hi : i < m) : 1 ≤ degree O (v (i+1)) := by
+    have h := p.moving (i+1) (Nat.succ_lt_succ hi)
+    rw [count_next] at h
+    exact Nat.pos_of_ne_zero h
+  have pos (i : ℕ) (_ : i < m+1) : 0 < rate i := by
+    cases i with
+    | zero => exact ht₀
+    | succ i => exact ht
+  have h0 : beta (rate 0)*X*(nextSet O (v 0)).card = 1 := by
+    rw [p.first,count_next]
+    exact first
+  have cost (i : ℕ) (hi : i < m) :
+      TerminalEntropy.charge (R' i) ≤ bill (nextSet O) v rate L (i+1) := by
+    rw [bill,count_next]
+    exact hc _ (lo i hi) (up _)
+  have z := beta_positive t ht
+  have sp (i : ℕ) (_ : i < m) : beta (rate (i+1))*(nextSet O (v (i+1))).card ≤ K := by
+    rw [count_next]
+    refine le_trans ?_ speed
+    exact mul_le_mul_of_nonneg_left (Nat.cast_le.mpr (up _)) z.le
+  have fees := sum_le_sum (s := range m) fun i hi =>
+    hfee _ (lo i (mem_range.mp hi)) (up _)
+  have pay : initial X r (rate 0) + (∑ i ∈ range m, TerminalEntropy.price (R' i)) +
+      (blockPrice O w F - g) ≤ L*(T-1) := by
+    change initial X r t₀ + (∑ i ∈ range m, TerminalEntropy.price (R (degree O (v (i+1))))) +
+      (blockPrice O w F - g) ≤ L*(T-1)
+    linarith only [budget p vis F hf,fees,start]
+  have bnd := cube_bound O v w rate R' p.order p.moving p.prior pos (fun _ => hR _)
+    hX hr hL h0 cost hw hs hp hlog peak sp ((mul_nonneg z.le (Nat.cast_nonneg _)).trans speed)
+    hb split hH hg pay
+  rwa [p.first] at bnd
+
+end
+end BlockBudget
+
+namespace BlockBudget
+open Real Finset Bio.RandomEdgeAUSO MetricWalk SuffixAUSO BlockBridge
+noncomputable section
+variable {n : ℕ}
+
+/-- Upper bounds can be propagated backwards using rounded values at
+the outgoing neighbors. -/
+theorem walk_upper (O : AUSO n) (w e : Cube n → ℝ)
+    (closed : ∀ u, 0 < w u → ∀ y ∈ nextSet O u, 0 < w y)
+    (stop : 0 ≤ e (globalSink O))
+    (step : ∀ u, 0 < w u → (nextSet O u).card ≠ 0 →
+      1 + (∑ y ∈ nextSet O u, e y) / ((nextSet O u).card:ℝ) ≤ e u) :
+    ∀ u, 0 < w u → expSteps O u ≤ e u := by
+  have aux (k : ℕ) : ∀ u, 0 < w u → 2^n - (topoRank O u).val ≤ k →
+      expSteps O u ≤ e u := by
+    induction k with
+    | zero =>
+      intro u _ hu
+      have := (topoRank O u).isLt
+      omega
+    | succ k ih =>
+      intro u h hu
+      by_cases hd : (outIdx O u).card = 0
+      · rw [expSteps_eq_zero_of_card_zero O hd,(card_outIdx_eq_zero_iff O u).mp hd]
+        exact stop
+      rw [next_exp O u hd]
+      refine le_trans ?_ (step u h (by rwa [count_next]))
+      refine add_le_add le_rfl (div_le_div_of_nonneg_right (sum_le_sum ?_) (by positivity))
+      intro y hy
+      have := (ahead hy).1
+      exact ih y (closed _ h _ hy) (by omega)
+  exact fun u hu => aux (2^n) u hu (Nat.sub_le _ _)
+
+def lowerValue (O : AUSO n) (w : Cube n → ℝ) (lo hi : ℝ → ℝ) :=
+  ∑ u ∈ univ.filter (fun u => 0 < w u),
+    (w u*lo (w u) + ∑ v ∈ nextSet O u,
+      ((w u+w v)*lo (w u+w v) - w u*hi (w u) - w v*hi (w v)))
+
+theorem block_lower (O : AUSO n) (w : Cube n → ℝ) (lo hi : ℝ → ℝ)
+    (hw : ∀ u, 0 ≤ w u)
+    (closed : ∀ u, 0 < w u → ∀ y ∈ nextSet O u, 0 < w y)
+    (hl : ∀ u, 0 < w u → lo (w u) ≤ log (w u))
+    (hh : ∀ u, 0 < w u → log (w u) ≤ hi (w u))
+    (he : ∀ u, 0 < w u → ∀ v ∈ nextSet O u, lo (w u+w v) ≤ log (w u+w v)) :
+    lowerValue O w lo hi ≤ blockValue (nextSet O) w := by
+  unfold lowerValue blockValue
+  rw [← sum_add_distrib,sum_filter]
+  refine sum_le_sum fun u _ => ?_
+  split
+  next hu =>
+    refine add_le_add (mul_le_mul_of_nonneg_left (hl u hu) hu.le) (sum_le_sum ?_)
+    intro v hv
+    have hp := closed u hu v hv
+    exact sub_le_sub (sub_le_sub (mul_le_mul_of_nonneg_left (he u hu v hv) (add_nonneg hu.le hp.le))
+      (mul_le_mul_of_nonneg_left (hh u hu) hu.le)) (mul_le_mul_of_nonneg_left (hh v hp) hp.le)
+  next hu =>
+    have hz : w u = 0 := le_antisymm (not_lt.mp hu) (hw u)
+    simp [lump,incident,hz,SuffixMixture.h]
+
+end
+end BlockBudget
+
+namespace BlockBudget
+open Real Finset Bio.RandomEdgeAUSO MetricWalk SuffixAUSO BlockBridge
+noncomputable section
+variable {n : ℕ}
+
+/-- Interface for a successful stopping test. All interval tests are
+on the supplied weights, including a separate exact case at the sink. -/
+theorem interval_bound (O : AUSO n) (a : Cube n) (w e : Cube n → ℝ) (lo hi : ℝ → ℝ) (R F : ℕ → ℝ)
+    {t t₀ X r L W T M K b g C : ℝ}
+    (hf : ∀ d ≤ n, 0 ≤ F d) (hR : ∀ d, 0 < R d)
+    (ht : 0 < t) (ht₀ : 0 < t₀) (hX : 0 < X) (hr : 1 ≤ r) (hL : 0 < L)
+    (first : beta t₀*X*degree O a = 1)
+    (hc : ∀ d, 1 ≤ d → d ≤ n → TerminalEntropy.charge (R d) ≤ (intercept t-L*beta t)*d)
+    (hfee : ∀ d, 1 ≤ d → d ≤ n → TerminalEntropy.price (R d) ≤ F d)
+    (start : initial X r t₀ + binSum F n 0 - binSum F n (degree O a) - g ≤ L*(T-1))
+    (hw : ∀ u, 0 ≤ w u) (hs : ∑ u, w u = W) (hp : 0 < W)
+    (hsink : 0 < w (globalSink O))
+    (closed : ∀ u, 0 < w u → ∀ y ∈ nextSet O u, 0 < w y)
+    (vis : ∀ u, 0 < w u → Visit O a u)
+    (stop : 0 ≤ e (globalSink O))
+    (step : ∀ u, 0 < w u → (nextSet O u).card ≠ 0 →
+      1 + (∑ y ∈ nextSet O u, e y) / ((nextSet O u).card:ℝ) ≤ e u)
+    (hl : ∀ u, 0 < w u → lo (w u) ≤ log (w u))
+    (hh : ∀ u, 0 < w u → log (w u) ≤ hi (w u))
+    (he : ∀ u, 0 < w u → ∀ v ∈ nextSet O u, lo (w u+w v) ≤ log (w u+w v))
+    (hC : lo C ≤ log C ∧ log C ≤ hi C) (hW : log W ≤ hi W)
+    (hlog : ∀ u, 0 < w u → (w u = C ∧ e u = 0) ∨ L*e u ≤ lo (w u) - hi C)
+    (peak : ∀ u, 0 < w u → e u ≤ M) (hM : M ≤ T)
+    (speed : beta t*n ≤ K) (hb : 1 ≤ b) (split : r ≤ b ∨ 1 + M + K*(r-b) ≤ T)
+    (hg : hi W - lo C + b*(hi W-lowerValue O w lo hi/W) ≤ blockPrice O w F - g) :
+    expSteps O a ≤ T := by
+  have walk := walk_upper O w e closed stop step
+  have h (u : Cube n) (hu : 0 < w u) : L*expSteps O u ≤ log (w u) - log C := by
+    refine (mul_le_mul_of_nonneg_left (walk u hu) hL.le).trans ?_
+    rcases hlog u hu with ⟨eq,z⟩|bound
+    · simp [eq,z]
+    exact bound.trans (sub_le_sub (hl u hu) hC.2)
+  have tcap := (add_le_add (sub_le_sub hW hC.1)
+    (mul_le_mul_of_nonneg_left (sub_le_sub hW le_rfl) (zero_le_one.trans hb))).trans hg
+  exact table_bound O a w R F hf hR ht ht₀ hX hr hL first hc hfee start hw hs hp hsink closed
+    vis h (fun u hu => (walk u hu).trans (peak u hu)) hM speed hb split
+    (block_lower O w lo hi hw closed hl hh he) tcap
+
+end
+end BlockBudget
+
+namespace BlockBudget
+open Real Finset Bio.RandomEdgeAUSO MetricWalk SuffixAUSO BlockBridge
+noncomputable section
+variable {n : ℕ}
+
+theorem visit_sink (O : AUSO n) (a : Cube n) : Visit O a (globalSink O) := by
+  classical
+  let S := univ.filter (Visit O a)
+  have mem (u : Cube n) : u ∈ S ↔ Visit O a u := by simp [S]
+  obtain ⟨u,hu,maxi⟩ := exists_max_image S (idx O) ⟨a,(mem a).mpr .start⟩
+  have zero : (nextSet O u).card = 0 := by
+    by_contra hh
+    obtain ⟨y,hy⟩ := card_pos.mp (Nat.pos_of_ne_zero hh)
+    have hm := maxi y ((mem y).mpr (.move ((mem u).mp hu) hy))
+    exact (not_lt_of_ge hm) (Nat.succ_lt_succ (ahead hy).1)
+  rw [count_next] at zero
+  rwa [← (card_outIdx_eq_zero_iff O u).mp zero,← mem]
+
+/-- With just the sink as the terminal block, all remaining premises
+are scalar tests. No traversal of cube orientations is needed. -/
+theorem sink_bound (O : AUSO n) (a : Cube n) (R F : ℕ → ℝ)
+    {t t₀ X r L T : ℝ}
+    (hf : ∀ d ≤ n, 0 ≤ F d) (hR : ∀ d, 0 < R d)
+    (ht : 0 < t) (ht₀ : 0 < t₀) (hX : 0 < X) (hr : 1 ≤ r) (hL : 0 < L)
+    (first : beta t₀*X*degree O a = 1)
+    (hc : ∀ d, 1 ≤ d → d ≤ n → TerminalEntropy.charge (R d) ≤ (intercept t-L*beta t)*d)
+    (hfee : ∀ d, 1 ≤ d → d ≤ n → TerminalEntropy.price (R d) ≤ F d)
+    (start : initial X r t₀ + binSum F n 0 - binSum F n (degree O a) ≤ L*(T-1))
+    (hT : 0 ≤ T) : expSteps O a ≤ T := by
+  classical
+  let s := globalSink O
+  let w := fun u => if s = u then (1:ℝ) else 0
+  have onlyS (u : Cube n) (hu : 0 < w u) : u = s := by
+    by_contra e
+    simp [w,Ne.symm e] at hu
+  have stop : (outIdx O s).card = 0 := (card_outIdx_eq_zero_iff O s).mpr rfl
+  have last : nextSet O s = ∅ := card_eq_zero.mp (by rw [count_next,stop])
+  have atS := expSteps_eq_zero_of_card_zero O stop
+  have sum : ∑ u, w u = 1 := by simp [w]
+  have price : 0 ≤ blockPrice O w F :=
+    sum_nonneg fun u _ => hf _ ((card_le_univ _).trans_eq (Fintype.card_fin n))
+  have value : blockValue (nextSet O) w = 0 := by
+    have h (u : Cube n) : incident (nextSet O) w u = 0 := by
+      by_cases e : u = s
+      · subst u; simp [incident,last]
+      simp [incident,w,Ne.symm e,SuffixMixture.h]
+    have k (u : Cube n) : lump (w u) = 0 := by unfold w; split <;> simp [lump]
+    simp [blockValue,h,k]
+  refine table_bound (W := 1) (M := 0) (b := r) (g := 0) (H := 0) (C := 1)
+    O a w R F hf hR ht ht₀ hX hr hL first hc hfee (by simpa using start)
+    (fun u => by unfold w; split <;> norm_num) sum one_pos (by simp [w,s]) ?_ ?_ ?_ ?_
+    hT le_rfl hr (Or.inl le_rfl) value.ge ?_
+  · intro u hu
+    rw [onlyS u hu,last]
+    simp
+  · intro u hu
+    rw [onlyS u hu]
+    exact visit_sink O a
+  · intro u hu
+    rw [onlyS u hu,atS]
+    simp [w]
+  · intro u hu
+    rw [onlyS u hu,atS]
+  simpa using price
+
+end
+end BlockBudget
+
+#print axioms BlockBudget.make_prefix
+#print axioms BlockBudget.budget
+#print axioms BlockBudget.interval_bound
+#print axioms BlockBudget.sink_bound
+~~~
+
+~~~lean
+import BlockBudget
+namespace NineRows
+open Real Finset BlockBridge BlockBudget Bio.RandomEdgeAUSO SuffixAUSO
+noncomputable section
+
+def roundLog (k : ℕ) (x : ℝ) :=
+  let y := 2^k / x - 1
+  (k:ℝ)*(693148/1000000) - (2*y/(2+y)+2/3*(y/(2+y))^3)
+
+theorem enclose (k : ℕ) (x : ℝ) (hx : 0 < x) (hu : x ≤ 2^k) :
+    log x ≤ roundLog k x := by
+  have a := EarlierCutoff.log_lower_cubic (2^k/x-1)
+    (sub_nonneg.mpr ((one_le_div hx).mpr hu))
+  rw [add_sub_cancel,log_div (by positivity) hx.ne',log_pow] at a
+  have h2 : log 2 ≤ 693148/1000000 := by linarith only [log_two_lt_d9]
+  unfold roundLog
+  dsimp only
+  linarith only [a,mul_le_mul_of_nonneg_left h2 (Nat.cast_nonneg k)]
+
+def trap (x : ℝ) := x/2*(1+1/(1+x))
+
+theorem trap_log (x : ℝ) (hx : 0 ≤ x) : log (1+x) ≤ trap x := by
+  let f := fun t => trap t - log (1+t)
+  have d (t : ℝ) (ht : 0 ≤ t) : HasDerivAt f (t^2/(2*(1+t)^2)) t := by
+    have a := hasDerivAt_id' t
+    have b := a.const_add (1:ℝ)
+    have nn : 1+t ≠ 0 := by positivity
+    have e := ((a.div_const 2).mul (((hasDerivAt_const t (1:ℝ)).div b nn).const_add 1)).sub
+      (b.log nn)
+    apply HasDerivAt.congr_deriv e
+    simp only [Pi.div_apply]
+    field_simp
+    ring
+  have hf : DifferentiableOn ℝ f (Set.Ici 0) := fun t ht =>
+    (d t ht).differentiableAt.differentiableWithinAt
+  have mono : MonotoneOn f (Set.Ici 0) := by
+    refine monotoneOn_of_deriv_nonneg (convex_Ici _) hf.continuousOn
+      (hf.mono interior_subset) ?_
+    intro u hu
+    rw [(d u (interior_subset hu)).deriv]
+    positivity
+  have a := mono (show (0:ℝ) ∈ Set.Ici 0 from Set.mem_Ici.mpr le_rfl) (show x ∈ Set.Ici 0 from Set.mem_Ici.mpr hx) hx
+  rw [show f 0 = 0 by norm_num [f,trap]] at a
+  exact sub_nonneg.mp a
+
+theorem base_logs :
+    0.4053 ≤ log (1+1/2) ∧ log (1+1/2) ≤ 0.406 ∧ log (1/2) = -log 2 := by
+  have a := EarlierCutoff.log_lower_cubic (1/2) (by norm_num)
+  have b := enclose 1 (1+1/2) (by norm_num) (by norm_num)
+  unfold roundLog at b
+  refine ⟨by linarith only [a],by linarith only [b],?_⟩
+  rw [one_div,log_inv]
+
+theorem beta_bounds : 0.549 ≤ beta (1/2) ∧ beta (1/2) ≤ 0.55 := by
+  obtain ⟨a,b,c⟩ := base_logs
+  unfold beta
+  constructor <;> linarith only [a,b,c,log_two_gt_d9,log_two_lt_d9]
+
+theorem rate_bound : 0.9504 ≤ intercept (1/2) - 7/10 * beta (1/2) := by
+  obtain ⟨a,_,c⟩ := base_logs
+  have h : 0.6931 ≤ log 2 := by linarith only [log_two_gt_d9]
+  have z := mul_le_mul beta_bounds.1 h (by norm_num) (by linarith only [beta_bounds.1])
+  unfold intercept
+  rw [c]
+  linarith only [a,z,beta_bounds.1]
+
+end
+end NineRows
+
+namespace NineRows
+open Real Finset BlockBridge BlockBudget Bio.RandomEdgeAUSO SuffixAUSO
+noncomputable section
+
+def param : ℕ → ℝ
+  | 1 => 2017000/1000000
+  | 2 => 506000/1000000
+  | 3 => 171000/1000000
+  | 4 => 62720/1000000
+  | 5 => 23760/1000000
+  | 6 => 9115/1000000
+  | 7 => 3517/1000000
+  | 8 => 1358/1000000
+  | 9 => 525/1000000
+  | _ => 1
+
+def price : ℕ → ℝ
+  | 1 => 110429/100000
+  | 2 => 40949/100000
+  | 3 => 15852/100000
+  | 4 => 6087/100000
+  | 5 => 2349/100000
+  | 6 => 908/100000
+  | 7 => 352/100000
+  | 8 => 136/100000
+  | 9 => 53/100000
+  | _ => 0
+
+theorem pos (d : ℕ) : 0 < param d := by unfold param; split <;> norm_num
+theorem nn (d : ℕ) : 0 ≤ price d := by unfold price; split <;> norm_num
+
+theorem row {d : ℕ} (k : ℕ) {B : ℝ}
+    (hu : 1 + 1 / param d ≤ 2^k)
+    (h : log (1+param d) ≤ B) (hb : B ≤ price d)
+    (a : roundLog k (1+1/param d) + B / param d ≤ 0.9504*d) :
+    TerminalEntropy.charge (param d) ≤
+      (intercept (1/2) - 7/10 * beta (1/2))*d ∧ TerminalEntropy.price (param d) ≤ price d := by
+  have hp := pos d
+  exact ⟨(add_le_add (enclose k _ (by positivity) hu)
+    (div_le_div_of_nonneg_right h hp.le)).trans
+    (a.trans (mul_le_mul_of_nonneg_right rate_bound (Nat.cast_nonneg d))),h.trans hb⟩
+
+set_option maxHeartbeats 1800000 in
+theorem checked (d : ℕ) (hl : 1 ≤ d) (hu : d ≤ 9) :
+    TerminalEntropy.charge (param d) ≤
+      (intercept (1/2) - 7/10 * beta (1/2))*d ∧ TerminalEntropy.price (param d) ≤ price d := by
+  interval_cases d
+  · refine row 1 ?_ (enclose 2 _ (by norm_num [param]) (by norm_num [param])) ?_ ?_ <;>
+      norm_num [param,price,trap,roundLog]
+  · refine row 2 ?_ (enclose 1 _ (by norm_num [param]) (by norm_num [param])) ?_ ?_ <;>
+      norm_num [param,price,trap,roundLog]
+  · refine row 3 ?_ (trap_log _ (by norm_num [param])) ?_ ?_ <;>
+      norm_num [param,price,trap,roundLog]
+  · refine row 5 ?_ (trap_log _ (by norm_num [param])) ?_ ?_ <;>
+      norm_num [param,price,trap,roundLog]
+  · refine row 6 ?_ (trap_log _ (by norm_num [param])) ?_ ?_ <;>
+      norm_num [param,price,trap,roundLog]
+  · refine row 7 ?_ (trap_log _ (by norm_num [param])) ?_ ?_ <;>
+      norm_num [param,price,trap,roundLog]
+  · refine row 9 ?_ (trap_log _ (by norm_num [param])) ?_ ?_ <;>
+      norm_num [param,price,trap,roundLog]
+  · refine row 10 ?_ (trap_log _ (by norm_num [param])) ?_ ?_ <;>
+      norm_num [param,price,trap,roundLog]
+  · refine row 11 ?_ (trap_log _ (by norm_num [param])) ?_ ?_ <;>
+      norm_num [param,price,trap,roundLog]
+
+end
+end NineRows
+
+namespace NineRows
+open Real Finset BlockBridge BlockBudget Bio.RandomEdgeAUSO SuffixAUSO
+noncomputable section
+
+theorem entropy_line {x : ℝ} (hx : 0 < x) :
+    SuffixMixture.h x 1 + log x ≤ 3.1*x - 1.28 := by
+  have a := log_le_sub_one_of_pos (show 0 < (1+x)/(1+1/2) by positivity)
+  have b := log_le_sub_one_of_pos (show 0 < (1+x)/(3*x) by positivity)
+  have c := log_le_sub_one_of_pos (show 0 < 2*x by positivity)
+  rw [log_div (by positivity) (by norm_num),show (1+x)/(1+1/2) = (1+x)*(2/3) by ring] at a
+  rw [log_div (by positivity) (by positivity),log_mul (by norm_num) hx.ne'] at b
+  rw [log_mul (by norm_num) hx.ne'] at c
+  have k : log 3 ≤ 1.1 := by
+    rw [show (3:ℝ)=2*(1+1/2) by norm_num,log_mul (by norm_num) (by norm_num)]
+    linarith only [log_two_lt_d9,base_logs.2.1]
+  have w := mul_le_mul_of_nonneg_right b hx.le
+  rw [sub_mul _ 1,show (1+x)/(3*x)*x = (1+x)/3 by field_simp] at w
+  unfold SuffixMixture.h
+  rw [log_one,add_comm x 1]
+  linarith only [a,w,c,mul_le_mul_of_nonneg_right k hx.le,base_logs.2.1,log_two_gt_d9]
+
+theorem startup {x : ℝ} (hx : 0 < x) : initial x 1 (1/2) ≤ 3.1*x - 3.68 := by
+  have hp : 0 < beta (1/2) := by linarith only [beta_bounds.1]
+  have b : 2.4 ≤ intercept (1/2) / beta (1/2) := by
+    rw [le_div_iff₀ hp,intercept,base_logs.2.2]
+    have t : 0.69 ≤ log 2 := by linarith only [log_two_gt_d9]
+    linarith only [base_logs.1,beta_bounds.2,mul_le_mul_of_nonneg_left t hp.le]
+  unfold initial
+  rw [show SuffixCredit.D 1 = 0 by norm_num [SuffixCredit.D],div_one]
+  linarith only [entropy_line hx,b]
+
+end
+end NineRows
+
+namespace NineRows
+open Real Finset BlockBridge BlockBudget Bio.RandomEdgeAUSO SuffixAUSO
+noncomputable section
+
+set_option maxHeartbeats 2800000 in
+theorem small_table (d : ℕ) (hd : 1 ≤ d) (hu : d ≤ 9) :
+    3.1*(1/(0.549*d))-3.68 + binSum price 9 0 - binSum price 9 d ≤
+      7/10*((8/5)^9-1) := by
+  have e : binSum price 9 0 = 49.5275 := by
+    norm_num [binSum,sum_range_succ,Nat.choose,price]
+  rw [e]
+  interval_cases d <;> norm_num [binSum,sum_range_succ,Nat.choose,price]
+
+theorem nine (O : AUSO 9) (a : Cube 9) : expSteps O a ≤ (8/5:ℝ)^9 := by
+  by_cases hd : (outIdx O a).card = 0
+  · rw [expSteps_eq_zero_of_card_zero O hd]
+    norm_num
+  have lo : 1 ≤ degree O a := Nat.pos_of_ne_zero hd
+  have up : degree O a ≤ 9 := (card_le_univ _).trans_eq (Fintype.card_fin 9)
+  have hp : 0 < (degree O a:ℝ) := Nat.cast_pos.mpr lo
+  let x : ℝ := 1 / (beta (1/2)*degree O a)
+  have hb : 0 < beta (1/2) := by linarith only [beta_bounds.1]
+  have hx : 0 < x := by unfold x; positivity
+  have hx' : x ≤ 1/(0.549*degree O a) :=
+    one_div_le_one_div_of_le (by positivity)
+      (mul_le_mul_of_nonneg_right beta_bounds.1 hp.le)
+  have first : beta (1/2)*x*degree O a = 1 := by
+    unfold x
+    field_simp
+  refine sink_bound O a param price (t := 1/2) (r := 1) (L := 7/10)
+    (fun d _ => nn d) pos (by norm_num) (by norm_num) hx le_rfl (by norm_num) first
+    (fun d h h' => (checked d h h').1) (fun d h h' => (checked d h h').2) ?_ (by norm_num)
+  linarith only [startup hx,hx',small_table _ lo up]
+
+end
+end NineRows
+
+namespace NineRows
+open Real Finset BlockBridge BlockBudget Bio.RandomEdgeAUSO SuffixAUSO
+noncomputable section
+
+theorem growth (n : ℕ) (hn : 10 ≤ n) :
+    log 2 * exp 2 / 5 * ((n:ℝ)+199/200) * (5/4:ℝ)^n ≤ (8/5:ℝ)^n := by
+  induction n,hn using Nat.le_induction with
+  | base =>
+    have h2 : log 2 ≤ 7/10 := by linarith only [log_two_lt_d9]
+    have he : exp 2 ≤ 37/5 := by
+      rw [show (2:ℝ)=1+1 by norm_num,exp_add]
+      linarith only [pow_le_pow_left₀ (exp_pos _).le exp_one_lt_d9.le 2,
+        show exp 1 * exp 1 = exp 1 ^ 2 from (sq _).symm]
+    refine le_trans (mul_le_mul_of_nonneg_right (mul_le_mul_of_nonneg_right
+      (div_le_div_of_nonneg_right (mul_le_mul h2 he (exp_pos _).le (by norm_num)) (by norm_num))
+      (by positivity)) (by positivity)) ?_
+    norm_num
+  | succ n hn ih =>
+    have nh : (10:ℝ) ≤ n := by exact_mod_cast hn
+    have hl : 0 < log 2 := log_pos (by norm_num)
+    rw [pow_succ,pow_succ]
+    refine le_trans ?_ (mul_le_mul_of_nonneg_right ih (by norm_num))
+    push_cast
+    have a : ((n:ℝ)+1+199/200)*(5/4) ≤ ((n:ℝ)+199/200)*(8/5) := by
+      linarith only [nh]
+    linarith only [mul_le_mul_of_nonneg_left a
+      (show (0:ℝ) ≤ log 2 * exp 2 / 5 * (5/4:ℝ)^n by positivity)]
+
+/-- Only dimensions below nine remain for the computer-assisted bound. -/
+theorem from_nine {n : ℕ} (O : AUSO n) (a : Cube n) (hn : 9 ≤ n) :
+    expSteps O a ≤ (8/5:ℝ)^n := by
+  by_cases h : n = 9
+  · subst n
+    exact nine O a
+  exact (TiltNumbers.all_dimensions O a).trans (growth n (by omega))
+
+end
+end NineRows
+
+#print axioms NineRows.checked
+#print axioms NineRows.startup
+#print axioms NineRows.nine
+#print axioms NineRows.from_nine
 ~~~
