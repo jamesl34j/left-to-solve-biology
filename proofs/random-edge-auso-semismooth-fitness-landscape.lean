@@ -3410,19 +3410,28 @@ theorem after_price {n : ℕ} (O : AUSO n) (a : Cube n) (F : ℕ → ℝ) (hf : 
   split <;> first | exact le_rfl | exact h
 
 
+/-- A uniform exponential base, reduced when the start has at most
+two outgoing edges. A start of degree zero is already the sink. -/
+def startBase (d : ℕ) : ℝ :=
+  if d ≤ 1 then 79/50 else if d = 2 then 1637/1000 else 1647/1000
+
+theorem cap_base (d : ℕ) : 0 ≤ startBase d ∧ startBase d ≤ 1647/1000 := by
+  unfold startBase
+  split_ifs <;> norm_num
+
 set_option maxHeartbeats 5000000 in
 theorem tabulateR (m d : ℕ) (hn : 1 ≤ m) (hn' : m ≤ 7) (hd : 1 ≤ d) (hd' : d ≤ m) :
     binSum costR m 0 - binSum costR m d +
-      1 + d*F (1/(d:ℝ)) - F 1 - bonus d (1/(d:ℝ)) ≤ (1647/1000:ℝ)^m := by
+      1 + d*F (1/(d:ℝ)) - F 1 - bonus d (1/(d:ℝ)) ≤ startBase d ^ m := by
   interval_cases m <;> interval_cases d <;>
-    norm_num [binSum,sum_range_succ,Nat.choose,costR,F,hinge,max_def,bonus,rate,increment]
+    norm_num [startBase,binSum,sum_range_succ,Nat.choose,costR,F,hinge,max_def,bonus,rate,increment]
 
-theorem smallR {n : ℕ} (O : AUSO n) (hn : n ≤ 7) (v : Cube n) :
-    expSteps O v ≤ (1647/1000:ℝ)^n := by
+theorem small_by_start {n : ℕ} (O : AUSO n) (hn : n ≤ 7) (v : Cube n) :
+    expSteps O v ≤ startBase (outIdx O v).card ^ n := by
   classical
   by_cases hd : (outIdx O v).card = 0
   · rw [expSteps_eq_zero_of_card_zero O hd]
-    positivity
+    exact pow_nonneg (cap_base _).1 _
   have hl : 1 ≤ degree O v := Nat.pos_of_ne_zero hd
   have hu : degree O v ≤ n := (card_le_univ _).trans_eq (Fintype.card_fin n)
   have h := afterR O hn v hd
@@ -3450,6 +3459,11 @@ theorem smallR {n : ℕ} (O : AUSO n) (hn : n ≤ 7) (v : Cube n) :
     interval_cases d <;> norm_num [costR])
   simp only [degree] at p t h
   linarith only [p,t,h]
+
+
+theorem smallR {n : ℕ} (O : AUSO n) (hn : n ≤ 7) (v : Cube n) :
+    expSteps O v ≤ (1647/1000:ℝ)^n :=
+  (small_by_start O hn v).trans (pow_le_pow_left₀ (cap_base _).1 (cap_base _).2 _)
 
 end
 end FamilyWalk
@@ -3690,22 +3704,27 @@ theorem charge_saved (k : ℕ) :
     norm_num
   positivity
 
+open FamilyWalk
+
+def cut (d : ℕ) : ℝ :=
+  if d ≤ 1 then 979/100 else if d = 2 then 264/100 else 87/100
+
 theorem get_earlier (O : AUSO 8) (v : Bio.RandomEdgeAUSO.Cube 8) :
-    (87:ℝ)/100 ≤ (∑ i ∈ range (2^8), if i+1 < idx O v then saved (degrees O (i+1)) else 0)
+    cut (outIdx O v).card ≤ (∑ i ∈ range (2^8), if i+1 < idx O v then saved (degrees O (i+1)) else 0)
       + opening (degrees O (idx O v)) := by
   rw [sum_idx O (fun i => if i < idx O v then saved (degrees O i) else 0)]
   simp only [degrees,read_idx,saved]
   let y : ℝ := (1+4/7)/4
-  have b : (87:ℝ)/100 ≤
+  have b : cut (outIdx O v).card ≤
       2.718 * OrderFilter.missed 8 (outIdx O v).card y + opening (outIdx O v).card := by
     have hu : (outIdx O v).card ≤ 8 := (card_le_univ _).trans_eq (Fintype.card_fin 8)
-    interval_cases (outIdx O v).card <;> norm_num [OrderFilter.missed,opening,y]
+    interval_cases (outIdx O v).card <;> norm_num [cut,OrderFilter.missed,opening,y]
   refine b.trans (add_le_add ?_ le_rfl)
   have a := mul_le_mul_of_nonneg_left (OrderFilter.earlier O v y (by unfold y; norm_num))
     (show (0:ℝ) ≤ 2.718 by norm_num)
   simpa only [mul_sum,mul_ite,mul_zero] using a
 
-theorem eight (O : AUSO 8) (v : Cube 8) : expSteps O v ≤ (1647/1000:ℝ)^8 := by
+theorem eight (O : AUSO 8) (v : Cube 8) : expSteps O v ≤ startBase (outIdx O v).card ^ 8 := by
   let θ := log (1+4/7)
   let r : ℝ := 2/5
   have sl := TiltNumbers.admissible r le_rfl
@@ -3720,7 +3739,7 @@ theorem eight (O : AUSO 8) (v : Cube 8) : expSteps O v ≤ (1647/1000:ℝ)^8 := 
     rw [show (1:ℝ)+4/7=(1+1/4)*(1+9/35) by norm_num,log_mul (by norm_num) (by norm_num)]
     linarith only [a,b]
   have h := estimate_more O v θ r (by unfold r; norm_num) le_rfl sl (143/2000) TiltFlow.single
-    saved charge_saved (87/100) (get_earlier O v)
+    saved charge_saved (cut (outIdx O v).card) (get_earlier O v)
   rw [show exp θ = (1:ℝ)+4/7 by unfold θ; rw [exp_log (by norm_num)]] at h
   have e1 : exp 1 ≤ 2.7183 := by linarith only [exp_one_lt_d9]
   have e3 : 1/6*(exp 1)^3 ≤ 3.348 := by
@@ -3730,48 +3749,63 @@ theorem eight (O : AUSO 8) (v : Cube 8) : expSteps O v ≤ (1647/1000:ℝ)^8 := 
   refine le_trans (mul_le_mul_of_nonneg_left (sub_le_sub (sub_le_sub (add_le_add (add_le_add
     (mul_le_mul_of_nonneg_right e1 (by norm_num)) (le_refl _))
     (mul_le_mul_of_nonneg_right e3 (by norm_num))) (le_refl _)) (le_refl _)) hp.le) ?_
-  refine le_trans (mul_le_mul_of_nonneg_right hu (by norm_num)) ?_
-  norm_num
+  refine le_trans (mul_le_mul_of_nonneg_right hu (by unfold cut; split_ifs <;> norm_num)) ?_
+  unfold cut startBase
+  split_ifs <;> norm_num
 
 end
 
-theorem growth (n : ℕ) (hn : 9 ≤ n) :
-    log 2 * exp 2 / 5 * ((n:ℝ)+199/200) * (5/4:ℝ)^n ≤ (1647/1000:ℝ)^n := by
+open FamilyWalk
+
+theorem growth (n : ℕ) (hn : 9 ≤ n) (d : ℕ) :
+    (1 - (1/5:ℝ)^d) * (log 2 * exp 2 / 5 * ((n:ℝ)+199/200) * (5/4:ℝ)^n) ≤ startBase d ^ n := by
+  have hd : 0 ≤ 1 - (1/5:ℝ)^d := OrderFilter.remaining_nonneg _
+  have hr : (79:ℝ)/50 ≤ startBase d := by unfold startBase; split_ifs <;> norm_num
   induction n,hn using Nat.le_induction with
   | base =>
-    have h2 : log 2 ≤ 7/10 := by linarith only [log_two_lt_d9]
+    have h2 : log 2 ≤ 694/1000 := by linarith only [log_two_lt_d9]
     have he : exp 2 ≤ 37/5 := by
       rw [show (2:ℝ)=1+1 by norm_num,exp_add]
       linarith only [pow_le_pow_left₀ (exp_pos _).le exp_one_lt_d9.le 2,
         show exp 1 * exp 1 = exp 1 ^ 2 from (sq _).symm]
-    refine le_trans (mul_le_mul_of_nonneg_right (mul_le_mul_of_nonneg_right
+    refine le_trans (mul_le_mul_of_nonneg_left (mul_le_mul_of_nonneg_right (mul_le_mul_of_nonneg_right
       (div_le_div_of_nonneg_right (mul_le_mul h2 he (exp_pos _).le (by norm_num)) (by norm_num))
-      (by positivity)) (by positivity)) ?_
-    norm_num
+      (by positivity)) (by positivity)) hd) ?_
+    unfold startBase
+    split
+    next h => interval_cases d <;> norm_num
+    have e : 1 - (1/5:ℝ)^d ≤ 1 := sub_le_self _ (by positivity)
+    refine le_trans (mul_le_mul_of_nonneg_right e (by positivity)) ?_
+    split <;> norm_num
   | succ n hn ih =>
     have nh : (9:ℝ) ≤ n := by exact_mod_cast hn
     have hl : 0 < log 2 := log_pos (by norm_num)
     rw [pow_succ,pow_succ]
-    refine le_trans ?_ (mul_le_mul_of_nonneg_right ih (by norm_num))
+    refine le_trans ?_ (mul_le_mul_of_nonneg_right ih (cap_base d).1)
     push_cast
-    have a : ((n:ℝ)+1+199/200)*(5/4) ≤ ((n:ℝ)+199/200)*(1647/1000) := by
-      linarith only [nh]
+    have z : 0 ≤ (n:ℝ)+199/200 := by positivity
+    have a : ((n:ℝ)+1+199/200)*(5/4) ≤ ((n:ℝ)+199/200)*startBase d := by
+      linarith only [nh,mul_le_mul_of_nonneg_left hr z]
     linarith only [mul_le_mul_of_nonneg_left a
-      (show (0:ℝ) ≤ log 2 * exp 2 / 5 * (5/4:ℝ)^n by positivity)]
+      (show (0:ℝ) ≤ (1-(1/5:ℝ)^d) * (log 2 * exp 2 / 5 * (5/4:ℝ)^n) by positivity)]
 
 end TiltNumbers
 
 namespace TiltNumbers
-open Real Bio.RandomEdgeAUSO
+open Real Bio.RandomEdgeAUSO FamilyWalk
 
-theorem uniform {n : ℕ} (O : AUSO n) (v : Cube n) :
-    expSteps O v ≤ (1647/1000:ℝ)^n := by
+theorem by_start {n : ℕ} (O : AUSO n) (v : Cube n) :
+    expSteps O v ≤ startBase (outIdx O v).card ^ n := by
   by_cases h : n ≤ 7
-  · exact FamilyWalk.smallR O h v
+  · exact small_by_start O h v
   by_cases h8 : n = 8
   · subst n
     exact eight O v
-  exact (all_dimensions O v).trans (growth n (by omega))
+  exact (degree_bound O v).trans (growth n (by omega) _)
+
+theorem uniform {n : ℕ} (O : AUSO n) (v : Cube n) :
+    expSteps O v ≤ (1647/1000:ℝ)^n :=
+  (by_start O v).trans (pow_le_pow_left₀ (cap_base _).1 (cap_base _).2 _)
 
 theorem both {n : ℕ} (O : AUSO n) (v : Cube n) :
     expSteps O v ≤ min ((1647/1000:ℝ)^n)
