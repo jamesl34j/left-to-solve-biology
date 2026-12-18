@@ -1,6 +1,6 @@
 # Random-Edge upper bounds from overlapping suffixes
 
-**Update.** See [ordered blocks](#ordered-blocks-of-coordinates) for a bound in terms of coordinate dependencies. The [current Lean proof](https://github.com/lefttosolve-bio/left-to-solve-biology/pull/696/commits/84714583ac2386a1e44bb27e586b811a654e4436) gives a uniform base of 1.696. The [standalone board lemmas](#standalone-board-lemmas) require only Mathlib and statement #12. The [December 16 proof](https://github.com/lefttosolve-bio/left-to-solve-biology/pull/696/commits/546db78e46fca4ca80dab7a91c63cfd7e0efbd16) gives a 1.729 base. The [distribution section](#updated-proof-and-the-full-distribution-of-walk-lengths) derives probability and moment bounds from this version. The [face argument](#restricting-to-faces-with-and-without-exits) gives bounds in the number of free coordinates. Earlier sections record the original method.
+**Update.** [Comparison with a reference walk](#comparing-an-arbitrary-walk-with-a-structured-reference) allows deviations from the ordering hypothesis. See [ordered blocks](#ordered-blocks-of-coordinates) for a bound in terms of coordinate dependencies. The [current Lean proof](https://github.com/lefttosolve-bio/left-to-solve-biology/pull/696/commits/84714583ac2386a1e44bb27e586b811a654e4436) gives a uniform base of 1.696. The [standalone board lemmas](#standalone-board-lemmas) require only Mathlib and statement #12. The [December 16 proof](https://github.com/lefttosolve-bio/left-to-solve-biology/pull/696/commits/546db78e46fca4ca80dab7a91c63cfd7e0efbd16) gives a 1.729 base. The [distribution section](#updated-proof-and-the-full-distribution-of-walk-lengths) derives probability and moment bounds from this version. The [face argument](#restricting-to-faces-with-and-without-exits) gives bounds in the number of free coordinates. Earlier sections record the original method.
 
 
 This research note gives an argument for the all-dimension bound (177/100)^n and an asymptotic upper bound with leading term (e² ln 2 / 5) n (5/4)^n. The problem of subexponential growth remains open.
@@ -2749,4 +2749,210 @@ end BlockWalk
 #print axioms BlockWalk.complete
 #print axioms BlockWalk.width_bound
 #print axioms BlockWalk.singleton_bound
+```
+
+## Comparing an arbitrary walk with a structured reference
+
+Save the following as WalkCompare.lean and import the preceding BlockWalk module. All six audits passed locally. Here O and P are any two AUSOs on the same cube, with possibly different sinks.
+
+Let p and q be their uniform outgoing transition vectors at v, using the zero vector at a sink. Write d(v) for the sum of positive parts of p(i)-q(i). At two nonsinks this is the total variation distance. At a nonsink of O that is a sink of P it is one. Let M bound the expected remaining time under P for every start. Suppose A is nonnegative and A(v) >= d(v) + A(w) along each edge v to w of O. Then
+
+    E_O(v) <= E_P(v) + (M+1) A(v).
+
+Indeed, if P has a move, replacing its transition probabilities by those of O raises the average of the P hitting times by at most M d(v). At a P sink a move under O costs at most M+1 including the step. Rank induction proves WalkCompare.compare. The proof only needs an upper bound on the discrepancy along paths.
+
+For an explicit A, sum d(w) over vertices w of O rank at least the rank of v. Every move discards at least the current term. This argument also works with a unit charge at every vertex where the outgoing sets differ. In particular, if P has ordered singleton blocks and at most r such vertices remain in the rank suffix, WalkCompare.perturb_singletons gives
+
+    E_O(v) + 1 <= (n(n+1)/2 + 1)(r+1).
+
+WalkCompare.perturb_ordered gives the version for arbitrary block width and any valid A. The result needs a suitable reference for the estimate to improve on an unrestricted bound.
+
+```lean
+import BlockWalk
+
+/- Compare the uniform transition rule to a reference orientation. The cost
+can be bounded along forward paths, including when the two sinks differ. -/
+namespace WalkCompare
+open Finset Bio.RandomEdgeAUSO SuffixAUSO
+noncomputable section
+variable {n : ℕ} (O P : AUSO n)
+
+def prob (v : Cube n) (i : Fin n) : ℝ :=
+  if i ∈ outIdx O v then 1 / ((outIdx O v).card:ℝ) else 0
+
+theorem prob_nonneg (v : Cube n) (i : Fin n) : 0 ≤ prob O v i := by
+  unfold prob
+  split <;> positivity
+
+theorem average (v : Cube n) (g : Fin n → ℝ) :
+    ∑ i, prob O v i * g i = (∑ i ∈ outIdx O v, g i) / ((outIdx O v).card:ℝ) := by
+  unfold prob
+  simp_rw [ite_mul,zero_mul]
+  rw [← sum_filter,show univ.filter (fun i => i ∈ outIdx O v) = outIdx O v by ext; simp,
+    ← mul_sum]
+  ring
+
+theorem total (v : Cube n) (hd : (outIdx O v).card ≠ 0) :
+    ∑ i, prob O v i = 1 := by
+  have h := average O v (fun _ => 1)
+  simpa [sum_const,nsmul_eq_mul,hd] using h
+
+theorem recurse (v : Cube n) (hd : (outIdx O v).card ≠ 0) :
+    expSteps O v = 1 + ∑ i, prob O v i * expSteps O (flipAt v i) := by
+  rw [average]
+  exact expSteps_bellman O hd
+
+def discrepancy (v : Cube n) := ∑ i, max (prob O v i - prob P v i) 0
+
+theorem nonneg (v : Cube n) : 0 ≤ discrepancy O P v :=
+  sum_nonneg fun _ _ => le_max_right _ _
+
+theorem small (v : Cube n) (hd : (outIdx O v).card ≠ 0) : discrepancy O P v ≤ 1 := by
+  refine le_trans ?_ (total O v hd).le
+  apply sum_le_sum
+  intro i _
+  exact max_le (sub_le_self _ (prob_nonneg _ _ _)) (prob_nonneg _ _ _)
+
+theorem zero (v : Cube n) (h : outIdx O v = outIdx P v) : discrepancy O P v = 0 := by
+  simp [discrepancy,prob,h]
+
+theorem local_compare (v : Cube n) (hd : (outIdx O v).card ≠ 0)
+    (M : ℝ) (hP : ∀ w, expSteps P w ≤ M) :
+    1 + ∑ i, prob O v i * expSteps P (flipAt v i) ≤
+      expSteps P v + (M+1) * discrepancy O P v := by
+  by_cases he : (outIdx P v).card = 0
+  · have d : discrepancy O P v = 1 := by
+      unfold discrepancy
+      have hh (i : Fin n) : prob P v i = 0 := by simp [prob,he]
+      simp_rw [hh,sub_zero,max_eq_left (prob_nonneg O v _)]
+      exact total O v hd
+    have g : ∑ i, prob O v i * expSteps P (flipAt v i) ≤ ∑ i, prob O v i * M :=
+      sum_le_sum fun i _ => mul_le_mul_of_nonneg_left (hP _) (prob_nonneg O v i)
+    rw [← sum_mul,total O v hd] at g
+    rw [d,expSteps_eq_zero_of_card_zero P he]
+    linarith only [g]
+  rw [recurse P v he]
+  have aux : (∑ i, prob O v i * expSteps P (flipAt v i)) -
+      (∑ i, prob P v i * expSteps P (flipAt v i)) ≤ M * discrepancy O P v := by
+    unfold discrepancy
+    rw [← sum_sub_distrib,mul_sum]
+    apply sum_le_sum
+    intro i _
+    rw [← sub_mul,mul_comm M]
+    exact mul_le_mul (le_max_left _ _) (hP _) (expSteps_nonneg _ _) (le_max_right _ _)
+  linarith only [aux,nonneg O P v]
+
+
+/-- A is a bound on total discrepancies along every remaining path.
+It suffices to exhibit the displayed local inequalities. -/
+def Budget (A : Cube n → ℝ) : Prop :=
+  (∀ v, 0 ≤ A v) ∧ ∀ v, ∀ i ∈ outIdx O v, discrepancy O P v + A (flipAt v i) ≤ A v
+
+theorem compare (M : ℝ) (hM : 0 ≤ M) (hP : ∀ w, expSteps P w ≤ M)
+    (A : Cube n → ℝ) (hA : Budget O P A) (v : Cube n) :
+    expSteps O v ≤ expSteps P v + (M+1) * A v := by
+  suffices h : ∀ k : ℕ, ∀ u, 2^n - O.rank u = k →
+      expSteps O u ≤ expSteps P u + (M+1) * A u from h _ _ rfl
+  intro k
+  induction k using Nat.strong_induction_on with
+  | h k ih =>
+    intro u hu
+    by_cases hd : (outIdx O u).card = 0
+    · rw [expSteps_eq_zero_of_card_zero O hd]
+      exact add_nonneg (expSteps_nonneg _ _) (mul_nonneg (by linarith only [hM]) (hA.1 _))
+    let B := (M+1) * (A u - discrepancy O P u)
+    have a (i : Fin n) : prob O u i * expSteps O (flipAt u i) ≤
+        prob O u i * (expSteps P (flipAt u i) + B) := by
+      by_cases hi : i ∈ outIdx O u
+      · have inc := O.rank_mono u i ((mem_outIdx_iff O _ _).mp hi)
+        have top := O.rank_lt (flipAt u i)
+        have f := ih (2^n-O.rank (flipAt u i)) (by omega) _ rfl
+        apply mul_le_mul_of_nonneg_left _ (prob_nonneg _ _ _)
+        refine f.trans (add_le_add le_rfl (mul_le_mul_of_nonneg_left ?_ (by linarith only [hM])))
+        linarith only [hA.2 u i hi]
+      simp [prob,hi]
+    have z := sum_le_sum (s := univ) fun i _ => a i
+    simp_rw [mul_add] at z
+    rw [sum_add_distrib,← sum_mul,total O u hd,one_mul] at z
+    rw [recurse O u hd]
+    unfold B at z
+    linarith only [z,local_compare O P u hd M hP]
+
+def future (v : Cube n) := univ.filter (fun w => O.rank v ≤ O.rank w)
+
+theorem sum_budget (g : Cube n → ℝ) (hg : ∀ v, discrepancy O P v ≤ g v) :
+    Budget O P (fun v => ∑ w ∈ future O v, g w) := by
+  have h0 (v : Cube n) := (nonneg O P v).trans (hg v)
+  constructor
+  · exact fun _ => sum_nonneg fun i _ => h0 i
+  intro v i hi
+  have inc := O.rank_mono v i ((mem_outIdx_iff O _ _).mp hi)
+  have sub : future O (flipAt v i) ⊆ (future O v).erase v := by
+    intro w hw
+    have e := (mem_filter.mp hw).2
+    refine mem_erase.mpr ⟨?_,mem_filter.mpr ⟨mem_univ _,(inc.le.trans e)⟩⟩
+    intro h
+    subst w
+    exact (not_lt_of_ge e) inc
+  have hv : v ∈ future O v := mem_filter.mpr ⟨mem_univ _,le_rfl⟩
+  refine (add_le_add (hg v) (sum_le_sum_of_subset_of_nonneg sub (fun w _ _ => h0 w))).trans_eq ?_
+  rw [add_comm,sum_erase_add _ _ hv]
+
+theorem total_bound (M : ℝ) (hM : 0 ≤ M) (hP : ∀ w, expSteps P w ≤ M) (v : Cube n) :
+    expSteps O v ≤ expSteps P v + (M+1) * ∑ w ∈ future O v, discrepancy O P w :=
+  compare O P M hM hP _ (sum_budget O P _ (fun _ => le_rfl)) v
+
+theorem small_all (v : Cube n) : discrepancy O P v ≤ 1 := by
+  by_cases h : (outIdx O v).card = 0
+  · have e : prob O v = fun _ => 0 := by funext i; simp [prob,h]
+    have z : discrepancy O P v = 0 := by
+      apply sum_eq_zero
+      intro i _
+      rw [e]
+      exact max_eq_right (sub_nonpos.mpr (prob_nonneg P v i))
+    rw [z]
+    exact zero_le_one
+  exact small O P v h
+
+def changed (v : Cube n) := (future O v).filter (fun w => outIdx O w ≠ outIdx P w)
+
+theorem changed_bound (M : ℝ) (hM : 0 ≤ M) (hP : ∀ w, expSteps P w ≤ M) (v : Cube n) :
+    expSteps O v ≤ expSteps P v + (M+1) * (changed O P v).card := by
+  have est := total_bound O P M hM hP v
+  refine est.trans (add_le_add le_rfl (mul_le_mul_of_nonneg_left ?_ (by positivity)))
+  have count : ((changed O P v).card:ℝ) =
+      ∑ w ∈ future O v, (if outIdx O w ≠ outIdx P w then (1:ℝ) else 0) := by
+    rw [← sum_filter,sum_const,nsmul_eq_mul,mul_one]
+    rfl
+  rw [count]
+  apply sum_le_sum
+  intro w _
+  split
+  · exact small_all O P w
+  · rename_i h
+    exact (zero O P w (not_ne_iff.mp h)).le
+
+theorem perturb_ordered (L : List (Finset (Fin n))) (order : BlockWalk.Ordered P L)
+    (all : BlockWalk.cover L = univ) (k : ℕ) (width : ∀ S ∈ L, S.card ≤ k)
+    (A : Cube n → ℝ) (ha : Budget O P A) (v : Cube n) :
+    expSteps O v + 1 ≤ (BlockWalk.triangle n * BlockWalk.limit k + 1) * (A v + 1) := by
+  have hu := fun w => BlockWalk.width_bound P L w order all k width
+  have h0 := (expSteps_nonneg P v).trans (hu v)
+  linarith only [compare O P _ h0 hu A ha v,hu v]
+
+theorem perturb_singletons (L : List (Finset (Fin n))) (order : BlockWalk.Ordered P L)
+    (all : BlockWalk.cover L = univ) (single : ∀ S ∈ L, S.card ≤ 1) (v : Cube n) :
+    expSteps O v + 1 ≤ ((n:ℝ)*(n+1)/2 + 1) * ((changed O P v).card + 1) := by
+  have hu := fun w => BlockWalk.singleton_bound P L w order all single
+  have h0 := (expSteps_nonneg P v).trans (hu v)
+  linarith only [changed_bound O P _ h0 hu v,hu v]
+
+end
+end WalkCompare
+#print axioms WalkCompare.local_compare
+#print axioms WalkCompare.compare
+#print axioms WalkCompare.total_bound
+#print axioms WalkCompare.changed_bound
+#print axioms WalkCompare.perturb_ordered
+#print axioms WalkCompare.perturb_singletons
 ```
