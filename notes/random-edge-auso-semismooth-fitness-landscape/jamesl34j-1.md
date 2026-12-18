@@ -1,8 +1,8 @@
 # Random-Edge upper bounds from overlapping suffixes
 
-**Current bounds.** [Lean proof #696](https://github.com/lefttosolve-bio/left-to-solve-biology/pull/696/commits/97ca49d780530c7925b7c9d797ff14b89ab0f3e1) gives (1677/1000)^n for all starts and a stronger large-dimension estimate. The [two-ended search and variable suffix weights](#a-two-ended-search-and-variable-suffix-weights) give (41/25)^n by a separate computer-assisted proof for independent review.
+**Current bounds.** The [terminal entropy calculation](#computer-assisted-bound-with-terminal-entropy) gives (8/5)^n for every start by a computer-assisted argument. The [Lean proof #696](https://github.com/lefttosolve-bio/left-to-solve-biology/pull/696/commits/97ca49d780530c7925b7c9d797ff14b89ab0f3e1) at 97ca49d gives (1677/1000)^n and a stronger asymptotic bound conditional on statement #12.
 
-The [calibrated fees and terminal block](#calibrated-fees-and-a-terminal-block) section derives a single price for each degree and bounds the final part of a walk for any distribution of first entry points. It includes the checked Lean supplement TerminalEntropy.
+The [calibrated fees and terminal block](#calibrated-fees-and-a-terminal-block) section derives the terminal inequality used in the new calculation. The three replay files follow in the final section. The older [two-ended search](#a-two-ended-search-and-variable-suffix-weights) gives (41/25)^n with a different finite computation.
 
 **Recent Lean additions**
 
@@ -5220,4 +5220,461 @@ end TerminalEntropy
 #print axioms TerminalEntropy.sum_price
 #print axioms TerminalEntropy.final_scale
 #print axioms TerminalEntropy.terminal
+~~~
+
+## Computer-assisted bound with terminal entropy
+
+**Result for independent verification.** For every acyclic unique-sink orientation of the n-cube and every start, the expected Random-Edge walk length E is at most (8/5)^n. This improves the previous computer-assisted (41/25)^n estimate in [the two-ended search](#a-two-ended-search-and-variable-suffix-weights). The calculation uses the [calibrated fees and terminal inequality](#calibrated-fees-and-a-terminal-block) above. This is a mathematical argument with finite computer checks. The [separate Lean submission](https://github.com/lefttosolve-bio/left-to-solve-biology/pull/696/commits/97ca49d780530c7925b7c9d797ff14b89ab0f3e1) at 97ca49d proves (1677/1000)^n with an asymptotic companion against #12. The new estimate does not settle subexponentiality.
+
+I retain the attribution and CC BY-SA 4.0 license in the preceding sections, including [Darby Bailey's entropy method, desk #13139](https://github.com/darbybailey/left-to-solve-biology/blob/682cf893a0168a0fc5d4552d99e1d9ed4b342e22/notes/random-edge-auso-semismooth-fitness-landscape/darbybailey-1.md). For dimension four, [@joshbuva's #1067](https://github.com/lefttosolve-bio/left-to-solve-biology/pull/1067) reports the exact value 1207/216. The present calculation checks the required upper bound independently. The other small dimensions, the degree counts and the conditions on a partial order use the arguments credited earlier in this note.
+
+### How the estimates fit
+
+Write T = (8/5)^n. The first program checks dimensions zero through three by enumeration and computes all table entries used below by rational inequalities. The second program checks dimension four by a complete reverse search and dimensions five through eight by certifying terminal blocks. Dimensions nine through thirteen need only the table.
+
+For n from 5 through 13, consider a nonsink start of degree s. Let F_d be the calibrated charges, rounded **up** to millionths. Set F_0 = 0. The outmap bijection gives exactly binomial(n,d) vertices of degree d. The incoming face of dimension n-s has the start as its unique sink. Every other vertex of that face precedes the start and cannot be reached. Its degree j within the face is at most its full degree, which is at most j+s. Thus in addition to F_s the following amount can be omitted from the total price,
+
+    M_s = sum_{j=1}^{n-s} binomial(n-s,j) min_{j<=i<=j+s} F_i.
+
+Here and below charges and savings are real numbers, with integers in the code standing for millionths. Suppose the terminal set J satisfies
+
+    max_{j in J} e_j <= T,
+    log(W/U) + b delta(mu) <= sum_{j in J} F_{d_j} - g.           (1)
+
+If the start lies in J use the first test. Otherwise the terminal inequality above gives
+
+    E <= 1 + (sum_d binomial(n,d) F_d - F_s - M_s - g + start(s))/L.
+
+For n >= 9 take J to be the sink alone with W = U and g = 0. The first program checks the right side for every s using log enclosures from the atanh series. It uses the increasing dependence of h(X,r)+log(X/r) on X. In the higher rows, from n = 14 on, use the earlier 4 log(2) (7/5)^n / log(8/5) estimate. The two final scalar checks certify the tangent condition and the comparison at n = 14, after which the ratio decreases.
+
+| n | L | g | Upper bound in the prefix case, rounded up | Reverse nodes | Longest block |
+|---|---:|---:|---:|---:|---:|
+| 4 | — | — | 5.587963 | 110710 | 16 |
+| 5 | 0.68 | 2.410 | 10.480827 | 6085675 | 22 |
+| 6 | 0.75 | 3.447 | 16.774177 | 177887469 | 25 |
+| 7 | 0.75 | 3.815 | 26.839716 | 2257642222 | 30 |
+| 8 | 0.70 | 2.630 | 42.945856 | 2487535 | 20 |
+
+The column for n = 4 gives the direct bound. For n from 5 through 8 use a contradiction assumption E > T. Throughout these rows beta <= 0.56 and 1 <= r <= 9/4. If 1 + 0.70 n + max e_j < T, then the expected number of steps after the first step and before entering J is greater than 0.70 n. That number is at most n beta times the sum of x_i over the same part of the prefix. Consequently this sum exceeds 5/4 and we can use b = 1 in (1). Otherwise use b = 9/4. For safety the tests use T rounded down and the e_j rounded up.
+
+### Why the traversal covers every walk
+
+Restrict to the reachable set, which is closed under outgoing edges and contains the sink. For the full enumeration at n = 4 one can use the entire cube. Translate the sink to zero. Among reverse topological orders and all coordinate permutations take the lexicographically first sequence of triples
+
+    (full outdegree, Hamming weight, binary vertex label).
+
+The second program enumerates an initial part of each such sequence. Each new vertex has at least one neighbor already listed, since every nonsink has an outgoing edge. Its neighbors already listed are exactly its outgoing neighbors. This gives its full outdegree d and all the information to compute its expectation from one plus the average of their expectations.
+
+The following pruning rules are necessary.
+
+* At most one new coordinate can occur, by adjacency to the earlier set. If it does, use the lowest unused bit. Interchanging unused coordinates preserves all earlier triples and gives a smaller label otherwise. The mask of used coordinates therefore always consists of consecutive low bits.
+* The entire face on the d outgoing axes, except the new vertex, must be present. This vertex is the unique source of that face, so every vertex in it is reachable from it. No other vertex on the incoming face can be present, since it would have a path to the new vertex. These source and sink facts follow from the face outmap bijection and acyclicity.
+* A vertex can be moved earlier in the order past a consecutive sequence of nonneighbors. If any of those vertices has a larger triple, inserting the candidate immediately before it shortens the sequence lexicographically. The key in the program preserves the triple order. The test stops at the first neighbor encountered while scanning backward.
+
+The frontier contains every unlisted neighbor of the listed vertices. Every visited node passes the peak test, even if the price test fails. Thus if the canonical reverse order exhausts the reachable set before a stopping certificate, the peak test already bounds the start. If this has not happened the canonical order always supplies an eligible next vertex. Hitting the depth limit without a certificate fails the whole run. No completion test on other partial sequences is required.
+
+### Arithmetic and replay
+
+The expectation numerators use denominator 10^9 and the average recurrence rounds up. For n = 4 the program checks every expectation against 6.5536 and records a maximum upper endpoint of 5.587962963. In the other rows each exponential is just a hint for a positive integer w_i. The actual certificate is
+
+    log(w_i) - log(U) >= L e_i,     U = 2^20.
+
+At the sink take w_i = U. Every other hint must pass an integer check against the upper approximation of e_i. The edges contributing to H below are counted once when their later endpoint in reverse order is added.
+
+The fixed-point scale is S = 10^10. The function lower(x) returns an integer l with l <= S log x <= l + ERR for integer x >= U in the program. To see this, first consider unitlog(p,q) with 1 <= p/q <= 2. Use z=(p-q)/(p+q) <= 1/3. Sum 2 z^j/j at odd j through 35, rounding down the scaled powers and summands. Each power error is less than two units. Initially it is less than one, and the next error is bounded by 1 + 2/9 + 2/9 by expanding the multiplication by z squared. Each summand loses at most five units and the omitted series costs less than one unit. An allowance of 100 units per log suffices. Split x into 2^k and a mantissa in [1,2). Round the latter down on a grid of width 1/2^17, losing at most this width in log. Since k <= 62, ERR = 6401 + floor(S/2^17) covers these errors and the repeated log 2 terms.
+
+The accumulator H is a lower bound, scaled by S, on sum w_i log w_i plus the internal sum of h(w_i,w_j). In every pair use lower on the sum of the weights and upper endpoints on the two subtracted terms. The test enough multiplies (1) by 4 times 10^6 S W to clear denominators, using the upper endpoint of log W and the lower endpoint of log U.
+
+The program checks bounds on hints before conversion. Each weight is at most 2.1 times 10^17 and at most 33 can be present. Totals fit signed 64 bits. The expectation numerator never exceeds 33 times 10^9 and a vertex has at most eight neighbors. The pair, series and certificate products use signed 128 bits. For one explicit bound, all scaled log endpoints are below 45 S. A pair term used in H is between minus twice ERR times the sum of its weights and S log(2) times that sum. The sum of those weights across pairs is at most 8 W. Therefore H lies between zero and 51 S W, since each weight is at least U. Each side of the final comparison has absolute value below 10^38, using W <= 33 times 2.1 times 10^17 and all charges below 1.14 per vertex.
+
+Save the three blocks below in one directory. Use Python 3.10 or later with assertions enabled, and a compiler supporting signed 128-bit integers. Do not use fast-math. On systems with math functions in the default runtime omit -lm. Require zero exit status from every run. The commands assume UTF-8 logs.
+
+    python -I termTables.py > termTables.log
+    clang -O3 -std=c11 strict160.c -o strict160 -lm
+    ./strict160 > strict160.log
+    python -I audit160.py
+
+The last program checks table transfer, log grid endpoints and an independently written traversal through nine vertices in dimensions 5 through 8. It directly recomputes the Shannon entropy expression on stopped nodes there. In dimension 4 it runs to completion with exact expectations and finds 1207/216. This is supplementary. The full traversal in dimensions 5 through 8 is the C program. Neither traversal is a kernel proof.
+
+#### termTables.py
+
+~~~python
+"""Build the finite tables using only rational comparisons and integer arithmetic."""
+from math import comb
+from fractions import Fraction as Q
+if not __debug__: raise RuntimeError('run with assertions')
+def logbounds(x):
+    # Rational atanh series with explicit geometric remainder after 20 terms.
+    def unit(v):
+        a=(v-1)/(v+1)
+        assert 0<=a<=Q(1,3)
+        low=2*sum(a**i/i for i in range(1,40,2))
+        return low,low+2*a**41/(41*(1-a*a))
+    x=Q(x); assert x>0
+    k=0
+    while x>=2: x/=2;k+=1
+    while x<1: x*=2;k-=1
+    l,h=unit(x); L,H=unit(Q(2))
+    return l+min(k*L,k*H),h+max(k*L,k*H)
+def lo(x):return logbounds(x)[0]
+def hi(x):return logbounds(x)[1]
+
+def ceil(x):return -(-x//1)
+def fees(n,L):
+    # t is shared on the prefix, except at the start.
+    lam=Q(L,1000); t=Q({680:507,750:472,700:497}[L],1000)
+    assert 1-hi(t)-lam>0
+    beta=t*lo(1+1/t)
+    assert t*hi(1+1/t)<=Q(56,100)
+    a=lo(1+t)+beta*(1-hi(t)-lam)
+    out=[0]
+    for d in range(1,n+1):
+        l,h=0,3*10**10
+        def fits(m):
+            r=Q(m,10**10)
+            return hi(1+1/r)+hi(1+r)/r<=a*d
+        while l+1<h:
+            m=(l+h)//2
+            if fits(m):h=m
+            else:l=m
+        assert fits(h)
+        out.append(ceil(10**6*hi(1+Q(h,10**10))))
+    return out
+def price(s):
+    t=Q([0,575,925,725,600,500][min(5,s)],1000)
+    r=[0,Q(1),Q(2),Q(11,5),Q(9,4)][min(4,s)]
+    b=t*lo(1+1/t);B=t*hi(1+1/t)
+    c=lo(1+t)+b*(1-hi(t))
+    X=Q(ceil(10**9/(s*b)),10**9)
+    assert c>0
+    return ((r+X)*hi(1+X/r)-X*lo(X/r)+hi(X/r)
+            +(1+r)*hi(r)-2*(r-1)-c/B)
+def row(n,L,g):
+    lam=Q(L,1000);F=fees(n,L)
+    total=sum(comb(n,d)*F[d] for d in range(1,n+1))
+    def bound(s):
+        missing=sum(comb(n-s,j)*min(F[j:j+s+1]) for j in range(1,n-s+1))
+        return 1+(Q(total-F[s]-missing-g,10**6)+price(s))/lam
+    upper,s=max((bound(s),s) for s in range(1,n+1))
+    T=Q(8,5)**n
+    print(n,L,g,int(T*10**6),F,'worst',s,'upper',ceil(10**6*upper),flush=True)
+    assert upper<T
+row(5,680,2410000)
+row(6,750,3447000)
+row(7,750,3815000)
+row(8,700,2630000)
+for n in range(9,14):row(n,700,0)
+assert hi(Q(13,20))+Q(5,13)<0
+assert 4*hi(2)<lo(Q(8,5))*Q(8,7)**14
+from itertools import product
+from math import comb
+
+if not __debug__: raise RuntimeError('assertions required')
+
+def face_list(n):
+    # Each coordinate is either free, fixed at zero, or fixed at one.
+    for face in product((None, 0, 1), repeat=n):
+        yield {v for v in range(1 << n)
+               if all(b is None or b == ((v >> j) & 1)
+                      for j, b in enumerate(face))}
+
+def orientations(n):
+    V = range(1 << n)
+    faces = list(face_list(n))
+    edges = [(v, v ^ (1 << i)) for v in V for i in range(n)
+             if v < (v ^ (1 << i))]
+    for mask in range(1 << len(edges)):
+        out = [set() for _ in V]
+        for j, (u, v) in enumerate(edges):
+            if (mask >> j) & 1:
+                u, v = v, u
+            out[u].add(v)
+        if not all(sum(not (out[u] & face) for u in face) == 1
+                   for face in faces):
+            continue
+        # Remove a sink of the remaining graph. A cycle prevents completion.
+        todo = set(V)
+        reverse = []
+        while todo:
+            u = next((w for w in sorted(todo) if not (out[w] & todo)), None)
+            if u is None:
+                break
+            todo.remove(u)
+            reverse.append(u)
+        if not todo:
+            yield mask, out, reverse
+
+
+def expectation(out, reverse, charges):
+    values = {}
+    for u in reverse:
+        values[u] = charges[u]
+        if out[u]:
+            values[u] += sum(values[w] for w in out[u]) / len(out[u])
+    return values
+
+for n in range(4):
+    vals=[max(expectation(out,rev,[Q(bool(r)) for r in out]).values())
+          for _,out,rev in orientations(n)]
+    assert len(vals)==[1,2,12,728][n]
+    print("dimension",n,"orientations",len(vals),"worst",max(vals))
+    assert max(vals)<=Q(8,5)**n
+print("PASS")
+~~~
+
+#### strict160.c
+
+~~~c
+/* Terminal suffix certificate. Clang -O3 -std=c11 terminal.c -lm
+   No fast-math. exp supplies candidates, checked with integer inequalities. */
+extern int printf(const char *, ...);
+extern int fflush(void *);
+extern void exit(int);
+extern double exp(double);
+#define CHECK(c) do{if(!(c)){printf("failed at line %d\n",__LINE__);exit(1);}}while(0)
+typedef long long I;
+typedef unsigned long long Mask;
+typedef __int128 Z;
+#define B(i) (1ULL<<((i)&63))
+#define S 10000000000LL
+#define UNIT 1048576LL
+#define GRID 17
+#define M (1<<GRID)
+#define ACC 1000000000LL
+#define LIM 34
+#define NN 256
+#define CH 4
+
+static I table[M],ln2;
+static I unitlog(I p,I q){
+    I z=S*(p-q)/(p+q),v=0,a=z;
+    for(int j=1;j<36;j+=2){
+        v+=2*a/j;
+        a=(Z)a*z*z/((Z)S*S);
+    }
+    return v;
+}
+static I lower(I x){
+    CHECK(x>=UNIT);
+    int k=63-__builtin_clzll(x);
+    return k*ln2+table[(x>>(k-GRID))-M];
+}
+#define ERR (6401+S/M)
+static I w[NN],e[NN],lw[NN],rootlog;
+static int n,N,L,price[9],need,threshold;
+static int raw[NN],ord[NN],used[NN],v[LIM],key[LIM];
+static Mask adj[NN][CH];
+static I calls[LIM],done[LIM],total,largest;
+static int enough(I fee,I W,Z H,I peak){
+    CHECK(peak < 1000LL*threshold);
+    /* z_m <= 1 when E > threshold/10^6 and peak + 1 + .70 n is small.
+       Otherwise use z_m <= 9/4. */
+    int b=(peak+ACC+700000000LL*n<1000LL*threshold)?4:9;
+    I hi=lower(W)+ERR;
+    return (Z)4*(fee-need)*S*W >=
+        1000000*((Z)4*(hi-rootlog)*W+b*((Z)hi*W-H));
+}
+static void visit(int h,int axes,const Mask front[CH],I fee,I W,Z H,I peak){
+    calls[h]++;total++;
+    if(total%100000000==0){printf("progress n=%d calls=%lld\n",n,total);fflush(0);}
+    if(n==4){
+        if(peak>largest)largest=peak;
+        CHECK(peak<=6553600000LL);
+        if(h==16){done[h]++;return;}
+    }else if(enough(fee,W,H,peak)){done[h]++;return;}
+    CHECK(h<LIM-1);
+    for(int k=0;k<(N+63)/64;k++){
+        for(Mask can=front[k];can;can&=can-1){
+            int i=64*k+__builtin_ctzll(can),a=raw[i];
+            if(a>=2*(axes+1))continue;
+            int b=0;I sum=0;
+            for(int j=1;j<N;j*=2)if(used[a^j]){b|=j;sum+=e[a^j];}
+            int d=__builtin_popcount(b);
+            CHECK(d);
+            if((1<<d)>h+1)continue;
+            int ok=1;
+            key[h]=d*NN+i;
+            for(int j=h-1;j>=1 && __builtin_popcount(v[j]^a)!=1;j--)
+                if(key[h]<key[j]){ok=0;break;}
+            if(!ok)continue;
+            for(int x=b;x;x=(x-1)&b)if(!used[a^x]){ok=0;break;}
+            if(!ok)continue;
+            for(int j=0;j<h;j++)if(!((v[j]^a)&b)){ok=0;break;}
+            if(!ok)continue;
+
+            e[a]=ACC+(sum+d-1)/d;
+            Z inc=0;
+            if(n>4){
+                double hint=UNIT*1.00004*exp((double)(L*e[a])/(1000.0*ACC));
+                CHECK(hint>0 && hint<2.0e17);
+                w[a]=(I)hint+1;
+                CHECK(w[a]<=210000000000000000LL);
+                lw[a]=lower(w[a]);
+                CHECK((Z)(lw[a]-rootlog-ERR)*1000*ACC>=(Z)S*L*e[a]);
+                inc=(Z)w[a]*lw[a];
+                for(int t=b;t;t&=t-1){
+                    int y=a^(t&-t);I l=w[y]+w[a];
+                    inc+=(Z)l*lower(l)-(Z)w[a]*(lw[a]+ERR)-(Z)w[y]*(lw[y]+ERR);
+                }
+            }
+            used[a]=1;v[h]=a;
+            Mask fr[CH]={0};
+            for(int j=0;j<(N+63)/64;j++)fr[j]=front[j]|adj[i][j];
+            fr[k]&=~B(i);
+            for(int j=0;j<h;j++){int r=ord[v[j]];fr[r/64]&=~B(r);}
+            visit(h+1,axes|a,fr,fee+price[d],W+w[a],H+inc,peak>e[a]?peak:e[a]);
+            used[a]=0;
+        }
+    }
+}
+static void run(int dim,int lambda,int goal,int bound,const int *fees){
+    n=dim;N=1<<n;L=lambda;need=goal;threshold=bound;
+    for(int j=0;j<=n;j++)price[j]=fees[j];
+    for(int j=0;j<LIM;j++)calls[j]=done[j]=0;
+    total=largest=0;int z=0;
+    for(int j=0;j<=n;j++)for(int a=0;a<N;a++)if(__builtin_popcount(a)==j){ord[a]=z;raw[z++]=a;}
+    for(int i=0;i<N;i++){
+        w[i]=0;
+        for(int j=0;j<CH;j++)adj[i][j]=0;
+        for(int j=1;j<N;j*=2){int r=ord[raw[i]^j];adj[i][r/64]|=B(r);}
+    }
+    used[0]=1;w[0]=UNIT;e[0]=0;lw[0]=rootlog=lower(UNIT);
+    printf("checking n=%d lambda=%d need=%d bound=%d\n",n,L,need,threshold);fflush(0);
+    visit(1,0,adj[0],0,UNIT,(Z)UNIT*rootlog,0);
+    for(int j=1;j<LIM;j++)if(calls[j])printf("size=%d calls=%lld stop=%lld\n",j,calls[j],done[j]);
+    printf("PASS n=%d total=%lld max4=%lld\n",n,total,largest);fflush(0);
+}
+int main(void){
+    ln2=unitlog(2,1);
+    for(int i=0;i<M;i++)table[i]=unitlog(M+i,M);
+    run(4,0,0,6553600,(int[]){0,0,0,0,0});
+    run(5,680,2410000,10485760,(int[]){0, 1089867, 399558, 151818, 57966, 22148});
+    run(6,750,3447000,16777216,(int[]){0, 1136872, 431688, 170254, 67518, 26799, 10638});
+    run(7,750,3815000,26843545,(int[]){0, 1136872, 431688, 170254, 67518, 26799, 10638, 4223});
+    run(8,700,2630000,42949672,(int[]){0, 1103187, 408568, 156922, 60574, 23400, 9041, 3493, 1350});
+    return 0;
+}
+~~~
+
+#### audit160.py
+
+~~~python
+"""Independent small-case and arithmetic checks for the terminal search.
+Run after the C and Python replays. No packages needed.  This does not
+replace the complete traversal. Python 3.10+, assertions enabled.
+"""
+from pathlib import Path
+from decimal import Decimal as D, getcontext
+from fractions import Fraction as Q
+from math import exp, log, ceil
+from functools import lru_cache
+from collections import Counter
+if not __debug__: raise RuntimeError('enable assertions')
+root=Path(__file__).resolve().parent
+def read(name):return (root/name).read_text(encoding='utf-8-sig')
+code=read('strict160.c')
+tab=read('termTables.log')
+trace=read('strict160.log')
+params={}
+for line in tab.splitlines()[:4]:
+    n,L,g,T,F=(*line.split()[:4],line.split('[')[1].split(']')[0])
+    assert f'run({n},{L},{g},{T},(int[]){{{F}}})' in code
+    params[int(n)]=(int(L),int(g),int(T),list(map(int,F.split(','))))
+assert tab.strip().endswith('PASS')
+getcontext().prec=48
+S=10**10; G=2**17; U=2**20; EPS=6401+S//G
+def low(p,q):
+    a=z=S*(p-q)//(p+q)
+    b=0
+    for j in range(1,36,2):
+        b+=2*a//j
+        a=a*z*z//(S*S)
+    return b
+D2=low(2,1)
+assert 0<=S*D(2).ln()-D2<=100
+grid=[low(G+i,G) for i in range(G)]
+for i,v in enumerate(grid):
+    assert 0 <= S*(D(G+i)/G).ln()-v <= 100
+    assert S*(D(G+i+1)/G).ln()-v+6300 <= EPS
+print('log grid, both endpoints and powers of two checked',flush=True)
+def ll(k):
+    b=k.bit_length()-1
+    return b*D2+grid[(k>>(b-17))-G]
+records={}
+for line in trace.splitlines():
+    if line.startswith('checking'):
+        dim=int(line.split()[1].split('=')[1]);records[dim]={}
+    if line.startswith('size='):
+        k,v,s=[int(i.split('=')[1]) for i in line.split()]
+        records[dim][k]=(v,s)
+    if line.startswith('PASS n='):
+        assert int(line.split()[2].split('=')[1])==sum(v for v,s in records[dim].values())
+        assert v==s
+assert set(records)==set(range(4,9)) and trace.count('PASS n=')==5
+
+def replay(n):
+    seen=Counter();stops=Counter();peak=Q(0)
+    if n!=4:L,g,T,F=params[n]
+    bits=[1<<i for i in range(n)]
+    floor=16 if n==4 else 9
+    def rank(v):return (v.bit_count(),v)
+    def neighbors(a):return [a^b for b in bits]
+    prior=[]; costs={}; sw={}; expected={}
+    @lru_cache(None)
+    def price(u):
+        a=int(U*1.00004*exp(L*u/10**12))+1 if u else U
+        assert not u or (ll(a)-ll(U)-EPS)*10**12>=S*L*u
+        return a
+    def rec(axes):
+        nonlocal peak
+        k=len(prior);seen[k]+=1
+        if n==4:
+            peak=max(peak,expected[prior[-1]])
+            if k==16:stops[k]+=1;return
+        else:
+            assert max(sw.values())<1000*T
+            weights={v:price(sw[v]) for v in prior}
+            W=sum(weights.values()); fee=sum(F[costs[v]] for v in prior)
+            H=sum(a*ll(a) for a in weights.values())
+            edge=[]
+            for v in prior:
+                for j in bits:
+                    u=v^j
+                    if u>v and u in weights:
+                        a,b=weights[u],weights[v]
+                        edge.append((a,b))
+                        H+=(a+b)*ll(a+b)-a*(ll(a)+EPS)-b*(ll(b)+EPS)
+            b=4 if max(sw.values())+10**9+n*700000000<1000*T else 9
+            if max(sw.values())<1000*T and 4*(fee-g)*S*W >= 10**6*(4*(ll(W)+EPS-ll(U))*W+b*((ll(W)+EPS)*W-H)):
+                stops[k]+=1
+                # Cross-check each accepted suffix with direct Shannon entropy.
+                m=sum((a/W)*log(W/a) for a in weights.values())
+                internal=sum(a*log(1+y/a)+y*log(1+a/y) for a,y in edge)/W
+                first=max(L/1000*float(expected[v])+log(W/a) for v,a in weights.items())
+                assert first+b/4*(m-internal)<=(fee-g)/10**6+1e-10
+                return
+        if k>=floor:return
+        possible={v for a in prior for v in neighbors(a)}-expected.keys()
+        for v in possible:
+            if v.bit_length()>axes+1:continue
+            out=[u for u in neighbors(v) if u in expected]
+            d=len(out)
+            last=max(prior.index(w) for w in out)
+            if any((d,rank(v))<(costs[w],rank(w)) for w in prior[last+1:]):continue
+            f={v}
+            for u in out:f|={x^(u^v) for x in f}
+            if not (f-{v})<=expected.keys():continue
+            if any(all((x^(v))&(v^w)==0 for w in out) for x in prior):continue
+            costs[v]=d;expected[v]=1+sum(expected[w] for w in out)/d
+            sw[v]=10**9+ceil(Q(sum(sw[w] for w in out),d))
+            assert expected[v]<=Q(sw[v],10**9)
+            prior.append(v);rec(max(axes,v.bit_length()));prior.pop()
+            del expected[v],costs[v],sw[v]
+    prior.append(0);costs[0]=sw[0]=0;expected[0]=Q(0)
+    rec(0)
+    for h in range(1,floor+1):assert records[n][h]==(seen[h],stops[h]),(h,n)
+    if n==4:assert peak==Q(1207,216)
+    print(n,'checked through',floor,'states',sum(seen.values()),'stopped',sum(stops.values()),'peak4',peak,flush=True)
+for n in range(4,9):replay(n)
+print('PASS')
 ~~~
