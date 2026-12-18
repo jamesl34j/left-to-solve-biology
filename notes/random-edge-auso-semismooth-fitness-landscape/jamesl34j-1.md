@@ -2,7 +2,7 @@
 
 **Current bounds.** The [terminal entropy calculation](#computer-assisted-bound-with-terminal-entropy) gives (8/5)^n for every start by a computer-assisted argument. The [Lean proof #696](https://github.com/lefttosolve-bio/left-to-solve-biology/pull/696/commits/407184858a5a6ec48b40e3ae84d0f7021e6677ca) at 4071848 gives (5/3)^n and an outdegree-dependent asymptotic bound conditional on statement #12.
 
-The [calibrated fees and terminal block](#calibrated-fees-and-a-terminal-block) section derives the terminal inequality used in the new calculation. The [Lean bridge](#a-lean-bridge-from-the-cube-to-terminal-entropy) now proves the reduction on the cube, including flow conservation, scale selection and the terminal calculation. The [degree budget and dimension nine](#degree-budget-and-dimension-nine) section proves (8/5)^n in Lean for every n >= 9. The [small-cube proof](#small-cubes-without-enumeration) handles n <= 3 in Lean. The [remaining finite checks](#remaining-finite-checks) section verifies all price tables in Lean and states a precise coverage hypothesis for n = 4 through 8. A second implementation matches the first at each depth. The older [two-ended search](#a-two-ended-search-and-variable-suffix-weights) gives (41/25)^n with a different finite computation.
+The [calibrated fees and terminal block](#calibrated-fees-and-a-terminal-block) section derives the terminal inequality used in the new calculation. The [Lean bridge](#a-lean-bridge-from-the-cube-to-terminal-entropy) now proves the reduction on the cube, including flow conservation, scale selection and the terminal calculation. The [degree budget and dimension nine](#degree-budget-and-dimension-nine) section proves (8/5)^n in Lean for every n >= 9. The [small-cube proof](#small-cubes-without-enumeration) handles n <= 3 in Lean. The [remaining finite checks](#remaining-finite-checks) section verifies all price tables in Lean and states a precise coverage hypothesis for n = 4 through 8. A second implementation matches the first at each depth. The [reverse order proof](#reverse-order-and-pruning) verifies existence of a single consistent order and the mathematical pruning rules in Lean. The older [two-ended search](#a-two-ended-search-and-variable-suffix-weights) gives (41/25)^n with a different finite computation.
 
 **Recent Lean additions**
 
@@ -8476,4 +8476,358 @@ int main(void){
     check(8,700,2630000,42949672,(int[]){0, 1103187, 408568, 156922, 60574, 23400, 9041, 3493, 1350});
     return 0;
 }
+~~~
+
+## Reverse order and pruning
+
+This supplement addresses the ordering argument used in both C replays. The main theorems are `ReverseOrder.full_reachable` for the reachable search and `ReverseOrder.full_cube` for the complete enumeration. Both produce a history with one fixed permutation of the coordinates. Instead of minimizing a complete sequence at once we can choose the next vertex greedily while allowing permutations of all unused axes.
+
+Let S be the search domain and B the set already listed. Both are closed under outgoing edges. A vertex outside B is ready when every outgoing edge lands in B.
+
+1. Every proper stage has a ready vertex in S. Take the highest rank still missing. A ready vertex touches B because the unique sink was listed first. Its neighbors in B are precisely its outgoing neighbors.
+2. Except for the new vertex, the entire face on its outgoing axes belongs to B. If a point were missing, pick the missing point of lowest rank. Any incident edge pointing into that point within the face would have to come from the enlarged closed set or a missing point of lower rank. Both are impossible. This gives a second source on the face, contrary to outmap separation. Dually, a point of B on the incoming face would give a second sink by taking the highest rank in the intersection. See `outward`, `face_size` and `inward`.
+3. Encode labels relative to the sink. At each step minimize the key over ready vertices and permutations agreeing on previously used axes. The key has the same order as (outdegree, Hamming weight, label) for n <= 8. At most one previously unused coordinate can occur in the new label since it has a neighbor in B. If that coordinate did not get the lowest unused bit, swapping two unused bits would strictly reduce the label. This is `novel` and `lowest`.
+4. Relabeling unused axes preserves the entire prior history, including its earlier minimality comparisons. Maximize the cardinality of a set with such a history. A proper subset could be enlarged by a greedy choice, so a single final permutation works for the complete order. Finally, if a candidate has no neighbors among the intervening vertices it was already ready at the earlier choice. Thus it cannot have a smaller key. This is `no_skip`.
+
+This proves the structural lemmas on the mathematical cube. The connection between these definitions and the machine-level traversal, its integer enclosures and the actual stopping certificates remains subject to external verification. In particular, this file does not supply the hypothesis of `FiniteRemainder.reduce_all`.
+
+Save the block below as ReverseOrder.lean and compile it after BlockBudget using the previous pins. Each of the eight axiom checks returned only propext, Classical.choice and Quot.sound. This addition by @jamesl34j uses the outmap separation theorem in #696, retains the credits above and continues the [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) research note.
+
+~~~lean
+import BlockBudget
+namespace ReverseOrder
+open Finset Bio.RandomEdgeAUSO MetricWalk SuffixAUSO SiblingWalk
+noncomputable section
+variable {n : ℕ} {O : AUSO n} {S B : Finset (Cube n)} {v : Cube n}
+
+def Closed (O : AUSO n) (B : Finset (Cube n)) :=
+  ∀ v ∈ B, ∀ i ∈ outIdx O v, flipAt v i ∈ B
+
+def Ready (O : AUSO n) (B : Finset (Cube n)) (v : Cube n) :=
+  v ∉ B ∧ ∀ i ∈ outIdx O v, flipAt v i ∈ B
+
+theorem add_ready (h : Closed O B) (r : Ready O B v) : Closed O (insert v B) := by
+  intro u hu i hi
+  apply mem_insert_of_mem
+  rcases mem_insert.mp hu with e|a
+  · subst u
+    exact r.2 i hi
+  exact h u a i hi
+
+theorem backward {i : Fin n} (hi : i ∉ outIdx O v) :
+    i ∈ outIdx O (flipAt v i) := by
+  rw [mem_outIdx_iff,O.consistent,Bool.eq_false_iff.mpr (mt (mem_outIdx_iff O v i).mpr hi)]
+  rfl
+
+theorem exact_mask (h : Closed O B) (r : Ready O B v) (i : Fin n) :
+    flipAt v i ∈ B ↔ i ∈ outIdx O v := by
+  refine ⟨fun e => ?_,r.2 i⟩
+  by_contra hn
+  have a := h _ e _ (backward hn)
+  rw [flipAt_involutive] at a
+  exact r.1 a
+
+theorem inward (h : Closed O B) (hv : v ∉ B) (u : Cube n) (hu : u ∈ B) :
+    ∃ i ∈ outIdx O v, u i ≠ v i := by
+  classical
+  by_contra! e
+  let T := B.filter fun w => ∀ i ∈ outIdx O v, w i = v i
+  obtain ⟨w,hw,high⟩ := exists_max_image T (idx O) ⟨u,mem_filter.mpr ⟨hu,e⟩⟩
+  obtain ⟨inB,fix⟩ := mem_filter.mp hw
+  have idw : w = v := by
+    apply separate O v w (outIdx O v)ᶜ (fun i hi => fix i (by simpa using hi))
+    intro i hi
+    rw [Bool.eq_false_iff.mpr (mt (mem_outIdx_iff O v i).mpr (mem_compl.mp hi))]
+    apply Bool.eq_false_iff.mpr
+    intro he
+    have step : flipAt w i ∈ T :=
+      mem_filter.mpr ⟨h _ inB i ((mem_outIdx_iff O w i).mpr he),fun j hj => by
+        rw [flipAt_ne_coord _ (show j ≠ i by rintro rfl; exact mem_compl.mp hi hj),fix j hj]⟩
+    exact (not_lt_of_ge (high _ step)) (Nat.succ_lt_succ (topoRank_lt_of_orient O he))
+  exact hv (idw ▸ inB)
+
+theorem outward (h : Closed O B) (r : Ready O B v) (u : Cube n) (ne : u ≠ v)
+    (face : ∀ i ∉ outIdx O v, u i = v i) : u ∈ B := by
+  classical
+  let C := insert v B
+  have hc := add_ready h r
+  let T := univ.filter (fun w : Cube n => w ∉ C ∧ ∀ i ∉ outIdx O v, w i = v i)
+  by_contra hn
+  have hu : u ∈ T := mem_filter.mpr ⟨mem_univ _,by simp [C,ne,hn],face⟩
+  obtain ⟨w,hw,low⟩ := exists_min_image T (idx O) ⟨u,hu⟩
+  obtain ⟨out,fix⟩ := (mem_filter.mp hw).2
+  have idw : w = v := by
+    apply separate O v w (outIdx O v) fix
+    intro i hi
+    rw [(mem_outIdx_iff O v i).mp hi]
+    by_contra he
+    have step : flipAt w i ∈ T := by
+      refine mem_filter.mpr ⟨mem_univ _,?_,?_⟩
+      · intro hc'
+        have a := hc _ hc' i (backward (mt (mem_outIdx_iff O w i).mp he))
+        rw [flipAt_involutive] at a
+        exact out a
+      intro j hj
+      rw [flipAt_ne_coord _ (show j ≠ i by rintro rfl; contradiction),fix j hj]
+    exact (not_lt_of_ge (low _ step)) (Nat.succ_lt_succ (back O (Bool.eq_false_iff.mpr he)))
+  exact out (idw.symm ▸ mem_insert_self v B)
+
+end
+end ReverseOrder
+
+namespace ReverseOrder
+open Finset Bio.RandomEdgeAUSO MetricWalk SuffixAUSO SiblingWalk
+noncomputable section
+variable {n : ℕ} {O : AUSO n} {S B : Finset (Cube n)} {v : Cube n}
+
+theorem exists_ready (hs : Closed O S) (proper : ¬ S ⊆ B) :
+    ∃ x ∈ S, Ready O B x := by
+  classical
+  obtain ⟨x,hx,hn⟩ := not_subset.mp proper
+  obtain ⟨w,hw,high⟩ := exists_max_image (S \ B) (idx O) ⟨x,mem_sdiff.mpr ⟨hx,hn⟩⟩
+  obtain ⟨ws,wb⟩ := mem_sdiff.mp hw
+  refine ⟨w,ws,wb,?_⟩
+  intro i hi
+  by_contra he
+  have a := high _ (mem_sdiff.mpr ⟨hs _ ws i hi,he⟩)
+  exact (not_lt_of_ge a) (Nat.succ_lt_succ (topoRank_lt_of_orient O
+    ((mem_outIdx_iff O w i).mp hi)))
+
+def Used (s : Cube n) (B : Finset (Cube n)) (i : Fin n) :=
+  ∃ w ∈ B, w i ≠ s i
+
+def label (s : Cube n) (p : Equiv.Perm (Fin n)) (v : Cube n) : ℕ :=
+  ∑ i : Fin n, if v i = s i then 0 else 2^(p i).val
+
+def key (O : AUSO n) (p : Equiv.Perm (Fin n)) (v : Cube n) :=
+  (outIdx O v).card * 4096 + (axes v (globalSink O)).card * 256 + label (globalSink O) p v
+
+def Agrees (s : Cube n) (B : Finset (Cube n)) (p q : Equiv.Perm (Fin n)) :=
+  ∀ i, Used s B i → p i = q i
+
+theorem stable {s : Cube n} {p q : Equiv.Perm (Fin n)} (h : Agrees s B p q) (hv : v ∈ B) :
+    label s p v = label s q v := by
+  apply sum_congr rfl
+  intro i _
+  by_cases hi : v i = s i
+  · simp [hi]
+  rw [h i ⟨v,hv,hi⟩]
+
+def Minimum (O : AUSO n) (S B : Finset (Cube n)) (p : Equiv.Perm (Fin n)) (v : Cube n) :=
+  ∀ u ∈ S, Ready O B u → ∀ q : Equiv.Perm (Fin n), Agrees (globalSink O) B q p →
+    key O p v ≤ key O q u
+
+theorem greedy (hs : Closed O S) (proper : ¬ S ⊆ B) (p : Equiv.Perm (Fin n)) :
+    ∃ v ∈ S, Ready O B v ∧ ∃ q, Agrees (globalSink O) B q p ∧ Minimum O S B q v := by
+  classical
+  obtain ⟨x,hx,hr⟩ := exists_ready hs proper
+  let T := univ.filter (fun z : Cube n × Equiv.Perm (Fin n) =>
+    z.1 ∈ S ∧ Ready O B z.1 ∧ Agrees (globalSink O) B z.2 p)
+  have h : (x,p) ∈ T := mem_filter.mpr ⟨mem_univ _,hx,hr,fun _ _ => rfl⟩
+  obtain ⟨⟨v,q⟩,hz,low⟩ := exists_min_image T (fun z => key O z.2 z.1) ⟨_,h⟩
+  obtain ⟨hv,r,a⟩ := (mem_filter.mp hz).2
+  refine ⟨v,hv,r,q,a,?_⟩
+  intro u hu ready w agree
+  exact low (u,w) (mem_filter.mpr ⟨mem_univ _,hu,ready,fun i hi =>
+    (agree i hi).trans (a i hi)⟩)
+
+end
+end ReverseOrder
+
+namespace ReverseOrder
+open Finset Bio.RandomEdgeAUSO MetricWalk SuffixAUSO SiblingWalk
+noncomputable section
+variable {n : ℕ} {O : AUSO n} {S B : Finset (Cube n)} {v : Cube n}
+
+variable {p : Equiv.Perm (Fin n)}
+
+theorem touched (hs : globalSink O ∈ B) (r : Ready O B v) :
+    ∃ i : Fin n, flipAt v i ∈ B := by
+  have ne : (outIdx O v).card ≠ 0 := by
+    intro e
+    have a := (card_outIdx_eq_zero_iff O v).mp e
+    exact r.1 (a.symm ▸ hs)
+  obtain ⟨i,hi⟩ := card_pos.mp (Nat.pos_of_ne_zero ne)
+  exact ⟨i,r.2 i hi⟩
+
+theorem novel (hs : globalSink O ∈ B) (r : Ready O B v)
+    {i : Fin n} (hi : ¬ Used (globalSink O) B i) (diff : v i ≠ globalSink O i)
+    {j : Fin n} (hj : ¬ Used (globalSink O) B j) (ne : i ≠ j) :
+    v j = globalSink O j := by
+  obtain ⟨k,hk⟩ := touched hs r
+  have e : i = k := by
+    by_contra e
+    exact hi ⟨_,hk,by rw [flipAt_ne_coord _ e]; exact diff⟩
+  by_contra h
+  exact hj ⟨_,hk,by rw [flipAt_ne_coord _ (show j ≠ k by omega)];exact h⟩
+
+theorem lowest (hs : globalSink O ∈ B) (r : Ready O B v)
+    (hv : v ∈ S) (h : Minimum O S B p v)
+    {i : Fin n} (hi : ¬ Used (globalSink O) B i) (diff : v i ≠ globalSink O i)
+    {j : Fin n} (hj : ¬ Used (globalSink O) B j) : (p i).val ≤ (p j).val := by
+  classical
+  by_contra! lt
+  have ne : i ≠ j := by rintro rfl; exact lt_irrefl _ lt
+  have same := novel hs r hi diff hj ne
+  let q := (Equiv.swap i j).trans p
+  have unchanged (k : Fin n) (ki : k ≠ i) (kj : k ≠ j) : q k = p k := by
+    simp [q,Equiv.swap_apply_of_ne_of_ne ki kj]
+  have agree : Agrees (globalSink O) B q p := by
+    intro k hk
+    exact unchanged k (fun e => hi (e ▸ hk)) (fun e => hj (e ▸ hk))
+  have compare := h _ hv r q agree
+  unfold key at compare
+  have le := Nat.le_of_add_le_add_left compare
+  unfold label at le
+  rw [← sum_erase_add _ _ (mem_univ i),← sum_erase_add _
+    (fun k => if v k = globalSink O k then 0 else 2^(q k).val) (mem_univ i)] at le
+  have other : (∑ k ∈ univ.erase i, if v k = globalSink O k then 0 else 2^(p k).val) =
+      ∑ k ∈ univ.erase i, if v k = globalSink O k then 0 else 2^(q k).val := by
+    apply sum_congr rfl
+    intro k hk
+    by_cases e : k = j
+    · simp [e,same]
+    rw [unchanged k (mem_erase.mp hk).1 e]
+  rw [other,if_neg diff,if_neg diff,show q i = p j by simp [q]] at le
+  exact not_lt_of_ge (Nat.le_of_add_le_add_left le)
+    (Nat.pow_lt_pow_right (by decide : 1 < 2) lt)
+
+/-- When all the intervening positions are nonneighbors, the candidate
+was already ready at the earlier choice. The key cannot decrease. -/
+theorem no_skip {C : Finset (Cube n)} {u : Cube n} {q : Equiv.Perm (Fin n)}
+    (h : Minimum O S B p u) (sub : B ⊆ C) (hv : v ∈ S) (r : Ready O C v)
+    (agree : Agrees (globalSink O) (insert u B) q p)
+    (gap : ∀ i, flipAt v i ∈ C → flipAt v i ∈ B) : key O q u ≤ key O q v := by
+  have r0 : Ready O B v := ⟨fun a => r.1 (sub a), fun i hi => gap _ (r.2 _ hi)⟩
+  have z := h v hv r0 q (fun i hi => by
+    obtain ⟨w,hw,b⟩ := hi
+    exact agree i ⟨w,mem_insert_of_mem hw,b⟩)
+  unfold key at z ⊢
+  rw [stable agree (mem_insert_self u B)]
+  exact z
+
+end
+end ReverseOrder
+
+namespace ReverseOrder
+open Finset Bio.RandomEdgeAUSO MetricWalk SuffixAUSO SiblingWalk
+noncomputable section
+variable {n : ℕ} {O : AUSO n} {S B : Finset (Cube n)} {v : Cube n}
+
+open BlockBudget
+
+theorem restriction {C : Finset (Cube n)} {p q : Equiv.Perm (Fin n)}
+    (s : Cube n) (sub : B ⊆ C) (h : Agrees s C q p) : Agrees s B q p := by
+  intro i hi
+  obtain ⟨w,hw,ne⟩ := hi
+  exact h i ⟨w,sub hw,ne⟩
+
+/-- A single permutation is used for the entire history. At every
+choice, competing permutations may still exchange the unused axes. -/
+inductive History (O : AUSO n) (S : Finset (Cube n)) (p : Equiv.Perm (Fin n)) :
+    Finset (Cube n) → Prop
+  | start : History O S p {globalSink O}
+  | step {C : Finset (Cube n)} {x : Cube n} : History O S p C → x ∈ S →
+      Ready O C x → Minimum O S C p x → History O S p (insert x C)
+
+variable {p q : Equiv.Perm (Fin n)}
+
+theorem relabel (h : History O S p B) (agree : Agrees (globalSink O) B q p) :
+    History O S q B := by
+  induction h with
+  | start => exact .start
+  | @step C x _ hx r least ih =>
+    have sub := restriction _ (subset_insert x C) agree
+    refine .step (ih sub) hx r ?_
+    intro u hu ready f good
+    have h := least u hu ready f (fun i hi => (good i hi).trans (sub i hi))
+    unfold key at h ⊢
+    rw [stable agree (mem_insert_self x C)]
+    exact h
+
+theorem valid (h : History O S p B) (hs : globalSink O ∈ S) :
+    B ⊆ S ∧ globalSink O ∈ B ∧ Closed O B := by
+  induction h with
+  | start =>
+    refine ⟨singleton_subset_iff.mpr hs,mem_singleton_self _,?_⟩
+    intro u hu i hi
+    have e := mem_singleton.mp hu
+    rw [e,outIdx_globalSink] at hi
+    exact (notMem_empty _ hi).elim
+  | @step C x _ hx r _ ih =>
+    exact ⟨insert_subset hx ih.1,mem_insert_of_mem ih.2.1,add_ready ih.2.2 r⟩
+
+/-- In any closed set containing the sink there exists a complete
+reverse greedy order using one fixed permutation of the coordinates. -/
+theorem full_order (O : AUSO n) (S : Finset (Cube n)) (hs : globalSink O ∈ S)
+    (hc : Closed O S) : ∃ p, History O S p S := by
+  classical
+  let T := S.powerset.filter (fun C => ∃ p, History O S p C)
+  have h : {globalSink O} ∈ T :=
+    mem_filter.mpr ⟨mem_powerset.mpr (singleton_subset_iff.mpr hs),Equiv.refl _,.start⟩
+  obtain ⟨B,hB,high⟩ := exists_max_image T Finset.card ⟨_,h⟩
+  obtain ⟨p,hp⟩ := (mem_filter.mp hB).2
+  have sub := (valid hp hs).1
+  by_cases e : S ⊆ B
+  · have eq := Subset.antisymm e sub
+    rw [← eq] at hp
+    exact ⟨p,hp⟩
+  obtain ⟨x,hx,r,q,a,m⟩ := greedy hc e p
+  have ex : insert x B ∈ T := mem_filter.mpr ⟨mem_powerset.mpr (insert_subset hx sub),q,
+    History.step (relabel hp a) hx r m⟩
+  have bad := high _ ex
+  rw [card_insert_of_notMem r.1] at bad
+  omega
+
+open Classical in
+def visits (O : AUSO n) (a : Cube n) := univ.filter (Visit O a)
+
+theorem full_reachable (O : AUSO n) (a : Cube n) :
+    ∃ p, History O (visits O a) p (visits O a) := by
+  classical
+  apply full_order
+  · exact mem_filter.mpr ⟨mem_univ _,visit_sink O a⟩
+  intro x hx i hi
+  exact mem_filter.mpr ⟨mem_univ _,Visit.move ((mem_filter.mp hx).2)
+    (mem_image_of_mem _ hi)⟩
+
+theorem full_cube (O : AUSO n) :
+    ∃ p, History O univ p univ :=
+  full_order O univ (mem_univ _) (fun _ _ _ _ => mem_univ _)
+
+/-- The outgoing face, including the new vertex, fits inside the
+enlarged set. This is the cardinality test before full face membership. -/
+theorem face_size (h : Closed O B) (r : Ready O B v) :
+    2^(outIdx O v).card ≤ B.card+1 := by
+  classical
+  let f := fun (T : Finset (Fin n)) (i : Fin n) => if i ∈ T then !(v i) else v i
+  have inj : Function.Injective f := by
+    intro T U he
+    ext i
+    have q := congrFun he i
+    by_cases t : i ∈ T <;> by_cases u : i ∈ U <;> simp [f,t,u] at q ⊢
+  have sub : (outIdx O v).powerset.image f ⊆ insert v B := by
+    intro w hw
+    obtain ⟨T,ht,rfl⟩ := mem_image.mp hw
+    by_cases eq : f T = v
+    · exact mem_insert.mpr (Or.inl eq)
+    apply mem_insert_of_mem
+    apply outward h r _ eq
+    intro i hi
+    exact if_neg (fun e => hi (mem_powerset.mp ht e))
+  have a := card_le_card sub
+  rw [card_image_of_injective _ inj,card_powerset,card_insert_of_notMem r.1] at a
+  exact a
+
+end
+end ReverseOrder
+
+#print axioms ReverseOrder.exact_mask
+#print axioms ReverseOrder.inward
+#print axioms ReverseOrder.outward
+#print axioms ReverseOrder.face_size
+#print axioms ReverseOrder.lowest
+#print axioms ReverseOrder.no_skip
+#print axioms ReverseOrder.full_reachable
+#print axioms ReverseOrder.full_cube
 ~~~
