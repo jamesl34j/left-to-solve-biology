@@ -2,7 +2,7 @@
 
 **Current bounds.** The [terminal entropy calculation](#computer-assisted-bound-with-terminal-entropy) gives (8/5)^n for every start by a computer-assisted argument. The [Lean proof #696](https://github.com/lefttosolve-bio/left-to-solve-biology/pull/696/commits/407184858a5a6ec48b40e3ae84d0f7021e6677ca) at 4071848 gives (5/3)^n and an outdegree-dependent asymptotic bound conditional on statement #12.
 
-The [calibrated fees and terminal block](#calibrated-fees-and-a-terminal-block) section derives the terminal inequality used in the new calculation. The [Lean bridge](#a-lean-bridge-from-the-cube-to-terminal-entropy) now proves the reduction on the cube, including flow conservation, scale selection and the terminal calculation. The [degree budget and dimension nine](#degree-budget-and-dimension-nine) section proves (8/5)^n in Lean for every n >= 9. For smaller dimensions the numerical conclusion still relies on the replay programs. The older [two-ended search](#a-two-ended-search-and-variable-suffix-weights) gives (41/25)^n with a different finite computation.
+The [calibrated fees and terminal block](#calibrated-fees-and-a-terminal-block) section derives the terminal inequality used in the new calculation. The [Lean bridge](#a-lean-bridge-from-the-cube-to-terminal-entropy) now proves the reduction on the cube, including flow conservation, scale selection and the terminal calculation. The [degree budget and dimension nine](#degree-budget-and-dimension-nine) section proves (8/5)^n in Lean for every n >= 9. The [small-cube proof](#small-cubes-without-enumeration) handles n <= 3 in Lean. Only n = 4 through 8 still require external checks. The older [two-ended search](#a-two-ended-search-and-variable-suffix-weights) gives (41/25)^n with a different finite computation.
 
 **Recent Lean additions**
 
@@ -7303,4 +7303,390 @@ end NineRows
 #print axioms NineRows.startup
 #print axioms NineRows.nine
 #print axioms NineRows.from_nine
+~~~
+
+## Small cubes without enumeration
+
+The following Lean supplement proves E <= (8/5)^n for n <= 3 without enumerating orientations. In dimension three it gives E <= 4. Direct enumeration in the earlier replay gives the sharper 15/4. Together with `NineRows.from_nine`, this leaves **only n = 4 through 8** to check externally for the (8/5)^n result.
+
+### The argument in dimension three
+
+Let s be the sink and u its opposite corner. Name the three neighbors of u in decreasing topological rank x, y, z, so an outgoing edge always points toward a higher rank. The three neighbors of s touch respectively the pairs xy, xz and yz. Call those neighbors a, b and c. Each has one edge to s. The equations used here state that the sum of E(v) - 1 - E(w) over outgoing edges v to w is zero.
+
+* The corner u has an outgoing edge and therefore sends to x. Every successor of x has only the sink left to move to. Thus E(x) <= 2.
+* If y sends to u, the only successor of u is x. Hence E(u) <= 3 and E(y) <= 4. Any neighbor of the sink receiving from z has expectation at most 3, so E(z) <= 4.
+* Otherwise E(y) <= 3. If z sends to u, the only difficult case occurs when E(y) > 2. Then x must send to b. Indeed, if x did not, it would have to send to a, forcing E(a) = 1 and E(y) <= 2. Thus b also receives from z and has expectation one. This compensates for the possible contribution from u in the average at z. If z does not send to u, its successors already have expectation at most three. The corner equation with E(x) <= 2, E(y) <= 3 and E(z) <= 4 now suffices.
+
+`ThreeWalk.three_rows` proves the scalar implications. The geometry is proved with the actual bit flips at s and its opposite corner. In dimension two, a vertex with fewer than two outgoing edges has a predecessor. Otherwise its two successors have distinct ranks. Bounding by remaining rank gives E <= 5/2. Dimensions zero and one use the maximum path length.
+
+### Build ThreeWalk
+
+Use EdgeDegree.lean from [4071848](https://github.com/jamesl34j/left-to-solve-biology/blob/407184858a5a6ec48b40e3ae84d0f7021e6677ca/proofs/random-edge-auso-semismooth-fitness-landscape.lean), the earlier modules and the same statement pin as in the degree budget section. Save this block as ThreeWalk.lean and compile it after BlockBudget.lean. All four checks print only propext, Classical.choice and Quot.sound. This addition by @jamesl34j retains the earlier credits and [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) license.
+
+~~~lean
+import BlockBudget
+namespace ThreeWalk
+open Finset Bio.RandomEdgeAUSO SuffixAUSO
+noncomputable section
+
+structure Pt where
+  r : ℕ
+  e : ℝ
+
+def due (x y : Pt) := if x.r < y.r then x.e - 1 - y.e else 0
+
+def Row (x a b c : Pt) :=
+  (x.r < a.r ∨ x.r < b.r ∨ x.r < c.r) ∧ due x a + due x b + due x c = 0
+
+def Near (a x y : Pt) := a.e - 1 + due a x + due a y = 0
+
+variable {x y z a b c u : Pt}
+
+theorem cap {M : ℝ} (row : Row x a b c)
+    (ha : x.r < a.r → a.e ≤ M) (hb : x.r < b.r → b.e ≤ M)
+    (hc : x.r < c.r → c.e ≤ M) : x.e ≤ 1+M := by
+  have h := row.2
+  unfold due at h
+  have live := row.1
+  split_ifs at h <;> grind
+
+theorem old (h : Near a x y) (p : x.r < a.r) (q : y.r ≤ x.r) : a.e ≤ 1 := by
+  unfold Near due at h
+  rw [if_neg (show ¬ a.r < x.r by omega),if_neg (show ¬ a.r < y.r by omega)] at h
+  linarith only [h]
+
+theorem middle (h : Near a x y) (p : y.r < a.r) (hx : x.e ≤ 2) : a.e ≤ 2 := by
+  unfold Near due at h
+  rw [if_neg (show ¬ a.r < y.r by omega)] at h
+  split at h <;> linarith only [h,hx]
+
+theorem before (h : Near a x z) (p : z.r < a.r) (hx : x.e ≤ 4) : a.e ≤ 3 := by
+  unfold Near due at h
+  rw [if_neg (show ¬ a.r < z.r by omega)] at h
+  split at h <;> linarith only [h,hx]
+
+theorem near_bound (h : Near a x y) (hx : x.e ≤ 4) (hy : y.e ≤ 4) : a.e ≤ 4 := by
+  unfold Near due at h
+  split_ifs at h <;> linarith only [h,hx,hy]
+
+/-- x,y,z are the vertices at distance two in decreasing rank order.
+The vertices a,b,c touch the sink and respectively the pairs xy,xz,yz.
+The remaining corner u is adjacent to all of x,y,z. -/
+theorem three_rows (xy : y.r ≤ x.r) (yz : z.r ≤ y.r)
+    (ha : Near a x y) (hb : Near b x z) (hc : Near c y z)
+    (rx : Row x a b u) (ry : Row y a c u) (rz : Row z b c u) (ru : Row u x y z) :
+    x.e ≤ 4 ∧ y.e ≤ 4 ∧ z.e ≤ 4 ∧ a.e ≤ 4 ∧ b.e ≤ 4 ∧ c.e ≤ 4 ∧ u.e ≤ 4 := by
+  have ux : u.r < x.r := by have := ru.1; omega
+  have bx : x.e ≤ 2 := by
+    have h := cap (M := 1) rx (fun p => old ha p xy)
+      (fun p => old hb p (yz.trans xy)) (fun p => by omega)
+    norm_num at h
+    exact h
+  have x4 : x.e ≤ 4 := by linarith only [bx]
+  suffices yzu : y.e ≤ 4 ∧ z.e ≤ 4 ∧ u.e ≤ 4 by
+    obtain ⟨y4,z4,u4⟩ := yzu
+    exact ⟨x4,y4,z4,near_bound ha x4 y4,near_bound hb x4 z4,near_bound hc y4 z4,u4⟩
+  have aa := fun p => middle ha p bx
+  have cc := fun p => old hc p yz
+  have zstep (y4 : y.e ≤ 4) (h : z.r < u.r → u.e ≤ 3) : z.e ≤ 4 := by
+    have e := cap (M := 3) rz (fun p => before hb p x4) (fun p => before hc p y4) h
+    linarith only [e]
+  by_cases p : y.r < u.r
+  · have h : u.e ≤ 3 := by
+      have h := cap (M := 2) ru (fun _ => bx) (fun _ => by omega) (fun _ => by omega)
+      linarith only [h]
+    have y4 : y.e ≤ 4 := by
+      have t := cap (M := 3) ry (fun d => by linarith only [aa d])
+        (fun d => by linarith only [cc d]) (fun _ => h)
+      linarith only [t]
+    exact ⟨y4,zstep y4 (fun _ => h),by linarith only [h]⟩
+  have y3 : y.e ≤ 3 := by
+    have q := cap (M := 2) ry aa (fun d => by linarith only [cc d]) (fun _ => by omega)
+    linarith only [q]
+  have y4 : y.e ≤ 4 := by linarith only [y3]
+  have z4 : z.e ≤ 4 := by
+    by_cases q : z.r < u.r
+    · by_cases r : x.r < b.r
+      · have b1 := old hb r (yz.trans xy)
+        have t : u.e ≤ 4 := by
+          have t := cap (M := 3) ru (fun _ => by linarith only [bx]) (fun _ => y3) (fun _ => by omega)
+          linarith only [t]
+        have h := rz.2
+        unfold due at h
+        rw [if_pos ((yz.trans xy).trans_lt r),if_pos q] at h
+        split at h
+        next g => linarith only [h,t,b1,before hc g y4]
+        linarith only [h,t,b1]
+      have r' : x.r < a.r := by have := rx.1; omega
+      have y2 := cap (M := 1) ry (fun _ => old ha r' xy) cc (fun _ => by omega)
+      apply zstep y4
+      intro _
+      have h := cap (M := 2) ru (fun _ => bx)
+        (fun _ => by linarith only [y2]) (fun _ => by omega)
+      linarith only [h]
+    exact zstep y4 (fun _ => by omega)
+  refine ⟨y4,z4,?_⟩
+  have e := ru.2
+  unfold due at e
+  rw [if_pos ux] at e
+  split_ifs at e <;> linarith only [bx,y3,z4,e]
+
+end
+end ThreeWalk
+
+namespace ThreeWalk
+open Finset Bio.RandomEdgeAUSO SuffixAUSO
+noncomputable section
+
+abbrev V := Cube 3
+abbrev I := Fin 3
+
+def point (O : AUSO 3) (v : V) : Pt := ⟨idx O v,expSteps O v⟩
+
+theorem arrow (O : AUSO 3) (v : V) (i : I) :
+    (point O v).r < (point O (flipAt v i)).r ↔ i ∈ outIdx O v := by
+  change idx O v < idx O (flipAt v i) ↔ _
+  rw [mem_outIdx_iff]
+  constructor
+  · intro h
+    by_contra he
+    have rev : O.orient (flipAt v i) i = true := by
+      rw [O.consistent,Bool.eq_false_iff.mpr he]
+      rfl
+    have b := topoRank_lt_of_orient O rev
+    rw [flipAt_involutive] at b
+    exact (not_lt_of_gt b) (Nat.lt_of_succ_lt_succ h)
+  intro h
+  exact Nat.succ_lt_succ (topoRank_lt_of_orient O h)
+
+theorem covers (i j k : I) (ij : i ≠ j) (ik : i ≠ k) (jk : j ≠ k) :
+    (univ : Finset I) = {i,j,k} := by
+  symm
+  apply eq_of_subset_of_card_le (subset_univ _)
+  simp [ij,ik,jk,I]
+
+theorem equation (O : AUSO 3) (v : V) (i j k : I) (ij : i ≠ j) (ik : i ≠ k)
+    (jk : j ≠ k) (ne : v ≠ globalSink O) :
+    Row (point O v) (point O (flipAt v i)) (point O (flipAt v j)) (point O (flipAt v k)) := by
+  have hd : (outIdx O v).card ≠ 0 := mt (card_outIdx_eq_zero_iff O v).mp ne
+  have all := covers i j k ij ik jk
+  constructor
+  · obtain ⟨l,hl⟩ := card_pos.mp (Nat.pos_of_ne_zero hd)
+    have hh : l ∈ ({i,j,k} : Finset I) := all ▸ mem_univ l
+    simp only [mem_insert,mem_singleton] at hh
+    rw [arrow,arrow,arrow]
+    rcases hh with rfl|rfl|rfl <;> tauto
+  have z : ∑ l : I, due (point O v) (point O (flipAt v l)) = 0 := by
+    simp_rw [due,arrow]
+    rw [← sum_filter,show (univ.filter (fun l => l ∈ outIdx O v)) = outIdx O v by ext; simp]
+    simp only [point]
+    rw [sum_sub_distrib,sum_const,nsmul_eq_mul]
+    have pos : ((outIdx O v).card:ℝ) ≠ 0 := by exact_mod_cast hd
+    rw [expSteps_bellman O hd,add_sub_cancel_left,mul_div_cancel₀ _ pos,sub_self]
+  rw [all,sum_insert (by simp [ij,ik]),sum_insert (by simp [jk]),sum_singleton,← add_assoc] at z
+  exact z
+
+def opposite (v : V) : V := fun i => !(v i)
+
+theorem other (s : V) (i j k : I) (ij : i ≠ j) (ik : i ≠ k) (jk : j ≠ k) :
+    flipAt (flipAt s i) j = flipAt (opposite s) k := by
+  funext l
+  have h : l ∈ ({i,j,k} : Finset I) := by rw [← covers i j k ij ik jk]; exact mem_univ l
+  simp only [mem_insert,mem_singleton] at h
+  rcases h with rfl|rfl|rfl <;> simp [flipAt,opposite,ij,ik,jk,Ne.symm ij,Ne.symm ik,Ne.symm jk]
+
+theorem far (s : V) (i : I) : flipAt (opposite s) i ≠ s := by
+  obtain ⟨j,hj⟩ := exists_ne i
+  intro he
+  have h := congrFun he j
+  rw [flipAt_ne_coord _ hj] at h
+  simp [opposite] at h
+
+end
+end ThreeWalk
+
+namespace ThreeWalk
+open Finset Bio.RandomEdgeAUSO SuffixAUSO
+noncomputable section
+
+def layer1 (O : AUSO 3) (i : I) := point O (flipAt (globalSink O) i)
+def layer2 (O : AUSO 3) (i : I) := point O (flipAt (opposite (globalSink O)) i)
+def top (O : AUSO 3) := point O (opposite (globalSink O))
+
+theorem sink_angle (O : AUSO 3) (i j k : I) (ij : i ≠ j) (ik : i ≠ k) (jk : j ≠ k) :
+    Near (layer1 O i) (layer2 O j) (layer2 O k) := by
+  let s := globalSink O
+  have ne := flipAt_ne s i
+  have e := (equation O (flipAt s i) i k j ik ij jk.symm ne).2
+  rw [flipAt_involutive,other s i k j ik ij jk.symm,other s i j k ij ik jk] at e
+  have hs : (point O (flipAt s i)).r < (point O s).r := by
+    change idx O _ < idx O (globalSink O)
+    apply lt_of_le_of_ne
+    · rw [idx_last]
+      exact (topoRank O _).isLt
+    exact fun he => ne (idx_inj O he)
+  have stop : expSteps O s = 0 :=
+    expSteps_eq_zero_of_card_zero O ((card_outIdx_eq_zero_iff O s).mpr rfl)
+  rw [due,if_pos hs,show (point O s).e = 0 from stop,sub_zero] at e
+  exact e
+
+theorem far_row (O : AUSO 3) (i j k : I) (ij : i ≠ j) (ik : i ≠ k) (jk : j ≠ k) :
+    Row (layer2 O i) (layer1 O j) (layer1 O k) (top O) := by
+  let s := globalSink O
+  have e := equation O _ k j i jk.symm ik.symm ij.symm (far s i)
+  rw [flipAt_involutive,other (opposite s) i k j ik ij jk.symm,
+    other (opposite s) i j k ij ik jk,show opposite (opposite s) = s by funext l; simp [opposite]] at e
+  exact e
+
+theorem corner_row (O : AUSO 3) (i j k : I) (ij : i ≠ j) (ik : i ≠ k) (jk : j ≠ k) :
+    Row (top O) (layer2 O i) (layer2 O j) (layer2 O k) := by
+  have ne : opposite (globalSink O) ≠ globalSink O := by
+    intro h
+    have e := congrFun h 0
+    simp [opposite] at e
+  exact equation O _ i j k ij ik jk ne
+
+theorem choose_order (f : I → ℕ) :
+    ∃ i j k : I, i ≠ j ∧ i ≠ k ∧ j ≠ k ∧ f j ≤ f i ∧ f k ≤ f j := by
+  by_cases xy : f 1 ≤ f 0
+  · by_cases yz : f 2 ≤ f 1
+    · exact ⟨0,1,2,by decide,by decide,by decide,xy,yz⟩
+    by_cases xz : f 2 ≤ f 0
+    · exact ⟨0,2,1,by decide,by decide,by decide,xz,by omega⟩
+    exact ⟨2,0,1,by decide,by decide,by decide,by omega,xy⟩
+  by_cases xz : f 2 ≤ f 0
+  · exact ⟨1,0,2,by decide,by decide,by decide,by omega,xz⟩
+  by_cases yz : f 2 ≤ f 1
+  · exact ⟨1,2,0,by decide,by decide,by decide,yz,by omega⟩
+  exact ⟨2,1,0,by decide,by decide,by decide,by omega,by omega⟩
+
+end
+end ThreeWalk
+
+namespace ThreeWalk
+open Finset Bio.RandomEdgeAUSO SuffixAUSO
+noncomputable section
+
+theorem cover (s v : V) : v = s ∨ v = opposite s ∨
+    (∃ i : I, v = flipAt s i) ∨ (∃ i : I, v = flipAt (opposite s) i) := by
+  have bits (i : I) : v i = s i ∨ v i = !(s i) := by
+    cases v i <;> cases s i <;> decide
+  have ext (w : V) (a : v 0 = w 0) (b : v 1 = w 1) (c : v 2 = w 2) : v = w := by
+    funext i
+    fin_cases i
+    · exact a
+    · exact b
+    exact c
+  rcases bits 0 with a|a <;> rcases bits 1 with b|b <;> rcases bits 2 with c|c
+  · exact Or.inl (ext _ a b c)
+  · right; right; left; use 2
+    apply ext <;> simp [flipAt,a,b,c]
+  · right; right; left; use 1
+    apply ext <;> simp [flipAt,a,b,c]
+  · right; right; right; use 0
+    apply ext <;> simp [flipAt,opposite,a,b,c]
+  · right; right; left; use 0
+    apply ext <;> simp [flipAt,a,b,c]
+  · right; right; right; use 1
+    apply ext <;> simp [flipAt,opposite,a,b,c]
+  · right; right; right; use 2
+    apply ext <;> simp [flipAt,opposite,a,b,c]
+  exact Or.inr (Or.inl (ext _ a b c))
+
+theorem three (O : AUSO 3) (v : V) : expSteps O v ≤ 4 := by
+  obtain ⟨i,j,k,ij,ik,jk,xy,yz⟩ := choose_order (fun i => (layer2 O i).r)
+  have ah := sink_angle O k i j ik.symm jk.symm ij
+  have bh := sink_angle O j i k ij.symm jk ik
+  have ch := sink_angle O i j k ij ik jk
+  obtain ⟨x,y,z,a,b,c,u⟩ := three_rows xy yz ah bh ch
+    (far_row O i k j ik ij jk.symm) (far_row O j k i jk ij.symm ik.symm)
+    (far_row O k j i jk.symm ik.symm ij.symm) (corner_row O i j k ij ik jk)
+  have labels (l : I) : l = i ∨ l = j ∨ l = k := by
+    have h : l ∈ ({i,j,k} : Finset I) := by rw [← covers i j k ij ik jk]; exact mem_univ l
+    simpa only [mem_insert,mem_singleton] using h
+  rcases cover (globalSink O) v with rfl|rfl|⟨l,rfl⟩|⟨l,rfl⟩
+  · rw [expSteps_eq_zero_of_card_zero O ((card_outIdx_eq_zero_iff O _).mpr rfl)]
+    norm_num
+  · exact u
+  · rcases labels l with rfl|rfl|rfl
+    · exact c
+    · exact b
+    exact a
+  rcases labels l with rfl|rfl|rfl
+  · exact x
+  · exact y
+  exact z
+
+end
+end ThreeWalk
+
+namespace ThreeWalk
+open Finset Bio.RandomEdgeAUSO SuffixAUSO
+noncomputable section
+
+open MetricWalk
+
+theorem index_bound (O : AUSO 2) (v : Cube 2) :
+    expSteps O v ≤ 4 - (idx O v:ℝ) := by
+  let e := fun u => 4 - (idx O u:ℝ)
+  have step (u : Cube 2) (_ : 0 < (1:ℝ)) (hd : (nextSet O u).card ≠ 0) :
+      1 + (∑ y ∈ nextSet O u, e y) / ((nextSet O u).card:ℝ) ≤ e u := by
+    have hp : 0 < ((nextSet O u).card:ℝ) := Nat.cast_pos.mpr (Nat.pos_of_ne_zero hd)
+    have h : ∑ y ∈ nextSet O u, e y ≤ ∑ _y ∈ nextSet O u, (e u - 1) := by
+      refine sum_le_sum fun y hy => ?_
+      have a : idx O u + 1 ≤ idx O y := Nat.succ_lt_succ (ahead hy).1
+      have b : (idx O u:ℝ) + 1 ≤ idx O y := by exact_mod_cast a
+      unfold e
+      linarith
+    rw [sum_const,nsmul_eq_mul] at h
+    rw [add_comm,← le_sub_iff_add_le,div_le_iff₀ hp,mul_comm]
+    exact h
+  exact BlockBudget.walk_upper O (fun _ => 1) e (fun _ _ _ _ => one_pos)
+    (by unfold e; rw [idx_last]; norm_num) step v one_pos
+
+theorem two (O : AUSO 2) (v : Cube 2) : expSteps O v ≤ 5/2 := by
+  by_cases h : (outIdx O v).card < 2
+  · obtain ⟨u,hu,_,_⟩ := TiltFlow.predecessor O v h
+    have p : 1 ≤ idx O u := Nat.succ_pos _
+    have b : (2:ℝ) ≤ idx O v := by exact_mod_cast (show 2 ≤ idx O v by omega)
+    linarith only [b,index_bound O v]
+  have eq : outIdx O v = univ := eq_of_subset_of_card_le (subset_univ _) (by
+    rw [card_univ,Fintype.card_fin]; omega)
+  have p (i : Fin 2) : 2 ≤ idx O (flipAt v i) := by
+    have ht := topoRank_lt_of_orient O ((mem_outIdx_iff O v i).mp (by rw [eq]; simp))
+    unfold idx
+    omega
+  have ne : idx O (flipAt v 0) ≠ idx O (flipAt v 1) :=
+    fun e => (show (0 : Fin 2) ≠ 1 by decide) (flipAt_inj _ (idx_inj O e))
+  have s : (5:ℝ) ≤ (idx O (flipAt v 0):ℝ) + idx O (flipAt v 1) := by
+    exact_mod_cast (show 5 ≤ idx O (flipAt v 0) + idx O (flipAt v 1) by
+      have := p 0
+      have := p 1
+      omega)
+  rw [expSteps_bellman O (by omega),eq,Fin.sum_univ_two,card_univ,Fintype.card_fin]
+  push_cast
+  linarith only [s,index_bound O (flipAt v 0),index_bound O (flipAt v 1)]
+
+end
+end ThreeWalk
+
+namespace ThreeWalk
+open Finset Bio.RandomEdgeAUSO SuffixAUSO
+noncomputable section
+
+theorem through_three {n : ℕ} (O : AUSO n) (v : Cube n) (h : n ≤ 3) :
+    expSteps O v ≤ (8/5:ℝ)^n := by
+  interval_cases n
+  · exact (expSteps_le_pow_sub_one O v).trans (by norm_num)
+  · exact (expSteps_le_pow_sub_one O v).trans (by norm_num)
+  · exact (two O v).trans (by norm_num)
+  exact (three O v).trans (by norm_num)
+
+end
+end ThreeWalk
+
+#print axioms ThreeWalk.three_rows
+#print axioms ThreeWalk.three
+#print axioms ThreeWalk.two
+#print axioms ThreeWalk.through_three
 ~~~
