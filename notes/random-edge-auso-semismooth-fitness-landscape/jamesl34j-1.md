@@ -3932,17 +3932,31 @@ TerminalTile.full in the first block below proves that a binary tree of successf
 
 To match L above, take the linear coefficients a_i/10^6 and constant -F(1), diagonal matrix entries 3618/1000 and off-diagonal entries K(distance)/2000. Index the hinge losses by vertex and knot, using the five positive coefficient magnitudes divided by 1000. The theorem allows arbitrary finite index sets and real data. It checks the mathematical implication for a given tree. The C program implements the search and discards each tree after use. Its integer arithmetic, coverage of orientations and early shortcut remain separate checks.
 
+### Lean identity for the mixture of suffixes
+
+The third Lean block starts at the first reachable vertex. Thus arrays in SuffixMixture are zero-based, omit the unvisited prefix, and have one entry per reachable nonsink. The sink is represented by U at the endpoint. In that file P at i+1 denotes P for the item at i.
+
+* SuffixMixture.probability and SuffixMixture.nonneg prove normalization of each suffix and nonnegativity of its mixture weight.
+* SuffixMixture.aggregate proves that the sum of the weighted suffix probabilities of j is x_j.
+* SuffixMixture.suffix_entropy identifies the entropy of one normalized suffix. SuffixMixture.normalize evaluates the weighted total minus the sink log probability.
+* For a vertex j take the rate c_j d_j + beta_j sum_{j to k} (f_k - f_j). SuffixMixture.rates adds any such local entropy bounds. After the flow identity the resulting lower bound is the premise of SuffixMixture.estimate with Y = (theta/beta)(E-1), u = c_a/beta_a and a_i = (c-theta)d_i for the vertices after the start. The theorem then gives the finite fee estimate with D(r).
+
+These are conditional identities about sequences. The application of the entropy inequality to the actual cube and the flow-conservation substitution in this argument are given above in prose. The 41/25 conclusion still requires the independent numerical and search checks.
+
 ### Replay and Lean scope
 
-Save the four blocks below as TerminalTile.lean, SuffixCredit.lean, arithmetic640.py and base640.c. The second standalone Lean file proves the scalar step (B), its telescoping sum, the supporting tangent and the combined table bound for arbitrary sequences. It uses Mathlib alone. The entropy argument connecting the cube to that estimate and both replay programs are separate from the Lean files. The full uniform 41/25 result is offered for independent replication.
+Save the five blocks below as TerminalTile.lean, SuffixCredit.lean, SuffixMixture.lean, arithmetic640.py and base640.c. The second standalone Lean file proves the scalar step (B), its telescoping sum, the supporting tangent and the combined table bound for arbitrary sequences. It uses Mathlib alone. The entropy argument connecting the cube to that estimate and both replay programs are separate from the Lean files. The full uniform 41/25 result is offered for independent replication.
 
-Use Lean 4.33.1 with Mathlib 0df444a3, Python 3.10+ with assertions enabled, and Clang with signed 128-bit integers. Require successful exits. At n = 6 I get 64,273,016 forward calls, 442,524,731 start updates, 247,017,786 reverse simplex tests and largest D = 1,966,080,000,000.
+Use Lean 4.33.1 with Mathlib 0df444a3 and the current directory on the Lean import path, Python 3.10+ with assertions enabled, and Clang with signed 128-bit integers. Require successful exits. At n = 6 I get 64,273,016 forward calls, 442,524,731 start updates, 247,017,786 reverse simplex tests and largest D = 1,966,080,000,000.
 
     lake env lean -DautoImplicit=false -DrelaxedAutoImplicit=false TerminalTile.lean
-    lake env lean -DautoImplicit=false -DrelaxedAutoImplicit=false SuffixCredit.lean
+    lake env lean -DautoImplicit=false -DrelaxedAutoImplicit=false -o SuffixCredit.olean SuffixCredit.lean
+    LEAN_PATH=. lake env lean -DautoImplicit=false -DrelaxedAutoImplicit=false SuffixMixture.lean
     python arithmetic640.py
     clang -O3 -std=c11 base640.c -o base640
     ./base640
+
+I also rebuilt with Clang -O2 -ftrapv and obtained identical output to the -O3 run.
 
 ~~~lean
 import Mathlib
@@ -4367,6 +4381,238 @@ end
 end SuffixCredit
 #print axioms SuffixCredit.amortize
 #print axioms SuffixCredit.table
+~~~
+
+~~~lean
+import SuffixCredit
+
+/-! Exact accounting for a mixture of suffix distributions. The inputs begin
+at the starting vertex. Unreachable vertices can be put before it and omitted. -/
+namespace SuffixMixture
+open Real Finset SuffixCredit
+noncomputable section
+
+def h (x z : ℝ) := (x+z)*log (x+z) - x*log x - z*log z
+
+def U (x z : ℕ → ℝ) : ℕ → ℝ
+  | 0 => 1
+  | i+1 => U x z i * z i / (x i + z i)
+
+def p (x z : ℕ → ℝ) (i : ℕ) := U x z i * x i / (x i + z i)
+
+def P (x z : ℕ → ℝ) : ℕ → ℝ
+  | 0 => 0
+  | i+1 => (x i + z i) / U x z i
+
+def delta (x z : ℕ → ℝ) (i : ℕ) := P x z (i+1) - P x z i
+
+def mass (x z : ℕ → ℝ) (i : ℕ) := delta x z i * U x z i
+
+def entropy (x z : ℕ → ℝ) (i : ℕ) :=
+  (∑ j ∈ range i, p x z j * log (p x z j)) + U x z i * log (U x z i)
+
+def total (x z : ℕ → ℝ) (m : ℕ) :=
+  ∑ i ∈ range m, mass x z i * ((entropy x z i - entropy x z m) / U x z i)
+
+structure Good (x z : ℕ → ℝ) : Prop where
+  nx : ∀ i, 0 ≤ x i
+  pz : ∀ i, 0 < z i
+  chain : ∀ i, z i ≤ x (i+1) + z (i+1)
+
+variable {x z : ℕ → ℝ}
+
+theorem den (g : Good x z) (i : ℕ) : 0 < x i + z i :=
+  add_pos_of_nonneg_of_pos (g.nx i) (g.pz i)
+
+theorem survival (g : Good x z) (i : ℕ) : 0 < U x z i := by
+  induction i with
+  | zero => simp [U]
+  | succ i ih => exact div_pos (mul_pos ih (g.pz i)) (den g i)
+
+theorem unit (g : Good x z) (i : ℕ) : p x z i + U x z (i+1) = U x z i := by
+  rw [p,U,← add_div,← mul_add,mul_div_cancel_right₀ _ (den g i).ne']
+
+theorem probability (g : Good x z) (i m : ℕ) (hi : i ≤ m) :
+    ((∑ j ∈ Ico i m, p x z j) + U x z m) / U x z i = 1 := by
+  have a : (∑ j ∈ Ico i m, p x z j) + U x z m = U x z i := by
+    induction m,hi using Nat.le_induction with
+    | base => simp
+    | succ m hm ih =>
+      rw [sum_Ico_succ_top hm,add_assoc,unit g,ih]
+  rw [a,div_self (survival g i).ne']
+
+theorem residual (g : Good x z) (i : ℕ) :
+    P x z (i+1) * U x z (i+1) = z i := by
+  have hp := survival g i
+  have hd := den g i
+  rw [P,U]
+  field_simp
+
+theorem nonneg (g : Good x z) (i : ℕ) : 0 ≤ mass x z i := by
+  rw [mass,delta,sub_mul,P,div_mul_cancel₀ _ (survival g i).ne']
+  cases i with
+  | zero => simpa [P] using (den g 0).le
+  | succ i => rw [residual g]; exact sub_nonneg.mpr (g.chain i)
+
+theorem aggregate (g : Good x z) (j : ℕ) :
+    ∑ i ∈ range (j+1), mass x z i * (p x z j / U x z i) = x j := by
+  have eq (i : ℕ) : mass x z i * (p x z j / U x z i) = delta x z i * p x z j := by
+    rw [mass,mul_assoc,mul_div_cancel₀ _ (survival g i).ne']
+  simp_rw [eq]
+  rw [← sum_mul,delta_sum]
+  have hp := survival g j
+  have hd := den g j
+  rw [P,p]
+  field_simp
+where
+  delta_sum : ∑ i ∈ range (j+1), delta x z i = P x z (j+1) := by
+    unfold delta
+    rw [sum_range_sub,show P x z 0 = 0 by rfl,sub_zero]
+
+theorem scale {a b r : ℝ} (ha : 0 ≤ a) (hb : 0 < b) (hr : 0 < r) :
+    h (r*a) (r*b) = r * h a b := by
+  rcases ha.eq_or_lt with e|e
+  · subst a; simp [h]
+  rw [h,h,← mul_add,log_mul hr.ne' (add_pos e hb).ne',
+    log_mul hr.ne' e.ne',log_mul hr.ne' hb.ne']
+  ring
+
+theorem increment (g : Good x z) (i : ℕ) :
+    P x z (i+1) * (entropy x z i - entropy x z (i+1)) = h (x i) (z i) := by
+  have hp := survival g i
+  have hd := den g i
+  have h1 : P x z (i+1) * p x z i = x i := by rw [P,p]; field_simp
+  have hn : 0 ≤ p x z i := div_nonneg (mul_nonneg hp.le (g.nx i)) hd.le
+  have e := scale hn (survival g (i+1)) (show 0 < P x z (i+1) from div_pos hd hp)
+  rw [h1,residual g] at e
+  rw [e]
+  congr 1
+  rw [entropy,entropy,sum_range_succ,h,unit g]
+  ring
+
+theorem mixture (g : Good x z) (m : ℕ) :
+    total x z m = ∑ i ∈ range m, h (x i) (z i) := by
+  let f := fun i => P x z i * (entropy x z i - entropy x z m)
+  have eq (i : ℕ) : mass x z i * ((entropy x z i - entropy x z m)/U x z i) =
+      h (x i) (z i) + (f (i+1) - f i) := by
+    rw [mass,mul_assoc,mul_div_cancel₀ _ (survival g i).ne',delta,← increment g i]
+    unfold f
+    ring
+  unfold total
+  simp_rw [eq]
+  rw [sum_add_distrib,sum_range_sub]
+  simp [f,P]
+
+theorem log_sink (g : Good x z) (m : ℕ) :
+    -log (U x z m) = ∑ i ∈ range m, (log (x i + z i) - log (z i)) := by
+  induction m with
+  | zero => simp [U]
+  | succ i ih =>
+    rw [sum_range_succ,U,log_div (mul_pos (survival g i) (g.pz i)).ne' (den g i).ne',
+      log_mul (survival g i).ne' (g.pz i).ne']
+    linarith only [ih]
+
+theorem normalize (g : Good x z) (m : ℕ) :
+    total x z m - log (U x z m) = ∑ i ∈ range m, B (x i) (z i) := by
+  rw [mixture g,sub_eq_add_neg,log_sink g,← sum_add_distrib]
+  exact sum_congr rfl fun i _ => by unfold B h; ring
+
+def cons (X : ℝ) (x : ℕ → ℝ) : ℕ → ℝ
+  | 0 => X
+  | i+1 => x i
+
+theorem feasible {X r : ℝ} (hX : 0 < X) (hr : 1 ≤ r)
+    (hx : ∀ i, 0 ≤ x i) (hz : ∀ i, 0 < z i) (hu : ∀ i, z i ≤ 1) :
+    Good (cons X x) (tail x z r) where
+  nx i := by
+    cases i with
+    | zero => exact hX.le
+    | succ i => exact hx i
+  pz i := by
+    cases i with
+    | zero => exact lt_of_lt_of_le one_pos hr
+    | succ i => exact (step (hx i) (hz i) (hu i) (tail x z r i)).1
+  chain i := (step (hx i) (hz i) (hu i) (tail x z r i)).2.1
+
+/-- Y represents (theta/beta)(E-1); u is the cost of the start.
+The remaining premise is the entropy lower bound for the actual flow. -/
+theorem estimate {X r Y u : ℝ} (hX : 0 < X) (hr : 1 ≤ r)
+    (hx : ∀ i, 0 ≤ x i) (hz : ∀ i, 0 < z i) (hu : ∀ i, z i ≤ 1)
+    (y a m : ℕ → ℝ) (hy : ∀ i, 0 < y i) (hm : ∀ i, x i ≤ m i)
+    (n : ℕ)
+    (entropy_lower : Y + u + (∑ i ∈ range n, a i*x i) +
+        log (U (cons X x) (tail x z r) (n+1)) -
+        log (p (cons X x) (tail x z r) 0) ≤ total (cons X x) (tail x z r) (n+1)) :
+    Y ≤ (∑ i ∈ range n, fee (z i) (y i) (a i) (m i)) +
+      D r + h X r + log (X/r) - u := by
+  have g := feasible hX hr hx hz hu
+  have f := normalize g (n+1)
+  rw [sum_range_succ'] at f
+  simp only [cons,tail_zero] at f
+  have t := table x z y a m r hx hz hu hy hm n
+  rw [sum_sub_distrib,credit,max_eq_right hr] at t
+  have hr' : 0 < r := lt_of_lt_of_le one_pos hr
+  have init : B X r + log (p (cons X x) (tail x z r) 0) = h X r + log (X/r) := by
+    rw [p,U,cons,tail,one_mul,log_div hX.ne' (add_pos hX hr').ne',log_div hX.ne' hr'.ne']
+    unfold h B
+    ring
+  linarith only [entropy_lower,f,t,init]
+where
+  tail_zero : tail x z r 0 = r := rfl
+
+/-- Sum local lower bounds, allowing each vertex its own signed rate.
+In the cube application the rate includes the outgoing log ratios. -/
+theorem rates (g : Good x z) (m : ℕ) (rate : ℕ → ℝ)
+    (local_bound : ∀ i ∈ range m, (∑ j ∈ range m,
+      if i ≤ j then p x z j / U x z i * rate j else 0) ≤
+        (entropy x z i - entropy x z m) / U x z i) :
+    ∑ j ∈ range m, x j * rate j ≤ total x z m := by
+  have h := sum_le_sum (s := range m) fun i hi =>
+    mul_le_mul_of_nonneg_left (local_bound i hi) (nonneg g i)
+  simp only [mul_sum,mul_ite,mul_zero] at h
+  rw [sum_comm] at h
+  refine le_trans (le_of_eq (sum_congr rfl ?_)) h
+  intro j hj
+  have hr : (range m).filter (fun i => i ≤ j) = range (j+1) := by
+    ext i
+    simp only [mem_filter,mem_range]
+    have := mem_range.mp hj
+    omega
+  rw [← sum_filter,hr,← aggregate g j,sum_mul]
+  apply sum_congr rfl
+  intro i _
+  ring
+
+theorem suffix_entropy (g : Good x z) (m : ℕ) (i : ℕ) (hi : i ≤ m) :
+    (entropy x z i - entropy x z m) / U x z i =
+      (∑ j ∈ Ico i m, -(p x z j / U x z i)*log (p x z j / U x z i)) -
+        (U x z m / U x z i)*log (U x z m / U x z i) := by
+  have a := survival g i
+  have b := survival g m
+  have splitTerm (t : ℝ) : -(t/U x z i)*log (t/U x z i) =
+      -(t*log t)/U x z i + t/U x z i*log (U x z i) := by
+    by_cases hz : t = 0
+    · simp [hz]
+    rw [log_div hz a.ne']
+    ring
+  simp_rw [splitTerm]
+  rw [sum_add_distrib,← sum_div,sum_neg_distrib,← sum_mul,← sum_div,log_div b.ne' a.ne']
+  have h := (div_eq_one_iff_eq a.ne').mp (probability g i m hi)
+  have hsum := sum_range_add_sum_Ico (fun j => p x z j * log (p x z j)) hi
+  unfold entropy
+  field_simp
+  linarith only [hsum,congrArg (fun t => t*log (U x z i)) h]
+
+end
+end SuffixMixture
+#print axioms SuffixMixture.probability
+#print axioms SuffixMixture.nonneg
+#print axioms SuffixMixture.aggregate
+#print axioms SuffixMixture.normalize
+#print axioms SuffixMixture.estimate
+
+#print axioms SuffixMixture.rates
+#print axioms SuffixMixture.suffix_entropy
 ~~~
 
 ~~~python
