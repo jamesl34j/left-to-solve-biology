@@ -1,6 +1,8 @@
 # Random-Edge upper bounds from overlapping suffixes
 
-**Current bounds.** [Lean proof #696](https://github.com/lefttosolve-bio/left-to-solve-biology/pull/696/commits/68b1673367b0455098e537aae6fe971e57555ae5) gives (421/250)^n for all starts and a stronger large-dimension estimate. The [two-ended search and variable suffix weights](#a-two-ended-search-and-variable-suffix-weights) give (41/25)^n by a separate computer-assisted proof for independent review.
+**Current bounds.** [Lean proof #696](https://github.com/lefttosolve-bio/left-to-solve-biology/pull/696/commits/97ca49d780530c7925b7c9d797ff14b89ab0f3e1) gives (1677/1000)^n for all starts and a stronger large-dimension estimate. The [two-ended search and variable suffix weights](#a-two-ended-search-and-variable-suffix-weights) give (41/25)^n by a separate computer-assisted proof for independent review.
+
+The [calibrated fees and terminal block](#calibrated-fees-and-a-terminal-block) section derives a single price for each degree and bounds the final part of a walk for any distribution of first entry points. It includes the checked Lean supplement TerminalEntropy.
 
 **Recent Lean additions**
 
@@ -5036,4 +5038,186 @@ int main(void){
     }
     return 0;
 }
+~~~
+
+## Calibrated fees and a terminal block
+
+This section continues [the variable suffix argument](#varying-the-suffix-weights). It replaces a tangent table indexed by two numbers per degree with a single scalar condition. It also permits stopping the entropy calculation on entry into a terminal set. The Lean supplement below proves the calibrated price, the final scale bound and the terminal inequality. The application of entropy on the cube and any finite searches are separate from that supplement.
+
+I use the entropy and transport work credited above, including [Darby Bailey's note, desk #13139](https://github.com/darbybailey/left-to-solve-biology/blob/682cf893a0168a0fc5d4552d99e1d9ed4b342e22/notes/random-edge-auso-semismooth-fitness-landscape/darbybailey-1.md) under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). I retain that license and the earlier credits. The calibration and the terminal block argument here are by @jamesl34j.
+
+### The scalar calculation
+
+For a positive parameter R define
+
+    A(R) = log(1+1/R) + log(1+R)/R,
+    Z(R) = R/((1+R) log(1+R)),     P(R) = log(1+R).
+
+All logs are natural. Use B(x,z) and D(z) as in the preceding section. Then 0 < Z <= 1 and for x >= 0 and a >= A(R),
+
+    B(x,Z) - a x <= P(R).
+
+In the supporting tangent from SuffixCredit.tangent set Y = R Z. The coefficient of x becomes A(R) and the constant becomes P(R), since Z log(1+R) = R/(1+R). Equality holds at a = A(R) and x = Y. This gives a sharp scalar inequality without a cap on x.
+
+Choose a multiplier L > 0 for expected steps and a common edge parameter t > 0 away from the start. Put beta = t log(1+1/t) and c = log(1+t) + beta (1-log t). For each positive outdegree d, choose R_d satisfying A(R_d) <= d(c-L beta). Charge an upper bound F_d on P(R_d). If t can vary, the best c-L beta occurs at t = exp(-L), by differentiating in t. Nearby rational choices suffice.
+
+### Replacing the end of the walk
+
+Order the reachable vertices topologically with the start first. Take a nonempty suffix J closed under outgoing edges. If the start is in J, use its expectation directly. Otherwise, for j in J let e_j be the exact expected length from j and let pi_j be the probability of first entering J at j. Give J arbitrary positive weights w_j with total W and put mu_j = w_j/W. Write
+
+    delta(mu) = -sum_j mu_j log mu_j - sum_{edges ij inside J} h(mu_i,mu_j),
+    h(a,b) = (a+b)log(a+b) - a log a - b log b.
+
+Extend mu by zero to the full cube. Conditioning each coordinate on all the other coordinates gives delta >= 0 by the entropy chain rule.
+
+Use the earlier suffix mixture on the m vertices before J with starting scale r >= 1 and starting parameter t_a. Use x_i = flow per outgoing edge divided by beta_i, and write X = x_1 = 1/(s beta_a) when the start has degree s. Set z_1 = r. For i > 1 set
+
+    z_i = max(Z(R_{d_i}), 1-x_i, z_{i-1}-x_i).
+
+Take U_1 = 1, U_{i+1} = U_i z_i/(z_i+x_i), p_i = U_i-U_{i+1} and p_j = U_{m+1} mu_j for j in J. With P_i' = (z_i+x_i)/U_i, P_0' = 0, weight the suffix from i by (P_i'-P_{i-1}') U_i. These weights are nonnegative because z_i + x_i >= z_{i-1}. The weighted entropies now sum to
+
+    sum_{i<=m} h(x_i,z_i) + z_m H(mu).
+
+Indeed P_m' U_{m+1} = z_m. Within J the edge entropy term is exactly z_m times the edge sum for mu. All edges from the prefix still use the earlier log tangent. The flow-weighted log increments telescope to
+
+    sum_j pi_j log mu_j + log U_{m+1} - log p_1.
+
+Since log p_1 - log U_{m+1} = log(X/r) + sum_{2<=i<=m} log(1+x_i/z_i), the initial term stays unchanged. Applying SuffixCredit.amortize and the calibrated bound gives
+
+    L (E-1) <= start(s) + sum_{2<=i<=m} F_{d_i} + terminal,
+    start(s) = h(X,r) + log(X/r) + D(r) - c_a/beta_a,
+    terminal = sum_j pi_j (L e_j - log mu_j) + z_m delta(mu).
+
+This uses E = 1 + sum_{2<=i<=m} d_i beta x_i + sum_j pi_j e_j. Choose w_j with log(w_j/U) >= L e_j for some common U > 0. Then for b >= z_m,
+
+    terminal <= log(W/U) + b delta(mu),
+    delta(mu) = log W - (sum_j w_j log w_j + sum_{ij in J} h(w_i,w_j))/W.
+
+In particular the upper estimate holds simultaneously for every entry distribution. We always have z_m <= r. We can take b=1 if sum_{2<=i<=m} x_i >= r-1 by TerminalEntropy.final_scale.
+
+### Lean supplement for the terminal inequality
+
+Save the following block as TerminalEntropy.lean beside SuffixCredit.lean from the preceding section. Compile SuffixCredit to an olean first. The three audited theorems use only propext, Classical.choice and Quot.sound in Lean 4.33.1 with the pinned Mathlib.
+
+~~~lean
+import SuffixCredit
+
+/- The variable suffix weights of SuffixCredit can use one fee per outdegree.
+   The final block admits arbitrary positive weights with a one-sided
+   check against its conditional expected lengths. -/
+namespace TerminalEntropy
+open Real Finset SuffixCredit
+noncomputable section
+
+def scale (r : ℝ) := r / (1+r) / log (1+r)
+def price (r : ℝ) := log (1+r)
+def charge (r : ℝ) := log (1+1/r) + log (1+r)/r
+
+theorem scale_bounds {r : ℝ} (hr : 0 < r) : 0 < scale r ∧ scale r ≤ 1 := by
+  have hl := log_pos (show (1:ℝ) < 1+r by linarith)
+  unfold scale
+  refine ⟨by positivity, (div_le_one hl).mpr ?_⟩
+  have a := log_le_sub_one_of_pos (show 0 < (1+r)⁻¹ by positivity)
+  rw [log_inv] at a
+  have h : r/(1+r) = 1-(1+r)⁻¹ := by field_simp; ring
+  linarith only [a,h]
+
+theorem calibrated {r a x : ℝ} (hr : 0 < r) (hx : 0 ≤ x) (ha : charge r ≤ a) :
+    B x (scale r) - a*x ≤ price r := by
+  let z := scale r
+  have hz : 0 < z := (scale_bounds hr).1
+  have hz' : z * log (1+r) = r/(1+r) :=
+    div_mul_cancel₀ _ (log_pos (show (1:ℝ) < 1+r by linarith)).ne'
+  have h := tangent hx hz (mul_pos hr hz)
+  rw [show r*z/z = r from mul_div_cancel_right₀ _ hz.ne',
+      show z/(r*z) = 1/r by field_simp,
+      show r*z/(z+r*z) = r/(1+r) by field_simp,
+      show 1/(z+r*z) = log (1+r)/r by
+        have e : (z+r*z)*log (1+r) = r := by
+          have c := (eq_div_iff (show 1+r ≠ 0 by positivity)).mp hz'
+          linarith only [c]
+        field_simp
+        linarith only [e]] at h
+  unfold charge at ha
+  change B x z - a*x ≤ log (1+r)
+  linarith only [h,hz',mul_le_mul_of_nonneg_right ha hx]
+
+theorem sum_price (x r a : ℕ → ℝ) (u : ℝ) (hx : ∀ i, 0 ≤ x i)
+    (hr : ∀ i, 0 < r i) (ha : ∀ i, charge (r i) ≤ a i) (m : ℕ) :
+    (∑ i ∈ range m, (B (x i) (tail x (fun j => scale (r j)) u (i+1)) - a i*x i))
+      ≤ (∑ i ∈ range m, price (r i)) + credit u := by
+  have h := sum_le_sum (s := range m) fun i _ => calibrated (hr i) (hx i) (ha i)
+  have c := amortize x (fun j => scale (r j)) u hx
+    (fun i => (scale_bounds (hr i)).1) (fun i => (scale_bounds (hr i)).2) m
+  rw [sum_sub_distrib] at h ⊢
+  linarith only [h,c,credit_nonneg (tail x (fun j => scale (r j)) u m)]
+
+theorem final_scale (x z : ℕ → ℝ) (u : ℝ) (hx : ∀ i, 0 ≤ x i) (hz : ∀ i, z i ≤ 1)
+    (m : ℕ) :
+    tail x z u m ≤ max 1 (u - ∑ i ∈ range m, x i) := by
+  induction m with
+  | zero => simp [tail]
+  | succ k ih =>
+    rw [tail,SuffixCredit.next,sum_range_succ]
+    refine max_le (max_le ((hz k).trans (le_max_left _ _))
+      ((sub_le_self _ (hx k)).trans (le_max_left _ _))) ?_
+    rcases le_max_iff.mp ih with h|h
+    · exact ((sub_le_self _ (hx k)).trans h).trans (le_max_left _ _)
+    rw [← sub_sub]
+    exact (sub_le_sub h le_rfl).trans (le_max_right _ _)
+
+def h (p q : ℝ) := (p+q)*log (p+q) - p*log p - q*log q
+
+variable {V A : Type} [Fintype V] [Fintype A]
+
+def deficit (s t : A → V) (p : V → ℝ) :=
+  -(∑ i, p i*log (p i)) - ∑ a, h (p (s a)) (p (t a))
+
+def value (s t : A → V) (w : V → ℝ) :=
+  (∑ i, w i*log (w i)) + ∑ a, h (w (s a)) (w (t a))
+
+theorem divide {p q W : ℝ} (hp : 0 < p) (hq : 0 < q) (hw : 0 < W) :
+    h (p/W) (q/W) = h p q / W := by
+  unfold h
+  rw [← add_div,log_div (by positivity) hw.ne',log_div hp.ne' hw.ne',log_div hq.ne' hw.ne']
+  ring
+
+theorem normalize (s t : A → V) (w : V → ℝ) {W : ℝ}
+    (hw : ∀ i, 0 < w i) (hs : ∑ i, w i = W) (hp : 0 < W) :
+    deficit s t (fun i => w i / W) = log W - value s t w / W := by
+  have a (i : V) : w i / W * log (w i / W) = (w i*log (w i) - w i*log W)/W := by
+    rw [log_div (hw i).ne' hp.ne']
+    ring
+  unfold deficit value
+  simp_rw [a,divide (hw _) (hw _) hp]
+  rw [← sum_div,← sum_div,sum_sub_distrib,← sum_mul,hs]
+  field_simp
+  ring
+
+/-- A verifier only needs a lower bound on each log weight, an upper
+bound for the final scale and a lower bound on the unnormalized value. -/
+theorem terminal (s t : A → V) (w e p : V → ℝ) {W U L z b H G : ℝ}
+    (hw : ∀ i, 0 < w i) (hs : ∑ i, w i = W) (hp : 0 < W)
+    (hL : ∀ i, L*e i ≤ log (w i) - log U)
+    (h0 : ∀ i, 0 ≤ p i) (h1 : ∑ i, p i = 1)
+    (hd : 0 ≤ deficit s t (fun i => w i/W)) (hz : z ≤ b) (hb : 0 ≤ b)
+    (hH : H ≤ value s t w)
+    (hg : log W - log U + b*(log W-H/W) ≤ G) :
+    (∑ i, p i*(L*e i-log (w i/W))) + z*deficit s t (fun i => w i/W) ≤ G := by
+  have bound (i : V) : p i*(L*e i-log (w i/W)) ≤ p i*(log W-log U) := by
+    rw [log_div (hw i).ne' hp.ne']
+    exact mul_le_mul_of_nonneg_left (by linarith only [hL i]) (h0 i)
+  have first := sum_le_sum (s := univ) fun i _ => bound i
+  rw [← sum_mul,h1,one_mul] at first
+  have second := mul_le_mul_of_nonneg_right hz hd
+  have r : deficit s t (fun i => w i/W) ≤ log W-H/W := by
+    rw [normalize s t w hw hs hp]
+    exact sub_le_sub le_rfl (div_le_div_of_nonneg_right hH hp.le)
+  exact (add_le_add first (second.trans (mul_le_mul_of_nonneg_left r hb))).trans hg
+
+end
+end TerminalEntropy
+#print axioms TerminalEntropy.sum_price
+#print axioms TerminalEntropy.final_scale
+#print axioms TerminalEntropy.terminal
 ~~~
