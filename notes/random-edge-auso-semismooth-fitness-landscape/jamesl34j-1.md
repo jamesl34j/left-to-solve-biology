@@ -1,6 +1,15 @@
 # Random-Edge upper bounds from overlapping suffixes
 
-**Update.** The [computer-assisted estimate](#a-computer-assisted-uniform-estimate) gives 1.657^n for review. [Reference test](#a-test-that-uses-the-reference-walk) uses expected discrepancy under the simpler rule. [Comparison with a reference walk](#comparing-an-arbitrary-walk-with-a-structured-reference) allows deviations from the ordering hypothesis. See [ordered blocks](#ordered-blocks-of-coordinates) for a bound in terms of coordinate dependencies. The [current Lean proof](https://github.com/lefttosolve-bio/left-to-solve-biology/pull/696/commits/84714583ac2386a1e44bb27e586b811a654e4436) gives a uniform base of 1.696. The [standalone board lemmas](#standalone-board-lemmas) require only Mathlib and statement #12. The [December 16 proof](https://github.com/lefttosolve-bio/left-to-solve-biology/pull/696/commits/546db78e46fca4ca80dab7a91c63cfd7e0efbd16) gives a 1.729 base. The [distribution section](#updated-proof-and-the-full-distribution-of-walk-lengths) derives probability and moment bounds from this version. The [face argument](#restricting-to-faces-with-and-without-exits) gives bounds in the number of free coordinates. Earlier sections record the original method.
+**Current bounds.** [Lean proof #696](https://github.com/lefttosolve-bio/left-to-solve-biology/pull/696/commits/84714583ac2386a1e44bb27e586b811a654e4436) gives 1.696^n for all starts and a stronger large-dimension estimate. The separate [computer-assisted estimate](#a-computer-assisted-uniform-estimate) gives 1.657^n for independent review.
+
+**Recent Lean additions**
+
+* [Standalone board lemmas](#standalone-board-lemmas) require only Mathlib and statement #12.
+* [Ordered blocks](#ordered-blocks-of-coordinates) give a bound in terms of coordinate dependencies.
+* [Comparison](#comparing-an-arbitrary-walk-with-a-structured-reference) and the [reference test](#a-test-that-uses-the-reference-walk) handle deviations from a simpler rule.
+* [Inward and outward moves](#inward-and-outward-moves-by-distance-from-the-sink) give a bound using the distance to the sink.
+
+**Earlier work.** The [distribution](#updated-proof-and-the-full-distribution-of-walk-lengths) and [face](#restricting-to-faces-with-and-without-exits) sections use the [December 16 proof](https://github.com/lefttosolve-bio/left-to-solve-biology/pull/696/commits/546db78e46fca4ca80dab7a91c63cfd7e0efbd16). The opening sections below record the original method.
 
 
 This research note gives an argument for the all-dimension bound (177/100)^n and an asymptotic upper bound with leading term (e² ln 2 / 5) n (5/4)^n. The problem of subexponential growth remains open.
@@ -3494,3 +3503,313 @@ int main(void){
     return 0;
 }
 ```
+
+## Inward and outward moves by distance from the sink
+
+This section applies directly to the actual orientation, without requiring ordered blocks or a reference. Let k be the Hamming distance from the unique sink. Write a(v) and b(v) for the numbers of outgoing edges from v to distances k-1 and k+1. At a nonsink, a(v) >= 1 by applying the unique sink condition to the smallest face containing v and the global sink.
+
+Choose numbers r(k) >= 1 so that b(v) <= r(k) a(v) for every vertex at distance k. For example, at each distance take the maximum of one and all the ratios b(v)/a(v) there. Then for an initial distance d,
+
+    E <= sum_{j=1}^d (2(n-j)+1) product_{i=j}^n r(i)
+      <= n^2 product_{i=1}^n r(i).
+
+In particular E <= n^2 if at least half the outgoing edges at every nonsink decrease the distance. If only h layers have more outward than inward moves at any vertex and their ratios are bounded by B >= 1, the bound is n^2 B^h. This weights exceptional distances once each, regardless of how often a walk returns to them.
+
+Let W(j) be the j-th summand, with W(n+1) = -1 by the same formula and the empty-product convention. For 1 <= j <= n the excess of W(j) over 1 + r(j)(1+W(j+1)) is
+
+    r(j) (2 product_{i=j+1}^n r(i) - 1) - 1 >= 0.
+
+Also 1+W(j+1) >= 0 in this range. Thus the sum of the potential drops over all a+b outgoing edges is at least a+b, since it equals a W(j) - b W(j+1). Rank induction now proves the bound. The unweighted sum of the first d coefficients is d(2n-d) <= n^2.
+
+Save this as Distance.lean after building ReferenceWalk.lean. LayerWalk.near proves the existence of an inward move. LayerWalk.bound, LayerWalk.coarse and LayerWalk.majority give the estimates. The independent checker after the Lean block tests the potential and the actual hitting time on every AUSO through dimension three. Of 728 orientations at dimension three, 464 satisfy the majority condition with ties allowed.
+
+```lean
+import ReferenceWalk
+namespace LayerWalk
+open Bio.RandomEdgeAUSO Finset SuffixAUSO
+noncomputable section
+variable {n : ℕ} (O : AUSO n)
+
+def diff (v : Cube n) := univ.filter (fun i => v i ≠ globalSink O i)
+def dist (v : Cube n) := (diff O v).card
+def inward (v : Cube n) := outIdx O v ∩ diff O v
+def outward (v : Cube n) := outIdx O v \ diff O v
+
+theorem near (v : Cube n) (hd : (outIdx O v).card ≠ 0) :
+    (inward O v).Nonempty := by
+  let s := globalSink O
+  let p := fun i => if v i = s i then some (s i) else none
+  have hs : IsSinkIn O.orient p s := by
+    constructor
+    · intro i b h
+      unfold p at h
+      split at h
+      · exact Option.some.inj h
+      contradiction
+    · intro i _
+      cases h : O.orient s i
+      · rfl
+      have e := (mem_outIdx_iff O s i).mpr h
+      unfold s at e
+      rw [outIdx_globalSink] at e
+      contradiction
+  by_contra hn
+  have hv : IsSinkIn O.orient p v := by
+    constructor
+    · intro i b h
+      unfold p at h
+      split at h
+      · rename_i he
+        exact he.trans (Option.some.inj h)
+      contradiction
+    · intro i h
+      cases e : O.orient v i
+      · rfl
+      have g : v i ≠ s i := by intro eq; simp [p,eq] at h
+      exact (hn ⟨i,mem_inter.mpr ⟨(mem_outIdx_iff _ _ _).mpr e,
+        mem_filter.mpr ⟨mem_univ _,g⟩⟩⟩).elim
+  have eq := (O.face_unique_sink p).unique hv hs
+  exact hd ((card_outIdx_eq_zero_iff O v).mpr eq)
+
+theorem flip_in (v : Cube n) (i : Fin n) (hi : i ∈ diff O v) :
+    dist O v = dist O (flipAt v i) + 1 := by
+  have h : diff O (flipAt v i) = (diff O v).erase i := by
+    ext j
+    by_cases he : j = i
+    · subst j
+      have hj := (mem_filter.mp hi).2
+      have e : (!v i) = globalSink O i := by
+        revert hj
+        cases v i <;> cases globalSink O i <;> decide
+      simp [diff,flipAt_self,e]
+    simp [diff,he,flipAt_ne_coord _ he]
+  unfold dist
+  rw [h,card_erase_add_one hi]
+
+theorem flip_out (v : Cube n) (i : Fin n) (hi : i ∉ diff O v) :
+    dist O (flipAt v i) = dist O v + 1 := by
+  have h : v i = globalSink O i := by simpa [diff] using hi
+  have g : i ∈ diff O (flipAt v i) := by simp [diff,flipAt_self,h]
+  simpa [flipAt_involutive] using flip_in O (flipAt v i) i g
+
+def weight (n : ℕ) (r : ℕ → ℝ) (k : ℕ) :=
+  (2*((n:ℝ)-k)+1) * ∏ i ∈ Icc k n, r i
+
+def value (n : ℕ) (r : ℕ → ℝ) (k : ℕ) := ∑ i ∈ range k, weight n r (i+1)
+
+theorem ratio_step (r : ℕ → ℝ) (hr : ∀ i, 1 ≤ r i) (k : ℕ) (hk : k ≤ n) :
+    0 ≤ 1 + weight n r (k+1) ∧
+    1 + r k * (1 + weight n r (k+1)) ≤ weight n r k := by
+  let R := ∏ i ∈ Icc (k+1) n, r i
+  have hp : 1 ≤ R := Finset.one_le_prod fun i _ => hr i
+  have h : (∏ i ∈ Icc k n, r i) = r k * R := by
+    rw [show Icc k n = insert k (Icc (k+1) n) by ext; simp; omega,prod_insert (by simp)]
+  unfold weight
+  rw [h]
+  push_cast
+  change 0 ≤ 1+(2*((n:ℝ)-((k:ℝ)+1))+1)*R ∧ _
+  constructor
+  · rcases hk.eq_or_lt with he|hl
+    · subst k
+      have e : R = 1 := by simp [R]
+      rw [e]
+      linarith
+    have g : (k:ℝ)+1 ≤ n := by exact_mod_cast hl
+    nlinarith only [g,hp,mul_nonneg (sub_nonneg.mpr g) (show 0 ≤ R by linarith)]
+  · have f := mul_le_mul_of_nonneg_left hp (show 0 ≤ r k by linarith [hr k])
+    unfold R at hp f ⊢
+    linarith only [f,hr k]
+
+def Ratio (r : ℕ → ℝ) : Prop :=
+  ∀ v, ((outward O v).card:ℝ) ≤ r (dist O v) * (inward O v).card
+
+theorem small_dist (v : Cube n) : dist O v ≤ n :=
+  (card_le_univ _).trans_eq (Fintype.card_fin n)
+
+theorem bound (r : ℕ → ℝ) (hr : ∀ i, 1 ≤ r i) (h : Ratio O r) (v : Cube n) :
+    expSteps O v ≤ value n r (dist O v) := by
+  let f := fun u => value n r (dist O u)
+  apply WalkCompare.super_bound O f _ _ v
+  · intro u
+    apply sum_nonneg
+    intro j hj
+    have e : (j:ℝ)+1 ≤ n := by exact_mod_cast (mem_range.mp hj).trans_le (small_dist O u)
+    unfold weight
+    push_cast
+    exact mul_nonneg (by linarith) (prod_nonneg fun i _ => by linarith [hr i])
+  intro u hd
+  let k := dist O u
+  have din (i : Fin n) (hi : i ∈ inward O u) :
+      f u - f (flipAt u i) = weight n r k := by
+    have eq := flip_in O u i (mem_inter.mp hi).2
+    unfold f value k
+    rw [eq,sum_range_succ]
+    ring
+  have dout (i : Fin n) (hi : i ∈ outward O u) :
+      f u - f (flipAt u i) = -weight n r (k+1) := by
+    have eq := flip_out O u i (mem_sdiff.mp hi).2
+    unfold f value k
+    rw [eq,sum_range_succ]
+    ring
+  have split : outward O u ∪ inward O u = outIdx O u := by
+    unfold outward inward
+    exact sdiff_union_inter _ _
+  have dis : Disjoint (outward O u) (inward O u) := by
+    exact disjoint_left.mpr fun i a b => (mem_sdiff.mp a).2 (mem_inter.mp b).2
+  have e := ratio_step r hr k (small_dist O u)
+  have b := mul_le_mul_of_nonneg_right (h u) e.1
+  have a := mul_le_mul_of_nonneg_right e.2 (Nat.cast_nonneg (inward O u).card)
+  have price : ((outIdx O u).card:ℝ) ≤
+      ∑ i ∈ outIdx O u, (f u - f (flipAt u i)) := by
+    rw [← split,card_union_of_disjoint dis,sum_union dis,
+      sum_congr rfl dout,sum_congr rfl din,sum_const,sum_const,nsmul_eq_mul,nsmul_eq_mul]
+    push_cast
+    unfold k at *
+    linarith only [a,b]
+  rw [sum_sub_distrib,sum_const,nsmul_eq_mul] at price
+  have hp : (0:ℝ) < (outIdx O u).card := Nat.cast_pos.mpr (Nat.pos_of_ne_zero hd)
+  unfold WalkCompare.avg
+  rw [WalkCompare.average,← le_sub_iff_add_le',div_le_iff₀ hp]
+  linarith only [price]
+
+theorem coarse (r : ℕ → ℝ) (hr : ∀ i, 1 ≤ r i) (h : Ratio O r) (v : Cube n) :
+    expSteps O v ≤ (n:ℝ)^2 * ∏ i ∈ Icc 1 n, r i := by
+  let C := ∏ i ∈ Icc 1 n, r i
+  have hp : 1 ≤ C := Finset.one_le_prod fun i _ => hr i
+  have est (j : ℕ) (hj : j ≤ n) : value n r j ≤ ((n:ℝ)^2 - ((n:ℝ)-j)^2)*C := by
+    induction j with
+    | zero => simp [value]
+    | succ j ih =>
+      have hj' : (j:ℝ)+1 ≤ n := by exact_mod_cast hj
+      have e : (∏ i ∈ Icc (j+1) n, r i) ≤ C := by
+        have sub : Icc (j+1) n ⊆ Icc 1 n := by intro i hi; simp at hi ⊢; omega
+        exact Finset.prod_le_prod_of_subset_of_one_le sub (fun i _ => zero_le_one.trans (hr i)) (fun i _ _ => hr i)
+      have a := ih (by omega)
+      unfold value at a ⊢
+      rw [sum_range_succ]
+      unfold weight at a ⊢
+      push_cast at a ⊢
+      have b := mul_le_mul_of_nonneg_left e (show 0 ≤ 2*((n:ℝ)-(j+1))+1 by linarith)
+      linarith only [a,b]
+  exact ((bound O r hr h v).trans (est _ (small_dist O v))).trans
+    (mul_le_mul_of_nonneg_right (sub_le_self _ (sq_nonneg _)) (le_trans zero_le_one hp))
+
+theorem majority (h : ∀ v, (outward O v).card ≤ (inward O v).card) (v : Cube n) :
+    expSteps O v ≤ (n:ℝ)^2 := by
+  have ratio : Ratio O (fun _ => 1) := by
+    intro u
+    rw [one_mul]
+    exact_mod_cast h u
+  simpa using coarse O (fun _ => 1) (fun _ => le_rfl) ratio v
+
+theorem exceptional (H : Finset ℕ) (B : ℝ) (hB : 1 ≤ B)
+    (bad : ∀ v, dist O v ∈ H → ((outward O v).card:ℝ) ≤ B*(inward O v).card)
+    (good : ∀ v, dist O v ∉ H → (outward O v).card ≤ (inward O v).card)
+    (v : Cube n) : expSteps O v ≤ (n:ℝ)^2 * B^H.card := by
+  let r := fun i => if i ∈ H then B else (1:ℝ)
+  have hr (i : ℕ) : 1 ≤ r i := by unfold r; split; exact hB; exact le_rfl
+  have hh : Ratio O r := by
+    intro u
+    unfold r
+    split
+    · exact bad u (by assumption)
+    · rename_i he
+      rw [one_mul]
+      exact_mod_cast good u he
+  refine (coarse O r hr hh v).trans (mul_le_mul_of_nonneg_left ?_ (sq_nonneg _))
+  unfold r
+  rw [← prod_filter,prod_const]
+  apply pow_le_pow_right₀ hB
+  exact Finset.card_le_card (fun i hi => (mem_filter.mp hi).2)
+
+end
+end LayerWalk
+#print axioms LayerWalk.near
+#print axioms LayerWalk.ratio_step
+#print axioms LayerWalk.bound
+#print axioms LayerWalk.coarse
+#print axioms LayerWalk.majority
+#print axioms LayerWalk.exceptional
+```
+
+~~~python
+"""Exhaustive independent checks of the finite cube examples. Python 3.10+."""
+from fractions import Fraction as Q
+from itertools import product
+from math import comb
+
+if not __debug__: raise RuntimeError('assertions required')
+
+def face_list(n):
+    # Each coordinate is either free, fixed at zero, or fixed at one.
+    for face in product((None, 0, 1), repeat=n):
+        yield {v for v in range(1 << n)
+               if all(b is None or b == ((v >> j) & 1)
+                      for j, b in enumerate(face))}
+
+def orientations(n):
+    V = range(1 << n)
+    faces = list(face_list(n))
+    edges = [(v, v ^ (1 << i)) for v in V for i in range(n)
+             if v < (v ^ (1 << i))]
+    for mask in range(1 << len(edges)):
+        out = [set() for _ in V]
+        for j, (u, v) in enumerate(edges):
+            if (mask >> j) & 1:
+                u, v = v, u
+            out[u].add(v)
+        if not all(sum(not (out[u] & face) for u in face) == 1
+                   for face in faces):
+            continue
+        # Remove a sink of the remaining graph. A cycle prevents completion.
+        todo = set(V)
+        reverse = []
+        while todo:
+            u = next((w for w in sorted(todo) if not (out[w] & todo)), None)
+            if u is None:
+                break
+            todo.remove(u)
+            reverse.append(u)
+        if not todo:
+            yield mask, out, reverse
+
+
+def expectation(out, reverse, charges):
+    values = {}
+    for u in reverse:
+        values[u] = charges[u]
+        if out[u]:
+            values[u] += sum(values[w] for w in out[u]) / len(out[u])
+    return values
+
+def verify(n):
+    total = majority = 0
+    for mask,out,rev in orientations(n):
+        sink, = [v for v,choices in enumerate(out) if not choices]
+        E = expectation(out, rev, [Q(bool(r)) for r in out])
+        r = [Q(1)]*(n+1)
+        distance = [(v^sink).bit_count() for v in range(1<<n)]
+        for v,edges in enumerate(out):
+            d = distance[v]
+            if d == 0: continue
+            a = sum(distance[w] < d for w in edges)
+            assert a >= 1
+            r[d] = max(r[d],Q(len(edges)-a,a))
+        R = Q(1)
+        w = [Q(0)]*(n+2)
+        w[n+1] = -1
+        for j in range(n,0,-1):
+            R *= r[j]
+            w[j] = (2*(n-j)+1)*R
+            assert w[j] >= 1 + r[j]*(1+w[j+1])
+        U = [sum(w[:k+1]) for k in range(n+1)]
+        for v,edges in enumerate(out):
+            k = distance[v]
+            assert E[v] <= U[k] <= k*(2*n-k)*R <= n*n*R
+            assert sum(U[k]-U[distance[z]] for z in edges) >= len(edges)
+        total += 1
+        majority += (R == 1)
+    print("n",n,"AUSOs",total,"inward majority or ties at all vertices",majority)
+for n in range(4): verify(n)
+print("PASS")
+~~~
