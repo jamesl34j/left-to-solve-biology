@@ -9,6 +9,8 @@
 | 6–8 | 1.588^n | [Three-stage correction](#terminal-bounds-for-dimensions-six-through-eight), interval checks and two traversals agreeing on 3,541,466,876 visits |
 | 9 and 10 | 1.581^9 and 1.566^10 | [Six initial graph types and the earlier scalar bounds](#random-edge-in-dimensions-six-through-ten-from-a-reverse-entropy-potential) |
 
+Two maxima are now [proved exactly in Lean](#exact-maxima-in-two-small-cases). The maximum in dimension three is 15/4. With a forced first step in dimension four it is 19/4.
+
 The standalone [proof in #696](https://github.com/lefttosolve-bio/left-to-solve-biology/pull/696/commits/2d507c0af687c82f5f3e9875ff084cd9badb3cd8) proves 1.646^n and the degree-specific bounds 1.5525^n, 1.6307^n and 1.643^n for degrees one through three entirely in Lean. Here `Stages22.combine` and `Stages22.one` prove the stronger implications conditional on the five-cube Boolean check and the remaining potential estimates. The final section distinguishes the formal and computational parts.
 
 Earlier sections give the [1.59 proof](#extending-the-reverse-entropy-argument-to-the-uniform-bound), its [1.595 shortcut](#shorter-independent-check-at-base-1595) and their prerequisites. The instructions for the final argument reuse those exact sources.
@@ -10843,4 +10845,105 @@ end Stages22
 
 #print axioms Stages22.combine
 #print axioms Stages22.one
+```
+
+### Exact maxima in two small cases
+
+The three-cube bound is attained. Number the vertices by the sum of their bit values 1, 2 and 4. Direct each edge toward the earlier vertex in
+
+    0, 1, 5, 7, 3, 2, 6, 4.
+
+The rank increases along each edge. The kernel checks the unique sink condition for every face. From 6 the two choices are 7 and 2, with expectations 3 and 5/2. Thus the mean from 6 is 1 + (3 + 5/2)/2 = 15/4. Together with `Three22.three`, this proves the exact maximum. The degree-one correspondence `FacetWalk.spectrum` then realizes 19/4 in dimension four and the reduction proves the matching upper bound for that class.
+
+In particular, if E ≤ c^n is required for all n with no prefactor, even restricting the start to degree two forces c³ ≥ 15/4 and c > 1.5536. This small example gives no asymptotic lower bound. Build `Sharp22.lean` after `Finish22.lean`. The three statements `sharp_three`, `sharp_forced` and `floor_base` are unconditional.
+
+### Sharp22.lean
+
+```lean
+import Finish22
+
+namespace SharpThree22
+open Bio.RandomEdgeAUSO SuffixAUSO
+def vertex (n : ℕ) : Cube 3 := fun i => n.testBit i.val
+def height (v : Cube 3) : ℕ :=
+  if v 2 then (if v 1 then (if v 0 then 4 else 1) else (if v 0 then 5 else 0))
+  else if v 1 then (if v 0 then 3 else 2) else (if v 0 then 6 else 7)
+
+def edge (v : Cube 3) (i : Fin 3) := decide (height v < height (flipAt v i))
+
+set_option maxHeartbeats 5000000 in
+def exampleCube : AUSO 3 where
+  orient := edge
+  consistent := by decide +kernel
+  rank := height
+  rank_lt := by decide +kernel
+  rank_mono := fun _ _ h => of_decide_eq_true h
+  face_unique_sink := by
+    simp only [ExistsUnique,IsSinkIn]
+    decide +kernel
+
+theorem attained : expSteps exampleCube (vertex 6) = 15/4 := by
+  have h0 : expSteps exampleCube (vertex 0) = 0 :=
+    expSteps_eq_zero_of_card_zero exampleCube (by decide +kernel)
+  have h1 : expSteps exampleCube (vertex 1) = 1 := by
+    rw [expSteps_bellman exampleCube (by decide +kernel),
+      show outIdx exampleCube (vertex 1) = {0} by decide +kernel]
+    norm_num [show flipAt (vertex 1) 0 = vertex 0 by decide +kernel,h0]
+  have h5 : expSteps exampleCube (vertex 5) = 2 := by
+    rw [expSteps_bellman exampleCube (by decide +kernel),
+      show outIdx exampleCube (vertex 5) = {2} by decide +kernel]
+    norm_num [show flipAt (vertex 5) 2 = vertex 1 by decide +kernel,h1]
+  have h7 : expSteps exampleCube (vertex 7) = 3 := by
+    rw [expSteps_bellman exampleCube (by decide +kernel),
+      show outIdx exampleCube (vertex 7) = {1} by decide +kernel]
+    norm_num [show flipAt (vertex 7) 1 = vertex 5 by decide +kernel,h5]
+  have h3 : expSteps exampleCube (vertex 3) = 3 := by
+    rw [expSteps_bellman exampleCube (by decide +kernel),
+      show outIdx exampleCube (vertex 3) = {1,2} by decide +kernel]
+    norm_num [show (1 : Fin 3) ≠ 2 by decide,show flipAt (vertex 3) 1 = vertex 1 by decide +kernel,
+      show flipAt (vertex 3) 2 = vertex 7 by decide +kernel,h1,h7]
+  have h2 : expSteps exampleCube (vertex 2) = 5/2 := by
+    rw [expSteps_bellman exampleCube (by decide +kernel),
+      show outIdx exampleCube (vertex 2) = {0,1} by decide +kernel]
+    norm_num [show flipAt (vertex 2) 0 = vertex 3 by decide +kernel,
+      show flipAt (vertex 2) 1 = vertex 0 by decide +kernel,h3,h0]
+  have h6 : expSteps exampleCube (vertex 6) = 15/4 := by
+    rw [expSteps_bellman exampleCube (by decide +kernel),
+      show outIdx exampleCube (vertex 6) = {0,2} by decide +kernel]
+    norm_num [show (0 : Fin 3) ≠ 2 by decide,show flipAt (vertex 6) 0 = vertex 7 by decide +kernel,
+      show flipAt (vertex 6) 2 = vertex 2 by decide +kernel,h7,h2]
+  exact h6
+
+theorem sharp_three :
+    (∀ (O : AUSO 3) (v : Cube 3), expSteps O v ≤ 15/4) ∧
+      ∃ (O : AUSO 3) (v : Cube 3), (outIdx O v).card = 2 ∧ expSteps O v = 15/4 :=
+  ⟨Three22.three,exampleCube,vertex 6,by decide +kernel,attained⟩
+
+theorem sharp_forced :
+    (∀ (O : AUSO 4) (v : Cube 4), (outIdx O v).card = 1 → expSteps O v ≤ 19/4) ∧
+      ∃ (O : AUSO 4) (v : Cube 4), (outIdx O v).card = 1 ∧ expSteps O v = 19/4 := by
+  refine ⟨Three22.first_four,(FacetWalk.spectrum 3 (19/4)).mpr ?_⟩
+  exact ⟨exampleCube,vertex 6,by rw [attained]; norm_num⟩
+
+/-- Any uniform exponential bound without a prefactor must have
+a base strictly larger than 1.5536, even restricted to degree two. -/
+theorem floor_base (c : ℝ) (h : ∀ (n : ℕ) (O : AUSO n) (v : Cube n),
+    (outIdx O v).card = 2 → expSteps O v ≤ c^n) : 15536/10000 < c := by
+  have u := h 3 exampleCube (vertex 6) (by decide +kernel)
+  rw [attained] at u
+  by_contra! le
+  have lower : 0 ≤ c := by
+    by_contra! neg
+    have z := mul_nonpos_of_nonneg_of_nonpos (sq_nonneg c) neg.le
+    linarith only [z,u]
+  have upper := pow_le_pow_left₀ lower le 3
+  linarith only [u,upper]
+
+end SharpThree22
+
+#print axioms SharpThree22.attained
+
+#print axioms SharpThree22.sharp_three
+#print axioms SharpThree22.sharp_forced
+#print axioms SharpThree22.floor_base
 ```
