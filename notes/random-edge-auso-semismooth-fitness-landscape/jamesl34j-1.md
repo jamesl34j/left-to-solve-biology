@@ -1,8 +1,15 @@
 # Random-Edge upper bounds from overlapping suffixes
 
-**New computer-assisted bound of (1.595)^n.** See [the short replay](#shorter-independent-check-at-base-1595) and the [reverse entropy argument](#extending-the-reverse-entropy-argument-to-the-uniform-bound). The two programs agreed on every depth of the shorter replay. The proposed stronger (1.59)^n result is conditional here pending completion of its larger traversals.
+**Computer-assisted bound of (159/100)^n for every starting vertex.** The [full traversal and proof](#extending-the-reverse-entropy-argument-to-the-uniform-bound) give the improved uniform estimate. Two implementations agreed on 3,540,616,071 visits and the counts at all 74 depths across dimensions six through eight. A [shorter replay](#shorter-independent-check-at-base-1595) gives (1.595)^n in 279,138,350 visits.
 
-[The Lean reduction](#a-lean-reduction-for-base-159) proves (1.59)^n for n ≤ 4 and n ≥ 11. The [reverse budget](#lean-verification-of-the-reverse-budget) proves all the numerical budget comparisons in Lean and states the remaining hypotheses explicitly. See the separate computer-assisted proofs for [dimension five](#a-dimension-five-bound-for-random-edge) and [dimensions six through ten](#random-edge-in-dimensions-six-through-ten-from-a-reverse-entropy-potential).
+| Dimensions | Bound | How to check |
+|---|---|---|
+| n ≤ 4 or n ≥ 11 | (1.59)^n | [Lean proof of the outer ranges](#a-lean-reduction-for-base-159) |
+| n = 5 | 10.148 | [Two integer dynamic programs](#a-dimension-five-bound-for-random-edge) |
+| n = 6, 7, 8 | (1.59)^n | [Terminal traversal](#extending-the-reverse-entropy-argument-to-the-uniform-bound) and [scalar inequalities](#random-edge-in-dimensions-six-through-ten-from-a-reverse-entropy-potential) |
+| n = 9, 10 | (1.581)^9, (1.566)^10 | [The same scalar inequalities and six initial graph types](#random-edge-in-dimensions-six-through-ten-from-a-reverse-entropy-potential) |
+
+[The reverse budget](#lean-verification-of-the-reverse-budget) proves all 40 numerical budget comparisons and the final implication in Lean. The middle dimensions still need the external calculations. The main checks for independent review are coverage of the canonical orders, enclosure of the real functions and the terminal stopping rule.
 
 The [previous terminal calculation](#computer-assisted-bound-with-terminal-entropy) gives (8/5)^n in all dimensions using an external search. [PR #696](https://github.com/lefttosolve-bio/left-to-solve-biology/pull/696/commits/f72252951458e70ebd20d7d2e45c95ffe10ec684) proves the uniform (16463/10000)^n estimate and better bounds at starting degrees one and two entirely in Lean, against proposed statement #12. [The four-dimensional proof](#dimension-four-by-ordering-the-even-vertices) and [the exact degree-one correspondence](#exact-reduction-for-one-outward-edge) need no external enumeration.
 
@@ -8639,7 +8646,7 @@ if __name__ == '__main__':
 
 ## Extending the reverse entropy argument to the uniform bound
 
-**Conditional target pending the full replay.** If the two traversals at the thresholds below finish successfully, the following argument gives this estimate. In the abstract model of #12, for every dimension, every acyclic unique-sink orientation of the cube and every starting vertex, the expected number of Random-Edge moves is at most (159/100)^n. The completed shorter replay uses the same argument with the relaxed thresholds below. The complete claim is not a Lean theorem here.
+**Claim.** In the abstract model of #12, for every dimension, every acyclic unique-sink orientation of the cube and every starting vertex, the expected number of Random-Edge moves is at most (159/100)^n. This is a computer-assisted argument. The complete claim is not a Lean theorem here.
 
 The cases n ≤ 4 and n ≥ 11 follow from `Range159.outside`. The two integer checkers for dimension five give 10.148. For n = 9, 10 the six terminal types in the preceding argument already suffice. Only n = 6, 7, 8 need a longer terminal segment. All use the same potential and the same table of fees as `Entropy21unified.py`. In particular the slope in the exponential weights is log 2.
 
@@ -8712,6 +8719,96 @@ python -I Compare21.py
 ```
 
 The Python comparison replays the scalar checks, verifies the C tables, stopping parameters and peak caps against the same rational budget, then compares the numbers of calls and stops at every depth. Use `--tables-only` to check the arithmetic without waiting for the large traversals. The two programs use different candidate representations and face tests. They deliberately share the same mathematical cuts, so agreement is a check on implementation and cannot certify the mathematical coverage argument by itself.
+
+### Counts for base 1.59
+
+| Dimension | Visits | Successful terminal tests | Deepest segment |
+|---|---:|---:|---:|
+| 6 | 1,164,115,962 | 787,533,066 | 28 |
+| 7 | 2,376,146,420 | 1,723,445,953 | 28 |
+| 8 | 353,689 | 271,390 | 18 |
+
+The two programs agreed on visits and stops at every depth. Visits count prefixes in these traversals, not distinct orientations. No depth guard fired. To compare a fresh run exactly, the rows below give depth, visits and successful stops, grouped by dimension.
+
+```text
+n=6
+1 1 0
+2 1 0
+3 2 0
+4 7 0
+5 29 0
+6 146 0
+7 829 0
+8 4281 0
+9 19959 105
+10 87430 6301
+11 337236 52194
+12 1154659 238180
+13 3577755 999062
+14 9738732 3273871
+15 23570151 9378276
+16 50145331 22892058
+17 93494811 48775371
+18 148475965 87321039
+19 196469094 128075311
+20 213425620 149852696
+21 189502015 142175658
+22 132593744 106244442
+23 68674526 58514313
+24 25796736 22946744
+25 6530855 6275060
+26 507389 503728
+27 8655 8654
+28 3 3
+n=7
+1 1 0
+2 1 0
+3 2 0
+4 7 0
+5 29 0
+6 146 0
+7 829 0
+8 5158 96
+9 29350 2893
+10 140726 22335
+11 597589 154192
+12 2159500 665993
+13 6994256 2614660
+14 19815695 8524969
+15 49318861 24001066
+16 106972690 57817207
+17 201005923 120061028
+18 319921138 210340848
+19 417180222 297341050
+20 438509308 331492962
+21 372465167 294810970
+22 252581130 209271452
+23 128345810 111524333
+24 46729092 41981373
+25 11999729 11461856
+26 1334925 1317557
+27 39085 39062
+28 51 51
+n=8
+1 1 0
+2 1 0
+3 2 0
+4 7 0
+5 29 0
+6 146 5
+7 765 196
+8 2963 1226
+9 8821 4246
+10 22855 13131
+11 47420 29728
+12 83563 61567
+13 95639 79018
+14 64687 57835
+15 22006 20234
+16 4012 3452
+17 734 714
+18 38 38
+```
 
 ### Suffix21.c
 
