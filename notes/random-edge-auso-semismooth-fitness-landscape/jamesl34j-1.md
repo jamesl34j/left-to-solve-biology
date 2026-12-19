@@ -5,11 +5,11 @@
 | Dimensions | Bound | How to check |
 |---|---|---|
 | n ≤ 4 or n ≥ 11 | (1.59)^n | [Lean proof of the outer ranges](#a-lean-reduction-for-base-159) |
-| n = 5 | 10.148 | [Two integer dynamic programs](#a-dimension-five-bound-for-random-edge) |
+| n = 5 | **9.994** | [Lean checker and Python replay](#a-checked-five-cube-reduction-below-ten), sharpening [10.148](#a-dimension-five-bound-for-random-edge) |
 | n = 6, 7, 8 | (1.59)^n | [Terminal traversal](#extending-the-reverse-entropy-argument-to-the-uniform-bound) and [scalar inequalities](#random-edge-in-dimensions-six-through-ten-from-a-reverse-entropy-potential) |
 | n = 9, 10 | (1.581)^9, (1.566)^10 | [The same scalar inequalities and six initial graph types](#random-edge-in-dimensions-six-through-ten-from-a-reverse-entropy-potential) |
 
-[The reverse budget](#lean-verification-of-the-reverse-budget) proves all 40 numerical budget comparisons and the final implication in Lean. The middle dimensions still need the external calculations. The main checks for independent review are coverage of the canonical orders, enclosure of the real functions and the terminal stopping rule.
+[The reverse budget](#lean-verification-of-the-reverse-budget) proves all 40 numerical budget comparisons and the final implication in Lean. Dimension five uses an evaluated finite table. Dimensions six through ten still need external calculations. The main checks for independent review are coverage of the canonical orders, enclosure of the real functions and the terminal stopping rule.
 
 The [previous terminal calculation](#computer-assisted-bound-with-terminal-entropy) gives (8/5)^n in all dimensions using an external search. [PR #696](https://github.com/lefttosolve-bio/left-to-solve-biology/pull/696/commits/f72252951458e70ebd20d7d2e45c95ffe10ec684) proves the uniform (16463/10000)^n estimate and better bounds at starting degrees one and two entirely in Lean, against proposed statement #12. [The four-dimensional proof](#dimension-four-by-ordering-the-even-vertices) and [the exact degree-one correspondence](#exact-reduction-for-one-outward-edge) need no external enumeration.
 
@@ -9457,4 +9457,1082 @@ end Nested159
 
 #print axioms Nested159.arithmetic
 #print axioms Nested159.combine
+```
+
+## A checked five-cube reduction below ten
+
+For every starting vertex in dimension five the refined computer-assisted bound on the expected length is **9994/1000**. This is an upper bound. It need not be attained. It strengthens the earlier 10148/1000 used in the uniform argument. The earlier proof and both of its programs remain above for comparison.
+
+### What is proved in Lean
+
+`Five22.sound` proves, for **every** finite table and budget B in thousandths, that acceptance by `checkTable` implies the expectation bound B/1000. No assumption about the generation of the table enters this theorem. `Five22.five` specializes the implication to the table generated below and gives both the strict bound of ten and the comparison with (159/100)^5. These implications were checked with only propext, Classical.choice and Quot.sound. The remaining Boolean premise was tested with Lean's evaluator. A successful evaluation is computational evidence and leaves that premise outside the kernel proof. The global estimate remains computer-assisted.
+
+Here is how the pieces fit together.
+
+1. Translate the sink to zero. Choose the permutation maximizing the ranks of vertices 3, 5 and 9 in lexicographic order. The geometry file proves three restrictions. Vertex 3 precedes every other weight-two vertex, 5 precedes 6, 9, 10, 17 and 18, and 9 precedes 17. The other requirements of `Basic` include the square tests, the recurrence and the outdegree-one bound from `FacetWalk.first_five`.
+2. Sweep the even vertices in decreasing rank. The two implications for completed rows and partial rows in the earlier dimension-five argument are formalized in `Inv`. A transition must account for the actual list of outgoing neighbors. Its membership among the tested possibilities follows from `step` and `included`. In particular a one-term unfinished sum retains its uncapped value.
+3. The checker requires an initial record, checks all records, and rejects a missing child whenever a possible outgoing list survives the tests. Each inserted even vertex is checked against the budget. At a full mask every odd row must meet it as well. `trace_of_check` and `end_of_trace` prove that this covers every start, even if the dictionary contains extra entries.
+4. A tag controls which histories are merged. Keep the third even vertex as a tag, adding the fourth if the third is 5 or 15. For prefixes (0,3,5,6), (0,3,5,9) and (0,3,5,15), also retain the fifth vertex. This last refinement and the split at (0,3,15) prevent the largest overestimates from combining. The proof only uses the actual transition between tags. In particular, correctness does not depend on the informal description of these tags or on the count of prefixes.
+
+### Reproduction
+
+Use Lean 4.33.1 and the pinned Mathlib environment from the dimension-four section. In a clean directory save the blocks under their indicated filenames. Build the small-core versions of the prerequisites. The final line of the Lean run prints `(67715, true)`. To keep the evaluator separate from the proof check, one can also run the same source without its last line.
+
+```sh
+export LEAN_PATH=".:$LEAN_PATH"
+for mod in Core21 Facet21Base Facet21Sum Geom21 Facet21End Forced21 Stack21 Bridge21 \
+           FiveBase22 Defs22 Geom22 Order22 Step22 Verify22
+do
+  lean -j2 -DautoImplicit=false -o "$mod.olean" "$mod.lean" || exit 1
+done
+python -I Refined22.py
+```
+
+The separate Python calculation uses sets and explicit coordinate pairs. It runs the prefixes separately and counts their common initial segments only once. Both runs report 67,715 records. The Python replay reports 53 branches and 300,548 transitions. Six branches cannot reach a full mask. Their partial even bounds are still included. The largest even estimate is 9994, from the prefix (0,3,15,5), and the largest final odd estimate is 9955. This replay provides a cross-check of the implementation and uses the same mathematical argument.
+
+### FiveBase22.lean
+
+```lean
+import Bridge21
+
+namespace Five22
+noncomputable section
+structure Pt where
+  r : ℕ
+  e : ℝ
+
+def nbr (v : ℕ) := [v ^^^ 1, v ^^^ 2, v ^^^ 4, v ^^^ 8, v ^^^ 16]
+def ev := [0,3,5,6,9,10,12,15,17,18,20,23,24,27,29,30]
+def od := [1,2,4,7,8,11,13,14,16,19,21,22,25,26,28,31]
+def dest (x : ℕ → Pt) (v : ℕ) := (nbr v).filter fun w => decide ((x v).r < (x w).r)
+def cost (x : ℕ → Pt) (s : List ℕ) := (s.map fun w => 1 + (x w).e).sum
+
+structure Basic (x : ℕ → Pt) : Prop where
+  inj : ∀ v < 32, ∀ w < 32, (x v).r = (x w).r → v = w
+  stop : (x 0).e = 0
+  live : ∀ v < 32, v ≠ 0 → dest x v ≠ []
+  bell : ∀ v < 32, ((dest x v).length : ℝ) * (x v).e = cost x (dest x v)
+  rect : ∀ v ∈ ev, ∀ a ∈ nbr v, ∀ b ∈ nbr v, a ≠ b →
+    (a ∈ dest x v → b ∈ dest x v → (x v).r < (x (v ^^^ a ^^^ b)).r) ∧
+    (a ∉ dest x v → b ∉ dest x v → (x (v ^^^ a ^^^ b)).r < (x v).r)
+  high : ∀ v ∈ [3,5,6,9,10,12,15,17,18,20,23,24,27,29,30], (x v).r < (x 0).r
+  mid : ∀ v ∈ [5,6,9,10,12,17,18,20,24], (x v).r < (x 3).r
+  low : ∀ v ∈ [6,9,10,17,18], (x v).r < (x 5).r
+  last : (x 17).r < (x 9).r
+  one : ∀ v < 32, (dest x v).length = 1 → (x v).e ≤ 7381/1000
+
+end
+end Five22
+```
+
+### Defs22.lean
+
+```lean
+import FiveBase22
+namespace Five22
+abbrev Seen := ℕ → Bool
+abbrev Row := ℕ → ℕ
+
+def near (S : Seen) (w : ℕ) := (nbr w).filter S
+def k (S : Seen) (w : ℕ) := (near S w).length
+def cap (S : Seen) (m : Row) (w : ℕ) :=
+  if k S w = 1 then min (m w) 7381 else m w
+def upper (S : Seen) (m : Row) (t : List ℕ) :=
+  let b := 1001 + (t.map (cap S m)).sum / t.length
+  if t.length = 1 then min b 7381 else b
+def put (S : Seen) (v : ℕ) : Seen := fun u => decide (u = v) || S u
+def start : Seen := fun u => decide (u = 0)
+def init : Row := fun w => if 0 ∈ nbr w then 1000 else 0
+
+structure Candidate (S : Seen) (v : ℕ) (t : List ℕ) : Prop where
+  sub : t.Sublist (nbr v)
+  live : t ≠ []
+  pos : ∀ w ∈ t, 0 < k S w
+  pair : ∀ a ∈ nbr v, ∀ b ∈ nbr v, a ≠ b →
+    (a ∈ t → b ∈ t → S (v ^^^ a ^^^ b) = true) ∧
+    (a ∉ t → b ∉ t → S (v ^^^ a ^^^ b) = false)
+
+structure Update (S : Seen) (m m' : Row) (v : ℕ) (t : List ℕ) : Prop where
+  keep : ∀ w ∈ od, w ∉ nbr v → m w ≤ m' w
+  finish : ∀ w ∈ nbr v, cap S m w ≤ m' w
+  add : ∀ w ∈ nbr v, w ∉ t →
+    1 + (k S w * m w + 1000 + upper S m t) / (k S w + 1) ≤ m' w
+
+end Five22
+```
+
+### Geom22.lean
+
+```lean
+import FiveBase22
+
+namespace Five22
+open Finset Bio.RandomEdgeAUSO SuffixAUSO
+noncomputable section
+
+namespace Geometry
+
+abbrev Perm := Equiv.Perm (Fin 5)
+
+variable (O : AUSO 5) (p : Perm)
+
+/-- Relabel the sink as zero and assign bit i to the ambient direction p i. -/
+def vertex (v : ℕ) : Cube 5 := fun j =>
+  if v.testBit (p.symm j).val then !(globalSink O j) else globalSink O j
+
+def points (v : ℕ) : Pt := ⟨idx O (vertex O p v),expSteps O (vertex O p v)⟩
+
+theorem vertex_zero : vertex O p 0 = globalSink O := by
+  funext j
+  simp [vertex]
+
+theorem vertex_inj {v w : ℕ} (hv : v < 32) (hw : w < 32)
+    (h : vertex O p v = vertex O p w) : v = w := by
+  apply Nat.eq_of_testBit_eq
+  intro i
+  by_cases hi : i < 5
+  · have e := congrFun h (p ⟨i,hi⟩)
+    simp only [vertex, Equiv.symm_apply_apply] at e
+    cases hv' : v.testBit i <;> cases hw' : w.testBit i <;> simp_all
+  have hpow : 32 ≤ 2^i := Nat.pow_le_pow_right (by decide : 0 < 2) (show 5 ≤ i by omega)
+  rw [Nat.testBit_lt_two_pow (hv.trans_le hpow),Nat.testBit_lt_two_pow (hw.trans_le hpow)]
+
+theorem rank_inj (v : ℕ) (hv : v < 32) (w : ℕ) (hw : w < 32)
+    (h : (points O p v).r = (points O p w).r) : v = w :=
+  vertex_inj O p hv hw (idx_inj O h)
+
+theorem covers (u : Cube 5) : ∃ i < 32, expSteps O u = (points O p i).e := by
+  let f : Fin 32 → Cube 5 := fun i => vertex O p i.val
+  have inj : Function.Injective f :=
+    fun i j h => Fin.ext (vertex_inj O p i.isLt j.isLt h)
+  have bij := (Fintype.bijective_iff_injective_and_card f).mpr
+    ⟨inj,by rw [Fintype.card_fin,card_cube]; decide⟩
+  obtain ⟨i,rfl⟩ := bij.surjective u
+  exact ⟨i.val,i.isLt,rfl⟩
+
+def toggle (v : ℕ) (i : Fin 5) := v ^^^ (2 ^ i.val)
+
+theorem flip (v : ℕ) (i : Fin 5) :
+    vertex O p (toggle v i) = flipAt (vertex O p v) (p i) := by
+  funext j
+  obtain ⟨k,rfl⟩ := p.surjective j
+  by_cases hk : k = i
+  · subst k
+    rw [flipAt_self]
+    cases h : v.testBit i.val <;> simp [vertex,toggle,h]
+  rw [flipAt_ne_coord _ (fun h => hk (p.injective h))]
+  have ne : i.val ≠ k.val := fun h => hk (Fin.ext h.symm)
+  simp [vertex,toggle,ne]
+
+theorem neighbor (v a : ℕ) : a ∈ nbr v ↔ ∃ i, a = toggle v i := by
+  simp only [nbr,List.mem_cons,List.not_mem_nil,or_false]
+  constructor
+  · rintro (rfl|rfl|rfl|rfl|rfl)
+    · exact ⟨0,rfl⟩
+    · exact ⟨1,rfl⟩
+    · exact ⟨2,rfl⟩
+    · exact ⟨3,rfl⟩
+    exact ⟨4,rfl⟩
+  rintro ⟨i,rfl⟩
+  fin_cases i
+  · exact Or.inl rfl
+  · exact Or.inr (Or.inl rfl)
+  · exact Or.inr (Or.inr (Or.inl rfl))
+  · exact Or.inr (Or.inr (Or.inr (Or.inl rfl)))
+  exact Or.inr (Or.inr (Or.inr (Or.inr rfl)))
+
+theorem ahead (v : ℕ) (i : Fin 5) :
+    (points O p v).r < (points O p (toggle v i)).r ↔ O.orient (vertex O p v) (p i) = true := by
+  change idx O (vertex O p v) < idx O (vertex O p (toggle v i)) ↔ _
+  rw [flip]
+  constructor
+  · intro lt
+    by_contra h
+    have b := SiblingWalk.back O (Bool.eq_false_iff.mpr h)
+    exact (not_lt_of_gt b) (Nat.lt_of_succ_lt_succ lt)
+  intro h
+  exact Nat.succ_lt_succ (topoRank_lt_of_orient O h)
+
+theorem arc (v : ℕ) (i : Fin 5) :
+    toggle v i ∈ dest (points O p) v ↔ O.orient (vertex O p v) (p i) = true := by
+  rw [dest,List.mem_filter,decide_eq_true_eq,ahead,
+    and_iff_right ((neighbor v (toggle v i)).mpr ⟨i,rfl⟩)]
+
+theorem live (v : ℕ) (hv : v < 32) (hne : v ≠ 0) : dest (points O p) v ≠ [] := by
+  have ne : vertex O p v ≠ globalSink O := by
+    rw [← vertex_zero O p]
+    exact fun h => hne (vertex_inj O p hv (by decide) h)
+  have hd := mt (card_outIdx_eq_zero_iff O _).mp ne
+  obtain ⟨j,hj⟩ := card_pos.mp (Nat.pos_of_ne_zero hd)
+  obtain ⟨i,rfl⟩ := p.surjective j
+  have h := (arc O p v i).mpr ((mem_outIdx_iff O _ _).mp hj)
+  intro e
+  rw [e] at h
+  contradiction
+
+theorem filter_step (b : ℕ → Bool) (f : ℕ → ℝ) (a : ℕ) (s : List ℕ) :
+    (((a :: s).filter b).map f).sum =
+      (if b a then f a else 0) + ((s.filter b).map f).sum := by
+  cases h : b a <;> simp [h]
+
+theorem sum_dest (v : ℕ) (f : Cube 5 → ℝ) :
+    ((dest (points O p) v).map fun w => f (vertex O p w)).sum =
+      ∑ j ∈ outIdx O (vertex O p v), f (flipAt (vertex O p v) j) := by
+  rw [outIdx,sum_filter,← Equiv.sum_comp p,Fin.sum_univ_five]
+  change ((([toggle v 0,toggle v 1,toggle v 2,toggle v 3,toggle v 4]).filter
+    fun w => decide ((points O p v).r < (points O p w).r)).map
+    fun w => f (vertex O p w)).sum = _
+  simp only [filter_step,decide_eq_true_eq,ahead,flip,List.filter_nil,List.map_nil,
+    List.sum_nil,add_zero,add_assoc]
+
+theorem length_card (v : ℕ) :
+    (dest (points O p) v).length = (outIdx O (vertex O p v)).card := by
+  simpa [List.map_const',List.sum_replicate] using sum_dest O p v (fun _ => 1)
+
+theorem one (v : ℕ) (h : (dest (points O p) v).length = 1) :
+    (points O p v).e ≤ 7381/1000 :=
+  FacetWalk.first_five O (vertex O p v) ((length_card O p v).symm.trans h)
+
+theorem bell (v : ℕ) :
+    ((dest (points O p) v).length : ℝ) * (points O p v).e =
+      cost (points O p) (dest (points O p) v) := by
+  change ((dest (points O p) v).length : ℝ) * expSteps O (vertex O p v) =
+    ((dest (points O p) v).map fun w => 1 + expSteps O (vertex O p w)).sum
+  rw [sum_dest O p v (fun u => 1 + expSteps O u),sum_add_distrib,sum_const,nsmul_eq_mul,mul_one]
+  rw [length_card]
+  by_cases hd : (outIdx O (vertex O p v)).card = 0
+  · rw [card_eq_zero.mp hd]
+    simp
+  have hp : ((outIdx O (vertex O p v)).card:ℝ) ≠ 0 := by exact_mod_cast hd
+  rw [expSteps_bellman O hd,mul_add,mul_one,mul_div_cancel₀ _ hp]
+
+/-- Opposite vertices of a square have a strict order whenever both edges
+at the first vertex point the same way. -/
+theorem compare_corner (u : Cube 5) (i j : Fin 5) (ne : i ≠ j)
+    (b : Bool) (hi : O.orient u i = b) (hj : O.orient u j = b) :
+    if b then idx O u < idx O (flipAt (flipAt u i) j)
+    else idx O (flipAt (flipAt u i) j) < idx O u := by
+  have neq : idx O (flipAt (flipAt u i) j) ≠ idx O u := by
+    intro e
+    have h := congrArg (fun w => flipAt w j) (idx_inj O e)
+    simp only [flipAt_involutive] at h
+    exact ne (flipAt_inj u h)
+  have hfix (k : Fin 5) (hk : k ∉ ({i,j} : Finset (Fin 5))) :
+      flipAt (flipAt u i) j k = u k := by
+    simp at hk
+    rw [flipAt_ne_coord _ hk.2,flipAt_ne_coord _ hk.1]
+  have hb (k : Fin 5) (hk : k ∈ ({i,j} : Finset (Fin 5))) : O.orient u k = b := by
+    simp only [mem_insert,mem_singleton] at hk
+    rcases hk with rfl|rfl
+    · exact hi
+    exact hj
+  have e := OrderFilter.extreme O u (flipAt (flipAt u i) j) {i,j} hfix b hb
+  cases b
+  · exact lt_of_le_of_ne e neq
+  exact lt_of_le_of_ne e neq.symm
+
+theorem rect (v a : ℕ) (ha : a ∈ nbr v) (b : ℕ) (hb : b ∈ nbr v) (ne : a ≠ b) :
+    (a ∈ dest (points O p) v → b ∈ dest (points O p) v →
+      (points O p v).r < (points O p (v ^^^ a ^^^ b)).r) ∧
+    (a ∉ dest (points O p) v → b ∉ dest (points O p) v →
+      (points O p (v ^^^ a ^^^ b)).r < (points O p v).r) := by
+  obtain ⟨i,rfl⟩ := (neighbor _ _).mp ha
+  obtain ⟨j,rfl⟩ := (neighbor _ _).mp hb
+  have hij : p i ≠ p j := fun h => ne (congrArg (toggle v) (p.injective h))
+  have eq : v ^^^ toggle v i ^^^ toggle v j = toggle (toggle v i) j := by
+    unfold toggle
+    rw [← Nat.xor_assoc v v,Nat.xor_self,Nat.zero_xor,
+      ← Nat.xor_assoc,Nat.xor_comm _ v]
+  rw [arc,arc,eq]
+  simp only [points,flip]
+  constructor
+  · exact fun hi hj => compare_corner O _ _ _ hij true hi hj
+  exact fun hi hj => compare_corner O _ _ _ hij false
+    (Bool.eq_false_iff.mpr hi) (Bool.eq_false_iff.mpr hj)
+
+theorem high (v : ℕ) (hv : v ∈ [3,5,6,9,10,12,15,17,18,20,23,24,27,29,30]) :
+    (points O p v).r < (points O p 0).r := by
+  have h : v < 32 ∧ v ≠ 0 := by simp at hv; omega
+  refine lt_of_le_of_ne ?_ (fun e => h.2 (rank_inj O p _ h.1 _ (by decide) e))
+  change idx O (vertex O p v) ≤ idx O (vertex O p 0)
+  rw [vertex_zero,idx_last]
+  exact (topoRank O _).isLt
+
+/-- Maximizing the base-33 score maximizes, in lexicographic order, the
+ranks of the vertices labelled 3, 5, and 9, each of which is at most 32. -/
+def score := 33 * (33 * (points O p 3).r + (points O p 5).r) + (points O p 9).r
+
+def Moves (q : Perm) (a b : ℕ) := ∀ i : Fin 5, a.testBit i.val = b.testBit (q i).val
+
+instance (q : Perm) (a b : ℕ) : Decidable (Moves q a b) := by
+  unfold Moves
+  infer_instance
+
+theorem permute (q : Perm) (a b : ℕ) (h : Moves q a b) :
+    (points O (q.trans p) a).r = (points O p b).r := by
+  unfold Moves at h
+  change idx O (vertex O (q.trans p) a) = idx O (vertex O p b)
+  apply congrArg (idx O)
+  funext j
+  simp only [vertex,Equiv.symm_trans_apply,h,Equiv.apply_symm_apply]
+
+theorem first_move (v : ℕ) (hv : v ∈ [5,6,9,10,12,17,18,20,24]) :
+    v < 32 ∧ v ≠ 3 ∧ ∃ q : Perm, Moves q 3 v := by
+  simp only [List.mem_cons,List.not_mem_nil,or_false] at hv
+  refine ⟨by omega,by omega,?_⟩
+  rcases hv with rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl
+  · exact ⟨Equiv.swap 1 2,by decide⟩
+  · exact ⟨Equiv.swap 0 2,by decide⟩
+  · exact ⟨Equiv.swap 1 3,by decide⟩
+  · exact ⟨Equiv.swap 0 3,by decide⟩
+  · exact ⟨(Equiv.swap 0 2).trans (Equiv.swap 1 3),by decide⟩
+  · exact ⟨Equiv.swap 1 4,by decide⟩
+  · exact ⟨Equiv.swap 0 4,by decide⟩
+  · exact ⟨(Equiv.swap 0 2).trans (Equiv.swap 1 4),by decide⟩
+  exact ⟨(Equiv.swap 0 3).trans (Equiv.swap 1 4),by decide⟩
+
+theorem second_move (v : ℕ) (hv : v ∈ [6,9,10,17,18]) :
+    v < 32 ∧ v ≠ 5 ∧ ∃ q : Perm, Moves q 3 3 ∧ Moves q 5 v := by
+  simp only [List.mem_cons,List.not_mem_nil,or_false] at hv
+  refine ⟨by omega,by omega,?_⟩
+  rcases hv with rfl|rfl|rfl|rfl|rfl
+  · exact ⟨Equiv.swap 0 1,by decide⟩
+  · exact ⟨Equiv.swap 2 3,by decide⟩
+  · exact ⟨(Equiv.swap 0 1).trans (Equiv.swap 2 3),by decide⟩
+  · exact ⟨Equiv.swap 2 4,by decide⟩
+  exact ⟨(Equiv.swap 0 1).trans (Equiv.swap 2 4),by decide⟩
+
+theorem mid (best : ∀ q, score O q ≤ score O p)
+    (v : ℕ) (hv : v ∈ [5,6,9,10,12,17,18,20,24]) : (points O p v).r < (points O p 3).r := by
+  obtain ⟨lt,ne,q,hq⟩ := first_move v hv
+  have h := best (q.trans p)
+  unfold score at h
+  rw [permute O p q _ _ hq] at h
+  have b : (points O p 5).r ≤ 32 := (topoRank O _).isLt
+  have c : (points O p 9).r ≤ 32 := (topoRank O _).isLt
+  exact lt_of_le_of_ne (by omega) (fun e => ne (rank_inj O p _ lt _ (by decide) e))
+
+theorem low (best : ∀ q, score O q ≤ score O p)
+    (v : ℕ) (hv : v ∈ [6,9,10,17,18]) : (points O p v).r < (points O p 5).r := by
+  obtain ⟨lt,ne,q,h3,h5⟩ := second_move v hv
+  have h := best (q.trans p)
+  unfold score at h
+  rw [permute O p q _ _ h3,permute O p q _ _ h5] at h
+  have c : (points O p 9).r ≤ 32 := (topoRank O _).isLt
+  exact lt_of_le_of_ne (by omega) (fun e => ne (rank_inj O p _ lt _ (by decide) e))
+
+theorem last (best : ∀ q, score O q ≤ score O p) :
+    (points O p 17).r < (points O p 9).r := by
+  let q : Perm := Equiv.swap 3 4
+  have h := best (q.trans p)
+  unfold score at h
+  rw [permute O p q 3 3 (by unfold q; decide),permute O p q 5 5 (by unfold q; decide),
+    permute O p q 9 17 (by unfold q; decide)] at h
+  exact lt_of_le_of_ne (by omega) (fun e =>
+    (by decide : (17 : ℕ) ≠ 9) (rank_inj O p 17 (by decide) 9 (by decide) e))
+
+end Geometry
+
+open Geometry
+
+theorem realize (O : AUSO 5) : ∃ x : ℕ → Pt, Basic x ∧
+    ∀ v : Cube 5, ∃ i < 32, expSteps O v = (x i).e := by
+  classical
+  obtain ⟨p,_,hp⟩ := exists_max_image univ (score O) ⟨Equiv.refl _,mem_univ _⟩
+  have best (q) := hp q (mem_univ _)
+  refine ⟨points O p,⟨rank_inj O p,?_,live O p,fun v _ => bell O p v,
+    fun v _ => rect O p v,high O p,mid O p best,low O p best,Geometry.last O p best,
+    fun v _ => Geometry.one O p v⟩,covers O p⟩
+  change expSteps O (vertex O p 0) = 0
+  rw [vertex_zero]
+  exact expSteps_eq_zero_of_card_zero O ((card_outIdx_eq_zero_iff O _).mpr rfl)
+
+end
+end Five22
+
+#print axioms Five22.realize
+```
+
+### Order22.lean
+
+```lean
+import Defs22
+
+namespace Five22
+
+/-- A row invariant that propagates through the even vertices in descending
+rank order and bounds the odd vertices once the row is complete. -/
+structure Trace (x : ℕ → Pt) (P : Seen → Row → Prop) (B : ℕ) : Prop where
+  first : P start init
+  advance : ∀ (S : Seen) (m : Row) (v : ℕ), P S m → v ∈ ev → v ≠ 0 →
+    (∀ u ∈ ev, S u = true ↔ (x v).r < (x u).r) →
+    1000 * (x v).e ≤ (B : ℝ) ∧ ∃ m', P (put S v) m'
+  last : ∀ (S : Seen) (m : Row), P S m → (∀ u ∈ ev, S u = true) →
+    ∀ w ∈ od, 1000 * (x w).e ≤ (B : ℝ)
+
+/-- Move the threshold down one rank at a time. Only a rank belonging
+to an even vertex requires an update, and injectivity makes it unique. -/
+private theorem trace_threshold {x : ℕ → Pt} {P : Seen → Row → Prop} {B : ℕ}
+    (hx : Basic x) (h : Trace x P B) (n : ℕ) (hn : n ≤ (x 0).r) :
+    ∃ S m, P S m ∧ ∀ u ∈ ev, (S u = true ↔ n ≤ (x u).r) ∧
+      (n ≤ (x u).r → 1000 * (x u).e ≤ (B : ℝ)) := by
+  induction hn using Nat.decreasingInduction with
+  | self =>
+    refine ⟨start,init,h.first,?_⟩
+    intro u hu
+    by_cases hz : u = 0
+    · subst u
+      simp [start,hx.stop]
+    have lt := hx.high u ((List.mem_cons.mp hu).resolve_left hz)
+    simp [start,hz,not_le.mpr lt]
+  | of_succ n hn ih =>
+    obtain ⟨S,m,hm,seen⟩ := ih
+    have skip (u : ℕ) (hu : u ∈ ev) (ne : (x u).r ≠ n) :
+        (S u = true ↔ n ≤ (x u).r) ∧ (n ≤ (x u).r → 1000 * (x u).e ≤ (B : ℝ)) := by
+      rw [show n ≤ (x u).r ↔ n + 1 ≤ (x u).r by omega]
+      exact seen u hu
+    by_cases hit : ∃ v ∈ ev, (x v).r = n
+    · obtain ⟨v,hv,eq⟩ := hit
+      have nz : v ≠ 0 := by
+        rintro rfl
+        exact hn.ne eq.symm
+      have later (u : ℕ) (hu : u ∈ ev) : S u = true ↔ (x v).r < (x u).r := by
+        rw [eq]
+        exact (seen u hu).1
+      obtain ⟨bound,m',hm'⟩ := h.advance S m v hm hv nz later
+      refine ⟨put S v,m',hm',?_⟩
+      intro u hu
+      by_cases he : u = v
+      · subst u
+        simp [put,eq,bound]
+      have small : ∀ a ∈ ev, a < 32 := by decide
+      have ne : (x u).r ≠ n :=
+        fun e => he (hx.inj u (small _ hu) v (small _ hv) (e.trans eq.symm))
+      simpa [put,he] using skip u hu ne
+    exact ⟨S,m,hm,fun u hu => skip u hu (fun e => hit ⟨u,hu,e⟩)⟩
+
+theorem end_of_trace {x : ℕ → Pt} {P : Seen → Row → Prop} {B : ℕ}
+    (hx : Basic x) (h : Trace x P B) (v : ℕ) (hv : v < 32) :
+    1000 * (x v).e ≤ (B : ℝ) := by
+  obtain ⟨S,m,hm,done⟩ := trace_threshold hx h 0 (Nat.zero_le _)
+  have all (u : ℕ) (hu : u ∈ ev) : S u = true := (done u hu).1.mpr (Nat.zero_le _)
+  have partition : ∀ a : Fin 32, a.val ∈ ev ∨ a.val ∈ od := by decide
+  rcases partition ⟨v,hv⟩ with he|ho
+  · exact (done v he).2 (Nat.zero_le _)
+  exact h.last S m hm all v ho
+
+end Five22
+
+#print axioms Five22.end_of_trace
+```
+
+### Step22.lean
+
+```lean
+import Defs22
+
+namespace Five22
+noncomputable section
+
+/-- The record has two uses. For a completed odd row it bounds its expectation.
+For a row still receiving successors, k times the record bounds the partial
+sum of one step plus the expectation at each processed neighbor. All estimates
+are in thousandths. -/
+def Inv (x : ℕ → Pt) (S : Seen) (m : Row) : Prop :=
+  ∀ w ∈ od,
+    (dest x w ⊆ near S w → 1000 * (x w).e ≤ (m w : ℝ)) ∧
+    (near S w ⊆ dest x w → 1000 * cost x (near S w) ≤ (k S w : ℝ) * (m w : ℝ))
+
+def Cut (x : ℕ → Pt) (S : Seen) (v : ℕ) : Prop :=
+  ∀ u ∈ ev, S u = true ↔ (x v).r < (x u).r
+
+namespace RowProof
+variable {x : ℕ → Pt} {S : Seen} {m m' : Row} {v w : ℕ}
+
+theorem even_lt : ∀ v ∈ ev, v < 32 := by decide
+theorem odd_lt : ∀ w ∈ od, w < 32 := by decide
+theorem odd_ne : ∀ w ∈ od, w ≠ 0 := by decide
+theorem odd_nd : ∀ w ∈ od, (nbr w).Nodup := by decide +kernel
+theorem eo : ∀ v ∈ ev, ∀ w ∈ nbr v, w ∈ od ∧ v ∈ nbr w := by decide +kernel
+theorem oe : ∀ w ∈ od, ∀ v ∈ nbr w, v ∈ ev ∧ w ∈ nbr v := by decide +kernel
+theorem diagonal : ∀ v ∈ ev, ∀ a ∈ nbr v, ∀ b ∈ nbr v, v ^^^ a ^^^ b ∈ ev := by
+  decide +kernel
+
+theorem start_near : ∀ w ∈ od, near start w = if 0 ∈ nbr w then [0] else [] := by
+  decide +kernel
+
+/-- If every processed neighbor is a successor, a partial-sum bound also
+handles the case in which these are exactly the successors. -/
+theorem full_of_mass (hx : Basic x) (hw : w ∈ od) (sub : near S w ⊆ dest x w)
+    (mass : 1000 * cost x (near S w) ≤ (k S w : ℝ) * (m w : ℝ))
+    (full : dest x w ⊆ near S w) : 1000 * (x w).e ≤ (m w : ℝ) := by
+  have perm : (near S w).Perm (dest x w) :=
+    (List.perm_ext_iff_of_nodup ((odd_nd w hw).filter _) ((odd_nd w hw).filter _)).mpr
+      fun _ => ⟨fun h => sub h, fun h => full h⟩
+  have c : cost x (near S w) = cost x (dest x w) := (perm.map _).sum_eq
+  rw [k,perm.length_eq,c,← hx.bell w (odd_lt w hw)] at mass
+  have pos := List.length_pos_iff.mpr (hx.live w (odd_lt w hw) (odd_ne w hw))
+  apply le_of_mul_le_mul_left _ (show (0:ℝ) < (dest x w).length by exact_mod_cast pos)
+  linarith only [mass]
+
+theorem rounded {d : ℕ} (n : ℕ) (hd : 0 < d) :
+    (n : ℝ) ≤ (d : ℝ) * ((1 + n / d : ℕ) : ℝ) := by
+  have h : n < (n / d + 1) * d := (Nat.div_lt_iff_lt_mul hd).mp (Nat.lt_succ_self _)
+  rw [Nat.add_comm 1, mul_comm]
+  exact_mod_cast h.le
+
+theorem summed (f : Row) (g : List ℕ) (h : ∀ a ∈ g, 1000 * (x a).e ≤ (f a : ℝ)) :
+    1000 * cost x g ≤ (g.length : ℝ) * 1000 + ((g.map f).sum : ℝ) := by
+  induction g with
+  | nil => simp [cost]
+  | cons a g ih =>
+    have z := ih (fun i hi => h i (List.mem_cons_of_mem _ hi))
+    have y := h a (List.mem_cons_self ..)
+    simp only [cost,List.map_cons,List.sum_cons,List.length_cons,Nat.cast_add,Nat.cast_one] at z ⊢
+    linarith only [y,z]
+
+/-- An outgoing odd neighbor of the current even vertex has already received
+all its successors. Only such a completed row uses the degree-one cap. -/
+theorem completed (hx : Basic x) (hi : Inv x S m) (hc : Cut x S v)
+    (hw : w ∈ od) (hd : w ∈ dest x v) :
+    0 < k S w ∧ 1000 * (x w).e ≤ (cap S m w : ℝ) := by
+  have sub : dest x w ⊆ near S w := by
+    intro u hu
+    obtain ⟨n,r⟩ := List.mem_filter.mp hu
+    exact List.mem_filter.mpr ⟨n, (hc u (oe w hw u n).1).mpr
+      (lt_trans (of_decide_eq_true (List.mem_filter.mp hd).2) (of_decide_eq_true r))⟩
+  have pos := List.length_pos_iff.mpr (hx.live w (odd_lt w hw) (odd_ne w hw))
+  have le : (dest x w).length ≤ k S w :=
+    ((odd_nd w hw).filter _).length_le_of_subset sub
+  have old := (hi w hw).1 sub
+  refine ⟨pos.trans_le le,?_⟩
+  unfold cap
+  split
+  · rw [Nat.cast_min]
+    refine le_min old ?_
+    have h := hx.one w (odd_lt w hw) (by omega)
+    norm_num
+    linarith only [h]
+  exact old
+
+theorem row_bound (hx : Basic x) (hi : Inv x S m) (hv : v ∈ ev)
+    (hn : v ≠ 0) (hc : Cut x S v) :
+    1000 * (x v).e ≤ (upper S m (dest x v) : ℝ) := by
+  have h (w : ℕ) (hw : w ∈ dest x v) : 1000 * (x w).e ≤ (cap S m w : ℝ) :=
+    (completed hx hi hc (eo v hv w (List.mem_filter.mp hw).1).1 hw).2
+  have e : 1000 * (x v).e ≤
+      ((1001 + ((dest x v).map (cap S m)).sum / (dest x v).length : ℕ) : ℝ) := by
+    have pos := List.length_pos_iff.mpr (hx.live _ (even_lt _ hv) hn)
+    have q := rounded (((dest x v).map (cap S m)).sum) pos
+    have z := summed (cap S m) (dest x v) h
+    rw [← hx.bell v (even_lt _ hv)] at z
+    apply le_of_mul_le_mul_left _ (show (0:ℝ) < (dest x v).length by exact_mod_cast pos)
+    simp only [Nat.cast_add,Nat.cast_one,Nat.cast_ofNat] at q ⊢
+    linarith only [z,q]
+  unfold upper
+  split
+  · rw [Nat.cast_min]
+    refine le_min e ?_
+    have a := hx.one v (even_lt v hv) (by assumption)
+    norm_num
+    linarith only [a]
+  exact e
+
+theorem actual (hx : Basic x) (hi : Inv x S m) (hv : v ∈ ev)
+    (hn : v ≠ 0) (hc : Cut x S v) : Candidate S v (dest x v) := by
+  refine ⟨List.filter_sublist,hx.live _ (even_lt v hv) hn,?_,?_⟩
+  · intro w hw
+    exact (completed hx hi hc (eo v hv w (List.mem_filter.mp hw).1).1 hw).1
+  intro a ha b hb ne
+  have r := hx.rect v hv a ha b hb ne
+  have c := hc _ (diagonal v hv a ha b hb)
+  exact ⟨fun h g => c.mpr (r.1 h g),fun h g =>
+    Bool.eq_false_iff.mpr (fun e => (r.2 h g).not_gt (c.mp e))⟩
+
+theorem growth (hw : w ∈ od) (hv : v ∈ nbr w) (fresh : S v ≠ true) :
+    (near (put S v) w).Perm (v :: near S w) := by
+  have nd := odd_nd w hw
+  have h : v ∉ near S w := fun e => fresh (List.mem_filter.mp e).2
+  apply (List.perm_ext_iff_of_nodup (nd.filter _) (List.nodup_cons.mpr ⟨h,nd.filter _⟩)).mpr
+  intro u
+  by_cases e : u = v
+  · subst u
+    simp [near,put,hv]
+  simp [near,put,e]
+
+theorem insert_mass (hs : Update S m m' v (dest x v)) (hw : w ∈ nbr v)
+    (hd : w ∉ dest x v) (p : (near (put S v) w).Perm (v :: near S w))
+    (old : 1000 * cost x (near S w) ≤ (k S w : ℝ) * (m w : ℝ))
+    (e : 1000 * (x v).e ≤ (upper S m (dest x v) : ℝ)) :
+    1000 * cost x (near (put S v) w) ≤ (k (put S v) w : ℝ) * (m' w : ℝ) := by
+  have add := hs.add w hw hd
+  have r := rounded (k S w * m w + 1000 + upper S m (dest x v))
+    (show 0 < k S w + 1 by omega)
+  have l := r.trans (mul_le_mul_of_nonneg_left (Nat.cast_le.mpr add) (by positivity))
+  have c : cost x (near (put S v) w) = 1 + (x v).e + cost x (near S w) := by
+    have t : cost x (near (put S v) w) = cost x (v :: near S w) := (p.map _).sum_eq
+    rw [t]
+    simp [cost]
+  have len : k (put S v) w = k S w + 1 := p.length_eq
+  rw [len,c]
+  simp only [Nat.cast_add,Nat.cast_mul,Nat.cast_ofNat,Nat.cast_one] at l ⊢
+  linarith only [old,e,l]
+
+end RowProof
+open RowProof
+variable {x : ℕ → Pt} {S : Seen} {m : Row} {v : ℕ}
+
+theorem initial (hx : Basic x) : Inv x start init := by
+  intro w hw
+  have sub : near start w ⊆ dest x w := by
+    rw [start_near w hw]
+    split
+    next i =>
+      intro u hu
+      rw [List.mem_singleton.mp hu]
+      obtain ⟨a,ha⟩ := List.length_pos_iff_exists_mem.mp
+        (List.length_pos_iff.mpr (hx.live w (odd_lt _ hw) (odd_ne _ hw)))
+      obtain ⟨n,r⟩ := List.mem_filter.mp ha
+      have t : (x w).r < (x a).r := of_decide_eq_true r
+      refine List.mem_filter.mpr ⟨i,decide_eq_true ?_⟩
+      rcases List.mem_cons.mp (show a ∈ 0::[3,5,6,9,10,12,15,17,18,20,23,24,27,29,30]
+        from (oe _ hw _ n).1) with rfl|ha'
+      · exact t
+      exact t.trans (hx.high a ha')
+    simp
+  have mass : 1000 * cost x (near start w) ≤ (k start w : ℝ) * (init w : ℝ) := by
+    rw [k,start_near w hw]
+    by_cases h : 0 ∈ nbr w <;> simp [init,cost,h,hx.stop]
+  exact ⟨full_of_mass hx hw sub mass,fun _ => mass⟩
+
+theorem step (hx : Basic x) (hi : Inv x S m) (hv : v ∈ ev) (hn : v ≠ 0) (hc : Cut x S v) :
+    Candidate S v (dest x v) ∧ 1000 * (x v).e ≤ (upper S m (dest x v) : ℝ) ∧
+    ∀ m', Update S m m' v (dest x v) → Inv x (put S v) m' := by
+  have e := row_bound hx hi hv hn hc
+  refine ⟨actual hx hi hv hn hc,e,?_⟩
+  intro m' hu w hw
+  by_cases adj : w ∈ nbr v
+  · have fresh : S v ≠ true := fun h => lt_irrefl _ ((hc v hv).mp h)
+    have p := growth hw (eo v hv w adj).2 fresh
+    by_cases hd : w ∈ dest x v
+    · have f := (completed hx hi hc hw hd).2
+      refine ⟨fun _ => f.trans (Nat.cast_le.mpr (hu.finish w adj)),?_⟩
+      intro sub
+      have a := sub (p.mem_iff.mpr (List.mem_cons_self ..))
+      exact False.elim ((of_decide_eq_true (List.mem_filter.mp hd).2 : (x v).r < (x w).r).not_gt
+        (of_decide_eq_true (List.mem_filter.mp a).2))
+    have lt : (x w).r < (x v).r := by
+      have ne : (x v).r ≠ (x w).r := by
+        intro eq
+        have vw := hx.inj _ (even_lt v hv) _ (odd_lt w hw) eq
+        subst w
+        exact (show ∀ a ∈ ev, a ∉ nbr a by decide +kernel) v hv adj
+      have le : ¬ (x v).r < (x w).r :=
+        fun h => hd (List.mem_filter.mpr ⟨adj,decide_eq_true h⟩)
+      omega
+    have sub : near S w ⊆ dest x w := by
+      intro u h
+      obtain ⟨n,a⟩ := List.mem_filter.mp h
+      exact List.mem_filter.mpr ⟨n,decide_eq_true
+        (lt.trans ((hc u (oe w hw u n).1).mp a))⟩
+    have sub' : near (put S v) w ⊆ dest x w := by
+      intro u h
+      rcases List.mem_cons.mp (p.mem_iff.mp h) with rfl|h'
+      · exact List.mem_filter.mpr ⟨(eo _ hv _ adj).2,decide_eq_true lt⟩
+      exact sub h'
+    have mass := insert_mass hu adj hd p ((hi w hw).2 sub) e
+    exact ⟨full_of_mass hx hw sub' mass,fun _ => mass⟩
+  have same : near (put S v) w = near S w := by
+    apply List.filter_congr
+    intro u n
+    have ne : u ≠ v := by rintro rfl; exact adj (oe w hw _ n).2
+    simp [put,ne]
+  have mono : (m w : ℝ) ≤ (m' w : ℝ) := Nat.cast_le.mpr (hu.keep w hw adj)
+  rw [k,same]
+  exact ⟨fun sub => ((hi w hw).1 sub).trans mono,
+    fun sub => ((hi w hw).2 sub).trans (mul_le_mul_of_nonneg_left mono (by positivity))⟩
+
+theorem final_odd (_hx : Basic x) (hi : Inv x S m) (hs : ∀ v ∈ ev, S v = true)
+    (w : ℕ) (hw : w ∈ od) : 1000 * (x w).e ≤ (m w : ℝ) := by
+  apply (hi w hw).1
+  intro v h
+  have n := (List.mem_filter.mp h).1
+  exact List.mem_filter.mpr ⟨n,hs v (oe w hw v n).1⟩
+
+end
+end Five22
+
+#print axioms Five22.initial
+#print axioms Five22.step
+#print axioms Five22.final_odd
+```
+
+### Verify22.lean
+
+```lean
+import Geom22
+import Step22
+import Order22
+import Defs22
+import Std.Data.HashMap.Lemmas
+
+namespace Five22
+
+/-!
+A certificate is any finite dictionary, indexed by a tag and a bit mask.
+The tag can keep several upper bounds for the same set of processed vertices.
+Nothing is assumed about how the dictionary or the tags were constructed.
+-/
+abbrev Addr := ℕ × ℕ
+abbrev Values := Array ℕ
+abbrev Table := Std.HashMap Addr Values
+
+def seen (a : Addr) : Seen := Nat.testBit a.2
+def readRow (r : Values) : Row := fun w => r[w]?.getD 0
+
+def origin : Addr := (0,1)
+def value (a : Addr) (r : Values) : Row := if a = origin then init else readRow r
+
+def next (a : Addr) (v : ℕ) : Addr :=
+  let tag := if a.1 = 0 then (if v = 3 then 0 else v)
+             else if a.1 = 5 then 32 + v
+             else if a.1 ∈ [15,38,41,47] then 64 + 32*a.1 + v
+             else a.1
+  (tag, a.2 ||| 2 ^ v)
+
+def gate (S : Seen) (v : ℕ) :=
+  !S v && (!(decide (v ∈ [5,6,9,10,12,17,18,20,24])) || S 3) &&
+    (!(decide (v ∈ [6,9,10,17,18])) || S 5) && (v != 17 || S 9)
+
+def sameSide (S : Seen) (v : ℕ) (t : List ℕ) (b : Bool) :=
+  t.all fun i => t.all fun j => i == j || S (v ^^^ i ^^^ j) == b
+
+def options (S : Seen) (v : ℕ) :=
+  (Facet21.subs (nbr v)).filter fun t =>
+    !t.isEmpty && sameSide S v t true &&
+    sameSide S v ((nbr v).filter fun w => decide (w ∉ t)) false &&
+    t.all (fun w => decide (0 < k S w))
+
+def validateStep (B : ℕ) (S : Seen) (m m' : Row) (v : ℕ) (ts : List (List ℕ)) :=
+  (od.all fun w => decide (w ∈ nbr v ∨ m w ≤ m' w)) &&
+  ((nbr v).all fun w => decide (cap S m w ≤ m' w)) &&
+  ts.all fun t =>
+    let b := upper S m t
+    decide (b ≤ B) && (nbr v).all fun w =>
+      decide (w ∈ t ∨ 1 + (k S w * m w + 1000 + b) / (k S w + 1) ≤ m' w)
+
+def validateEdge (B : ℕ) (d : Table) (a : Addr) (r : Values) (v : ℕ) :=
+  let S := seen a
+  if gate S v then
+    let ts := options S v
+    if ts.isEmpty then true else
+      match d[next a v]? with
+      | none => false
+      | some r' => validateStep B S (value a r) (value (next a v) r') v ts
+  else true
+
+def validateNode (B : ℕ) (d : Table) (a : Addr) (r : Values) :=
+  (ev.all (validateEdge B d a r)) &&
+  (!(ev.all (seen a)) || od.all fun w => decide (value a r w ≤ B))
+
+def checkTable (B : ℕ) (d : Table) :=
+  (d[origin]?).isSome &&
+  d.toList.all fun p => validateNode B d p.1 p.2
+
+end Five22
+
+
+namespace Five22
+open Bio.RandomEdgeAUSO
+
+theorem origin_seen : seen origin = start := by
+  funext u
+  change Nat.testBit (2 ^ 0) u = decide (u = 0)
+  simp only [Nat.testBit_two_pow,eq_comm (a := 0)]
+
+theorem next_seen (a : Addr) (v : ℕ) : seen (next a v) = put (seen a) v := by
+  funext u
+  change (a.2 ||| 2 ^ v).testBit u = (decide (u = v) || a.2.testBit u)
+  simp only [Nat.testBit_or,Nat.testBit_two_pow,eq_comm (a := v),Bool.or_comm]
+
+variable {x : ℕ → Pt} {S : Seen} {v B : ℕ} {d : Table} {a : Addr} {r : Values}
+
+theorem gate_true (hx : Basic x) (hv : v ∈ ev) (hc : Cut x S v) : gate S v = true := by
+  have no : S v = false := Bool.eq_false_iff.mpr fun h => lt_irrefl _ ((hc v hv).mp h)
+  have h3 (h : v ∈ [5,6,9,10,12,17,18,20,24]) := (hc 3 (by decide)).mpr (hx.mid v h)
+  have h5 (h : v ∈ [6,9,10,17,18]) := (hc 5 (by decide)).mpr (hx.low v h)
+  have h9 (h : v = 17) : S 9 = true := (hc 9 (by decide)).mpr (h.symm ▸ hx.last)
+  simp only [gate,no,Bool.not_false,Bool.true_and,Bool.and_eq_true,Bool.or_eq_true,
+    Bool.not_eq_true',decide_eq_false_iff_not,bne_iff_ne]
+  exact ⟨⟨or_iff_not_imp_left.mpr (fun h => h3 (not_not.mp h)),
+    or_iff_not_imp_left.mpr (fun h => h5 (not_not.mp h))⟩,
+    or_iff_not_imp_left.mpr (fun h => h9 (not_not.mp h))⟩
+
+theorem included (c : Candidate S v (dest x v)) : dest x v ∈ options S v := by
+  refine List.mem_filter.mpr ⟨Facet21.submem _ _,?_⟩
+  simp only [Bool.and_eq_true, sameSide,List.all_eq_true,Bool.or_eq_true,
+    beq_iff_eq, Bool.not_eq_true',List.isEmpty_eq_false_iff,decide_eq_true_eq]
+  refine ⟨⟨⟨c.live,?_⟩,?_⟩,c.pos⟩
+  · intro i hi j hj
+    by_cases ij : i = j
+    · exact Or.inl ij
+    exact Or.inr ((c.pair i (c.sub.subset hi) j (c.sub.subset hj) ij).1 hi hj)
+  · intro i hi j hj
+    obtain ⟨mi,ni⟩ := List.mem_filter.mp hi
+    obtain ⟨mj,nj⟩ := List.mem_filter.mp hj
+    by_cases ij : i = j
+    · exact Or.inl ij
+    exact Or.inr ((c.pair i mi j mj ij).2 (of_decide_eq_true ni) (of_decide_eq_true nj))
+
+theorem checked_step {m m' : Row} {ts : List (List ℕ)} {t : List ℕ}
+    (h : validateStep B S m m' v ts = true) (ht : t ∈ ts) :
+    upper S m t ≤ B ∧ Update S m m' v t := by
+  simp only [validateStep,Bool.and_eq_true,List.all_eq_true,decide_eq_true_eq] at h
+  obtain ⟨b,left⟩ := h.2 t ht
+  exact ⟨b,fun w hw n => (h.1.1 w hw).resolve_left n,h.1.2,
+    fun w hw n => (left w hw).resolve_left n⟩
+
+theorem checked_edge (h : validateEdge B d a r v = true) (hg : gate (seen a) v = true)
+    {t : List ℕ} (ht : t ∈ options (seen a) v) :
+    upper (seen a) (value a r) t ≤ B ∧
+      ∃ r', d[next a v]? = some r' ∧
+        Update (seen a) (value a r) (value (next a v) r') v t := by
+  have ne : (options (seen a) v).isEmpty = false :=
+    List.isEmpty_eq_false_iff.mpr (List.ne_nil_of_mem ht)
+  simp only [validateEdge,hg,ite_true,ne,Bool.false_eq_true,ite_false] at h
+  cases he : d[next a v]? with
+  | none => simp [he] at h
+  | some r' =>
+    rw [he] at h
+    obtain ⟨b,u⟩ := checked_step h ht
+    exact ⟨b,r',rfl,u⟩
+
+def witnessed (x : ℕ → Pt) (d : Table) (S : Seen) (m : Row) :=
+  Inv x S m ∧ ∃ a r, d[a]? = some r ∧ S = seen a ∧ m = value a r
+
+theorem trace_of_check (hx : Basic x) (h : checkTable B d = true) :
+    Trace x (witnessed x d) B := by
+  obtain ⟨first,all⟩ := Bool.and_eq_true_iff.mp h
+  have atKey (a : Addr) (r : Values) (he : d[a]? = some r) : validateNode B d a r = true :=
+    List.all_eq_true.mp all (a,r) (Std.HashMap.mem_toList_iff_getElem?_eq_some.mpr he)
+  constructor
+  · obtain ⟨r,hr⟩ := Option.isSome_iff_exists.mp first
+    exact ⟨initial hx,origin,r,hr,origin_seen.symm,by simp [value]⟩
+  · rintro S m v ⟨hi,a,r,hk,rfl,rfl⟩ hv hn hc
+    obtain ⟨c,b,pass⟩ := step hx hi hv hn hc
+    have e := List.all_eq_true.mp (Bool.and_eq_true_iff.mp (atKey a r hk)).1 v hv
+    obtain ⟨bound,r',he,u⟩ := checked_edge e (gate_true hx hv hc) (included c)
+    exact ⟨b.trans (Nat.cast_le.mpr bound),_,pass _ u,next a v,r',he,(next_seen a v).symm,rfl⟩
+  · rintro S m ⟨hi,a,r,hk,rfl,rfl⟩ hs w hw
+    have f := (Bool.and_eq_true_iff.mp (atKey a r hk)).2
+    rw [List.all_eq_true.mpr hs,Bool.not_true,Bool.false_or] at f
+    exact (final_odd hx hi hs w hw).trans
+      (Nat.cast_le.mpr (of_decide_eq_true (List.all_eq_true.mp f w hw)))
+
+/-- Soundness for any finite certificate and any integer budget, in thousandths. -/
+theorem sound (h : checkTable B d = true) (O : AUSO 5) (u : Cube 5) :
+    expSteps O u ≤ (B : ℝ) / 1000 := by
+  obtain ⟨x,hx,all⟩ := realize O
+  obtain ⟨v,hv,e⟩ := all u
+  rw [e]
+  linarith only [end_of_trace hx (trace_of_check hx h) v hv]
+
+end Five22
+
+#print axioms Five22.sound
+
+
+namespace Five22
+
+/-- Produce a candidate record. The checker need not trust this algorithm. -/
+def suggest (S : Seen) (m : Row) (v : ℕ) (ts : List (List ℕ)) : Values :=
+  let bs := ts.map fun t => (t, upper S m t)
+  ((List.range 32).map fun w =>
+    if w ∈ nbr v then
+      let a := bs.foldl (fun a p => if w ∈ p.1 then a else max a p.2) 0
+      let l := k S w
+      max (cap S m w) (1 + (l * m w + 1000 + a) / (l + 1))
+    else m w).toArray
+
+def push (a : Addr) (r : Values) (d : Table) (v : ℕ) : Table :=
+  let S := seen a
+  if gate S v then
+    let ts := options S v
+    if ts.isEmpty then d else
+      let b := next a v
+      let s := suggest S (value a r) v ts
+      match d[b]? with
+      | none => d.insert b s
+      | some u => d.insert b (u.zipWith max s)
+  else d
+
+def layer (front : Table) :=
+  front.toList.foldl (fun d p => ev.foldl (push p.1 p.2) d) (∅ : Table)
+
+def layers : ℕ → Table → Table → Table
+  | 0, _, d => d
+  | i+1, front, d =>
+    let f := layer front
+    layers i f (d.insertMany f.toList)
+
+def build : Table :=
+  let d : Table := (∅ : Table).insert origin #[]
+  layers 15 d d
+
+def run (B : ℕ) :=
+  let d := build
+  (d.size, checkTable B d)
+
+end Five22
+
+namespace Five22
+open Bio.RandomEdgeAUSO
+
+theorem five (h : checkTable 9994 build = true) (O : AUSO 5) (v : Cube 5) :
+    expSteps O v ≤ 9994/1000 ∧ expSteps O v < 10 ∧ expSteps O v ≤ (159/100 : ℝ)^5 := by
+  have h' := sound h O v
+  norm_num at h'
+  exact ⟨by linarith only [h'],by linarith only [h'],by linarith only [h']⟩
+
+end Five22
+
+#print axioms Five22.five
+/- Replay with the concrete bound and check the proof dependencies separately. -/
+#eval Five22.run 9994
+```
+
+### Refined22.py
+
+```python
+"""Independent replay of the refined five-cube bound with Python 3.10+.
+The presentation and row invariant are in Facet21Tight.md. Here we instead
+impose the rank restrictions in FiveBase22.lean and partition by prefixes.
+"""
+
+from functools import lru_cache
+from itertools import combinations
+
+UNIT = 1000
+ONE = UNIT + 6381
+EVEN = tuple(v for v in range(32) if v.bit_count() % 2 == 0)
+ODD = tuple(w for w in range(32) if w.bit_count() % 2 == 1)
+BITS = (1, 2, 4, 8, 16)
+NEIGHBORS = {v: tuple(v ^ b for b in BITS) for v in range(32)}
+PAIRS = tuple(combinations(range(5), 2))
+SUBSETS = tuple(t for d in range(1, 6) for t in combinations(range(5), d))
+@lru_cache(None)
+def local_options(diagonals):
+    """diagonals[i,j] says the opposite even corner is already processed."""
+    k = [0] * 5
+    for (i, j), present in zip(PAIRS, diagonals):
+        k[i] += present
+        k[j] += present
+    # Every outgoing odd neighbor needs a processed even successor.
+    options = []
+    for out in SUBSETS:
+        if any(k[i] == 0 for i in out):
+            continue
+        if all((i in out or j in out) if present else
+               (i not in out or j not in out)
+               for (i, j), present in zip(PAIRS, diagonals)):
+            options.append((out, tuple(i for i in range(5) if i not in out)))
+    return k, options
+
+
+def sweep(prefix):
+    # Records are indexed by the set of processed even vertices.
+    initial = {w: UNIT if 0 in NEIGHBORS[w] else 0 for w in ODD}
+    layer = {frozenset({0}): initial}
+    largest_even = 0
+    states, transitions = 1, 0
+    for size in range(1, 16):
+        following = {}
+        choices = (prefix[size],) if size < len(prefix) else EVEN
+        for seen, record in layer.items():
+            for v in choices:
+                if v in seen:
+                    continue
+                if ((v in (6,9,10,17,18) and 5 not in seen) or
+                    (v == 17 and 9 not in seen) or
+                    (v in (5,6,9,10,12,17,18,20,24) and 3 not in seen)):
+                    continue
+                k, options = local_options(tuple(
+                    (v ^ BITS[i] ^ BITS[j]) in seen for i, j in PAIRS))
+                if not options:
+                    continue
+                transitions += 1
+                neighbors = NEIGHBORS[v]
+                # Only a completed row may use the degree-one cap.
+                finished = [min(record[w], ONE) if k[i] == 1 else record[w]
+                            for i, w in enumerate(neighbors)]
+                conditional = [0] * 5
+                for out, incoming in options:
+                    upper = UNIT + 1 + sum(finished[i] for i in out) // len(out)
+                    if len(out) == 1:
+                        upper = min(upper, ONE)
+                    largest_even = max(largest_even, upper)
+                    for i in incoming:
+                        conditional[i] = max(conditional[i], upper)
+                update = record.copy()
+                for i, w in enumerate(neighbors):
+                    # The partial sum uses the original, uncapped estimate.
+                    total = k[i] * record[w] + UNIT + conditional[i]
+                    update[w] = max(finished[i], 1 + total // (k[i] + 1))
+                key = seen | {v}
+                if key in following:
+                    old = following[key]
+                    for w in ODD:
+                        old[w] = max(old[w], update[w])
+                else:
+                    following[key] = update
+        states += len(following)
+        layer = following
+    if not layer:
+        return states, transitions, largest_even, (0,)*16
+    final = layer[frozenset(EVEN)]
+    return states, transitions, largest_even, tuple(final[w] for w in ODD)
+
+
+
+
+def cases(p):
+    # Extend to the third vertex, then refine selected branches.
+    if len(p) >= 3 and p[2:] not in ((5,), (15,), (5,6), (5,9), (5,15)):
+        yield p
+        return
+    for v in EVEN:
+        if v in p:
+            continue
+        if v in (6,9,10,17,18) and 5 not in p:
+            continue
+        if v == 17 and 9 not in p:
+            continue
+        # At least one outgoing odd neighbor needs a processed successor.
+        if not any((v ^ u).bit_count() == 2 for u in p):
+            continue
+        # Include all and only branches that pass the square tests.
+        if local_options(tuple((v ^ BITS[i] ^ BITS[j]) in p for i, j in PAIRS))[1]:
+            yield from cases(p + (v,))
+
+
+def main():
+    initial = set()
+    count = interior = moves = peak = last = 0
+    for p in cases((0,3)):
+        count += 1
+        states, steps, high, row = sweep(p)
+        initial.update(p[:i] for i in range(1, len(p)))
+        interior += states - len(p) + 1
+        moves += steps - len(p) + 1
+        peak, last = max(peak, high), max(last, max(row))
+        print(*p, ":", states, steps, high, max(row))
+    print("prefixes, states, transitions, even, odd")
+    print(count, len(initial)+interior, len(initial)-1+moves, peak, last)
+    if max(peak, last) > 9994 or not 9994 * 100**5 < UNIT * 159**5:
+        raise ArithmeticError("failed")
+    print("PASS")
+
+
+if __name__ == "__main__":
+    main()
 ```
