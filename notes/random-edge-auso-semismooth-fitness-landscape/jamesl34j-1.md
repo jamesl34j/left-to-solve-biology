@@ -1,3228 +1,16 @@
 # Random-Edge upper bounds from overlapping suffixes
 
-[The degree-one reduction](#exact-reduction-for-one-outward-edge) now works in both directions in Lean. The attainable values in dimension n+1 with one outward edge are exactly one plus the unrestricted values in dimension n.
+**Checked reduction for base 1.59.** [Range159.outside](#a-lean-reduction-for-base-159) proves (159/100)^n for n ≤ 4 and n ≥ 11 in Lean. Separate computer-assisted proofs below cover [dimension five](#a-dimension-five-bound-for-random-edge) with a cap of 10.148, and [dimensions nine and ten](#random-edge-in-dimensions-six-through-ten-from-a-reverse-entropy-potential) with bases 1.581 and 1.566. Only dimensions six, seven and eight remain for this sharper uniform estimate.
 
-**Dimension four is now proved in Lean.** [Ordering the even vertices](#dimension-four-by-ordering-the-even-vertices) gives 6381/1000, below (8/5)^4. With the proofs through dimension three and from dimension nine on, only dimensions 5 through 8 still need independent computational coverage for the (8/5)^n bound.
+The [previous terminal calculation](#computer-assisted-bound-with-terminal-entropy) gives (8/5)^n in all dimensions using an external search. [PR #696](https://github.com/lefttosolve-bio/left-to-solve-biology/pull/696/commits/f72252951458e70ebd20d7d2e45c95ffe10ec684) proves the uniform (16463/10000)^n estimate and better bounds at starting degrees one and two entirely in Lean, against proposed statement #12. [The four-dimensional proof](#dimension-four-by-ordering-the-even-vertices) and [the exact degree-one correspondence](#exact-reduction-for-one-outward-edge) need no external enumeration.
 
-**Current bounds.** The [terminal entropy calculation](#computer-assisted-bound-with-terminal-entropy) gives (8/5)^n for every start by a computer-assisted argument. The [Lean proof #696](https://github.com/lefttosolve-bio/left-to-solve-biology/pull/696/commits/407184858a5a6ec48b40e3ae84d0f7021e6677ca) at 4071848 gives (5/3)^n and an outdegree-dependent asymptotic bound conditional on statement #12.
+This is work on the abstract walk in #12. Subexponential growth remains open. The arithmetic outside Lean is provided for independent verification.
 
-The [calibrated fees and terminal block](#calibrated-fees-and-a-terminal-block) section derives the terminal inequality used in the new calculation. The [Lean bridge](#a-lean-bridge-from-the-cube-to-terminal-entropy) now proves the reduction on the cube, including flow conservation, scale selection and the terminal calculation. The [degree budget and dimension nine](#degree-budget-and-dimension-nine) section proves (8/5)^n in Lean for every n >= 9. The [small-cube proof](#small-cubes-without-enumeration) handles n <= 3 in Lean. The [remaining finite checks](#remaining-finite-checks) section verifies all price tables in Lean and states a precise coverage hypothesis for n = 4 through 8. A second implementation matches the first at each depth. The [reverse order proof](#reverse-order-and-pruning) verifies existence of a single consistent order and the mathematical pruning rules in Lean. The older [two-ended search](#a-two-ended-search-and-variable-suffix-weights) gives (41/25)^n with a different finite computation.
+## Earlier results and dependencies
 
-**Recent Lean additions**
+The [full earlier revision](https://github.com/jamesl34j/left-to-solve-biology/blob/b6a5db104527b5ec46c53cb4e232bd45fa9333a3/notes/random-edge-auso-semismooth-fitness-landscape/jamesl34j-1.md) preserves the original suffix derivation, numerical checks, distribution and variance bounds, face arguments, board lemmas, ordered blocks, and reference comparisons. To stay under the repository's one-note file limit, those earlier sections are linked here at their immutable revision. The sections from the first computer-assisted uniform estimate onward are included below with their original module versions and credits.
 
-* [Standalone board lemmas](#standalone-board-lemmas) require only Mathlib and statement #12.
-* [Ordered blocks](#ordered-blocks-of-coordinates) give a bound in terms of coordinate dependencies.
-* [Comparison](#comparing-an-arbitrary-walk-with-a-structured-reference) and the [reference test](#a-test-that-uses-the-reference-walk) handle deviations from a simpler rule.
-* [Inward and outward moves](#inward-and-outward-moves-by-distance-from-the-sink) give a bound using the distance to the sink.
-
-**Earlier work.** The [distribution](#updated-proof-and-the-full-distribution-of-walk-lengths) and [face](#restricting-to-faces-with-and-without-exits) sections use the [December 16 proof](https://github.com/lefttosolve-bio/left-to-solve-biology/pull/696/commits/546db78e46fca4ca80dab7a91c63cfd7e0efbd16). The opening sections below record the original method.
-
-
-This research note gives an argument for the all-dimension bound (177/100)^n and an asymptotic upper bound with leading term (e² ln 2 / 5) n (5/4)^n. The problem of subexponential growth remains open.
-
-The Lean file below proves supporting identities and a conditional large-dimension bound. The links from the walk to the hypotheses, the asymptotic formula and the small-dimension argument are mathematical arguments here. This is a standalone note for maintainer review. It does not claim a checked proof of the full statement.
-
-The walk is the one in PR #12. This builds on PRs #441 and #447 and desk notes #7384, #7385, #7388, #7391, #7402, #7812, #8846, #9121, #9134 and #9162.
-
-## Random-Edge via overlapping suffixes
-
-For an acyclic unique-sink orientation of the n-cube, let T be the expected number of steps from any fixed start. Write L = ln 2. For every t > 0,
-
-    T <= L/(e t) sum_{d=0}^n binom(n,d) exp(A_d) (exp(t)/4)^d,
-    A_d = (2+y_d) ln(1+y_d)/y_d,   y_d = 1/(L max(d,1)).
-
-In particular T <= (e^2 ln(2)/5 + o(1)) n (5/4)^n by taking t=5/n.
-The estimate improves the polynomial factor from desk note #9121. It does not resolve subexponentiality. This argument uses the entropy lemmas of #7388 and #7391 and flow identities discussed in #7812 and #8846. The statement of the underlying walk is in [PR 12](https://github.com/lefttosolve-bio/left-to-solve-biology/pull/12).
-
-## Flow and labels
-
-Take a topological order 1,...,N. Let q_i be the probability of visiting i, d_i its outdegree, w_i=q_i/max(d_i,1), W=sum w_i. Thus T=sum d_i w_i, the sink has weight 1, and a directed edge from i carries flow w_i. Put x_i=w_i/L. Start with label 0, c_0=1. At vertex i set c_i=x_i and define
-
-    b_ij = product_{k=max(1,j)}^i (1+x_k)^(-1) for 0<=j<=i, zero for j>i.
-
-Then sum_j c_j b_ij = 1 by induction. For each label j put f_ij=w_i b_ij and R_j=sum_i f_ij. The identity x_i b_ij = (1+x_i)b_ij - b_ij telescopes from the first supported index, so R_j<=L. Also sum_j c_j R_j=W.
-
-## Two costs
-
-Define D as the sum over labels of c_j times the sum over directed edges i->k of f_ij ln(f_ij/f_kj), omitting zero numerators. Each denominator used is positive by reachability and suffix support. Averaging each edge over j gives w_i times
-
-    ln(w_i/w_k) + sum_{a=i+1}^k ln(1+x_a).
-
-The log weight ratios telescope by conservation to ln(w_start) <= 0 after summing with flow weights. Each cut carries at most unit flow since a path crosses at most once. Therefore D<=sum_a ln(1+x_a).
-
-The reference-weight cost is U=sum_ij c_j f_ij ln(1/b_ij), with zero terms omitted. The coefficient of ln(1+x_a) is
-
-    sum_{i>=a} w_i sum_{j<=a} c_j b_ij
-    = sum_{i>=a} w_i product_{k=a+1}^i (1+x_k)^(-1) <= w_a+L.
-
-The last inequality uses the same telescoping identity starting at a+1. Hence
-
-    U+L D <= L sum_i (2+x_i) ln(1+x_i) <= sum_i w_i A_{d_i}.
-
-Indeed x_i<=y_{d_i} and A(x)=(2+x)ln(1+x)/x increases on x>0. Multiplying its derivative by x^2 gives 1+x-1/(1+x)-2 ln(1+x), zero at zero with derivative x^2/(1+x)^2.
-
-## Entropy and packing
-
-Set z_i=exp(A_{d_i}+t d_i) 4^(-d_i), Z_j=sum_i b_ij z_i and Z=sum_i z_i. For each j apply the cube entropy inequality to f_ij with reference b_ij z_i. Specifically, for h(a,b)=(a+b)ln(a+b)-a ln a-b ln b, with 0 ln 0=0,
-
-    sum_edges h(f_ij,f_kj) <= R_j ln Z_j - sum_i f_ij ln(b_ij z_i).
-
-To see this, normalize f by R_j, omitting zero-mass labels. In each direction the edge sum divided by R_j equals the conditional entropy of the corresponding bit given all others. The chain rule and conditioning bound the sum by joint entropy. Relative entropy against the normalized reference then gives the display.
-
-On each edge with positive tail weight use h(a,b)>=(2a-a ln(a/b))L. After division by a and writing v=b/a, the difference has derivative ln(1+1/v)-L/v and minimum zero at v=1 by concavity of ln(1+s). Zero tails contribute zero. Multiply by c_j and sum over labels to get
-
-    2LT-LD <= sum_j c_j R_j ln Z_j + U + 2LT - sum_i w_i A_{d_i} - t T.
-
-Thus t T <= sum_j c_j R_j ln Z_j <= W ln(L Z/W), using Jensen, R_j<=L, and sum_j c_j Z_j=Z. The right side is at most L Z/e. The outdegree counts are binomial since counting faces at their unique sinks gives sum_i (1+s)^(n-d_i)=(2+s)^n. This proves the finite bound.
-
-For t=5/n the normalized sum Z/(1+exp(t)/4)^n is the expectation of exp(A_D) for a binomial D with parameter exp(t)/(4+exp(t)). This variable D tends to infinity in probability, and exp(A_D) is bounded and tends to e^2 as D grows. The expectation tends to e^2, while (1+exp(5/n)/4)^n/(5/4)^n tends to e. This yields the claimed leading constant.
-
-## An all-dimension bound for Random-Edge
-
-For the [walk in PR 12](https://github.com/lefttosolve-bio/left-to-solve-biology/pull/12), the expected steps from any starting vertex satisfy
-
-    E(n) <= (177/100)^n.
-
-This argument uses the overlapping suffix bound in the preceding section, desk note 9134, and the bipartite shear method from [PR 441](https://github.com/lefttosolve-bio/left-to-solve-biology/pull/441) and [PR 447](https://github.com/lefttosolve-bio/left-to-solve-biology/pull/447). The extra saving for small dimensions comes from removing the entire face in which the starting vertex is the sink. The exact arithmetic for the constants is in the Python block below.
-
-## Large dimensions
-
-Use t=1/2 in the companion proof. Since 2/3 < ln 2 < 7/10, monotonicity of A yields A_d <= A(3/2) = (7/3) ln(5/2) < 13/6. Therefore
-
-    E(n) <= (7/5) exp(7/6) (1+exp(1/2)/4)^n.
-
-The base is less than 1.77, and at n=7 the bound is below 50.355 while 1.77^7 exceeds 54.426. This proves the result for n>=7.
-
-## Dimensions one through six
-
-Write e(v) for the expected remaining steps, d(v) for outdegree, and X(v)=3^e(v). A sink start is immediate, including dimension zero. Otherwise take start s of outdegree d. By convexity and first-step analysis,
-
-    X(v) <= (3/d(v)) sum_{v->u} X(u)
-
-at any nonsink. Consider the face F containing s whose free coordinates are precisely the n-d incoming directions at s. It has unique sink s. Every other vertex in F has a path to s by acyclicity, hence cannot be reachable from s. The global sink lies outside F since s has an outgoing edge.
-
-Process only the strict descendants of s in reverse topological order. The sink, with X=1, is first. Keep two totals of processed X by parity. At a vertex of outdegree i the total on its side increases by at most 3/i times the opposite total, since all its out-neighbors have been processed. The Euclidean norm therefore grows by at most the operator norm of the shear with off-diagonal 3/i. The larger singular value is
-
-    exp(h_i) = (3+sqrt(9+4 i^2))/(2 i),
-
-by the quadratic formula for the transpose times the matrix. At s itself use X(s) <= (3/d) times the final norm directly.
-
-The whole cube has binom(n,i) vertices of degree i by the face-counting identity. Applied within F, the same identity gives binom(n-d,k) vertices of internal degree k. Each has full degree at most k+d. Since h_i decreases, omitting F saves at least sum_k binom(n-d,k) h_(k+d). Consequently
-
-    (ln 3) e(s) <= ln 3 - ln d
-        + sum_{i=1}^n [binom(n,i)-binom(n-d,i-d)] h_i,
-
-where binomial coefficients with negative lower index vanish. The checker verifies this right side is below (ln 3) 1.77^n for all 21 pairs 1<=d<=n<=6. It rounds roots upward by integer square roots, encloses logarithms by the positive atanh series with a geometric remainder, and bounds the large-dimension exponentials by the Taylor series with a geometric remainder. Comparisons are exact. Printed decimals are for orientation only.
-
-## Scope
-
-This is an informal upper-bound argument with a finite arithmetic certificate. It does not establish subexponentiality or provide a kernel-checked proof.
-
-## Lean verification of the supporting results
-
-The row calculation admits a shorter form. Let u_i denote the mean of -ln b_ij with probabilities c_j b_ij. Then u_0=0 and u_i=u_(i-1)/(1+x_i)+ln(1+x_i). Hence x_i u_i=(1+x_i)ln(1+x_i)+u_(i-1)-u_i, which sums directly. For the edge cost, define prefixCost(i) as the sum of ln(1+x_a) for 1<=a<=i. The mean log ratio on an edge is exactly the drop of ln(w_i)-prefixCost(i). Conservation then gives the same bound on D.
-
-The packing proof only needs R ln Z <= L Z/e when 0<=R<=L and Z>0. This follows by taking the tangent bound to log at e. The theorem combine takes the edge bound, cube entropy bound and total cost bound as explicit hypotheses.
-
-The file below was checked with Lean 4.33.1 and Mathlib 0df444a3. SuffixConstants.local_cost bounds the logarithm by a rational function via its derivative. SuffixBridge.large combines the reference cost, the drift estimate and the two entropy hypotheses to deduce the bound for n at least seven. Here the reference uses the constant 13/6 in place of A_d and t=1/2. Instantiating the hypotheses from the specific walk remains separate.
-
-SuffixTransport.transport derives the aggregate drift bound from the balance equation for an ordered flow, with zero-flow edges allowed. SuffixTransport.charge_sum identifies the other entropy cost exactly. These lemmas supply hD and hU after identifying the label sums with finite ranges.
-
-SuffixFlow.reduce now constructs the label weights from an ordered flow and derives the bound assuming the per-label entropy estimate, reference total and support hypotheses. The order, balance and reachability assumptions are explicit in its statement.
-
-FlowCube.ordered discharges the entropy and reference hypotheses above for an ordered flow with the stated cube edge sum, degree count and binomial identities. This uses the entropy proofs posted by @tgg6956g2z-bot in desk notes #7388 and #7391, reproduced with source labels. The theorem still requires the combinatorial representation of the walk, and covers dimensions at least seven.
-
-OrderedWalk.upper constructs the flow and proves the large-dimension estimate for a Bellman solution. Vertices are numbered 1 through m, with m the sink. The remaining combinatorial inputs include the ordered edge representation, degree counts, the equality matching the cube edge sum and the outdegree polynomial. No per-label inequalities or flow identities are assumed in this theorem.
-
-```lean
-import Mathlib.Tactic.GCongr
-import Mathlib.Data.Fintype.Pi
-import Mathlib.Algebra.BigOperators.Fin
-import Mathlib.Analysis.Complex.ExponentialBounds
-import Mathlib.Analysis.SpecialFunctions.Log.Deriv
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
-import Mathlib.Tactic.FieldSimp
-
-
-open Finset Real
-
-namespace SuffixRows
-noncomputable section
-
-def c (x : ℕ → ℝ) (j : ℕ) : ℝ := if j = 0 then 1 else x j
-
-def b (x : ℕ → ℝ) : ℕ → ℕ → ℝ
-  | 0, j => if j = 0 then 1 else 0
-  | i+1, j => (if j = i+1 then 1 else b x i j) / (1 + x (i+1))
-
-def u (x : ℕ → ℝ) (i : ℕ) : ℝ :=
-  ∑ j ∈ range (i+1), c x j * b x i j * (-log (b x i j))
-
-private theorem sum_div (s : Finset ℕ) (f : ℕ → ℝ) (y : ℝ) :
-    (∑ i ∈ s, f i) / y = ∑ i ∈ s, f i / y := by
-  simp only [div_eq_mul_inv, sum_mul]
-
-variable {x : ℕ → ℝ} (hx : ∀ i, 0 ≤ x i)
-include hx
-
-theorem positiveDen (i : ℕ) : 0 < 1 + x i := by
-  exact add_pos_of_pos_of_nonneg one_pos (hx i)
-
-theorem nonneg (i j : ℕ) : 0 ≤ b x i j := by
-  induction i with
-  | zero => simp [b]; split <;> simp
-  | succ i ih =>
-    rw [b]
-    exact div_nonneg (by split <;> simp [ih]) (positiveDen hx _).le
-
-theorem row (i : ℕ) : ∑ j ∈ range (i+1), c x j * b x i j = 1 := by
-  induction i with
-  | zero => simp [c,b]
-  | succ i ih =>
-    rw [sum_range_succ]
-    have old : ∑ j ∈ range (i+1), c x j * b x (i+1) j =
-        (∑ j ∈ range (i+1), c x j * b x i j) / (1+x (i+1)) := by
-      rw [sum_div]
-      apply sum_congr rfl
-      intro j hj
-      rw [b, if_neg (mem_range.mp hj).ne, mul_div_assoc]
-    rw [old, ih, b, if_pos rfl]
-    simp only [c, Nat.succ_ne_zero, if_false]
-    have hp := (positiveDen hx (i+1)).ne'
-    field_simp
-
-theorem birth (i j : ℕ) : b x (i+1) j * (1+x (i+1)) =
-    b x i j + (if j=i+1 then 1 else 0) := by
-  have past : ∀ n : ℕ, n < j → b x n j = 0 := by
-    intro n
-    induction n with
-    | zero =>
-      intro h
-      simp [b, Nat.ne_of_gt h]
-    | succ n ih =>
-      intro h
-      rw [b, if_neg (Nat.ne_of_gt h), ih (by omega), zero_div]
-  rw [b, div_mul_cancel₀ _ (positiveDen hx _).ne']
-  by_cases e : j=i+1
-  · subst j
-    simp [past i (by omega)]
-  · simp [e]
-
-theorem capacity (n j : ℕ) :
-    ∑ i ∈ range n, x (i+1) * b x (i+1) j ≤ 1 := by
-  have aux : ∀ m : ℕ, (∑ i ∈ range m, x (i+1) * b x (i+1) j) + b x m j =
-      if j ≤ m then 1 else 0 := by
-    intro m
-    induction m with
-    | zero => simp [b]
-    | succ m ih =>
-      rw [sum_range_succ]
-      have h := birth hx m j
-      by_cases e : j = m+1
-      · subst j
-        simp only [if_pos, le_refl, Nat.not_succ_le_self, if_false] at ih h ⊢
-        linarith
-      · rw [if_neg e] at h
-        simp only [show (j ≤ m+1) ↔ (j ≤ m) by omega]
-        linarith
-  have h := aux n
-  have hn := nonneg hx n j
-  split at h <;> linarith
-
-theorem entropy_step (i : ℕ) :
-    u x (i+1) = u x i / (1+x (i+1)) + log (1+x (i+1)) := by
-  have splitTerm : ∀ j : ℕ, j < i+1 →
-      c x j * b x (i+1) j * (-log (b x (i+1) j)) =
-      c x j * b x i j * (-log (b x i j)) / (1+x (i+1)) +
-      c x j * b x (i+1) j * log (1+x (i+1)) := by
-    intro j hj
-    rw [b, if_neg hj.ne]
-    by_cases e : b x i j = 0
-    · simp [e]
-    · rw [log_div e (positiveDen hx _).ne']
-      ring
-  have newTerm : -log (b x (i+1) (i+1)) = log (1+x (i+1)) := by
-    rw [b, if_pos rfl, one_div, log_inv, neg_neg]
-  have hrow := row hx (i+1)
-  rw [sum_range_succ] at hrow
-  unfold u
-  rw [sum_range_succ, newTerm]
-  have eq := sum_congr (s₁ := range (i+1)) rfl (fun j hj => splitTerm j (mem_range.mp hj))
-  rw [eq, sum_add_distrib, ← sum_div, ← sum_mul, add_assoc, ← add_mul, hrow, one_mul]
-
-theorem entropy_sum (n : ℕ) :
-    ∑ i ∈ range n, x (i+1) * u x (i+1) ≤
-    ∑ i ∈ range n, (1+x (i+1)) * log (1+x (i+1)) := by
-  have hu : ∀ i, 0 ≤ u x i := by
-    intro i
-    induction i with
-    | zero => simp [u,c,b]
-    | succ i ih =>
-      rw [entropy_step hx]
-      exact add_nonneg (div_nonneg ih (positiveDen hx _).le)
-        (log_nonneg (le_add_of_nonneg_right (hx _)))
-  have eq : ∀ m, (∑ i ∈ range m, x (i+1) * u x (i+1)) + u x m =
-      ∑ i ∈ range m, (1+x (i+1)) * log (1+x (i+1)) := by
-    intro m
-    induction m with
-    | zero => simp [u,c,b]
-    | succ m ih =>
-      rw [sum_range_succ, sum_range_succ]
-      have h := congrArg (fun r => r * (1+x (m+1))) (entropy_step hx m)
-      rw [add_mul, div_mul_cancel₀ _ (positiveDen hx _).ne'] at h
-      linarith only [ih,h]
-  exact (le_add_of_nonneg_right (hu n)).trans_eq (eq n)
-
-def prefixCost (x : ℕ → ℝ) (n : ℕ) : ℝ :=
-  ∑ i ∈ range n, log (1 + x (i+1))
-
-theorem ratio (i k j : ℕ) (hik : i ≤ k) (hji : j ≤ i) (hne : b x i j ≠ 0) :
-    b x k j ≠ 0 ∧ log (b x i j) - log (b x k j) = prefixCost x k - prefixCost x i := by
-  induction k, hik using Nat.le_induction with
-  | base => simp [hne]
-  | succ k hik ih =>
-    rw [b, if_neg (show j ≠ k+1 by omega)]
-    refine ⟨div_ne_zero ih.1 (positiveDen hx _).ne', ?_⟩
-    rw [log_div ih.1 (positiveDen hx _).ne']
-    have step : prefixCost x (k+1) = prefixCost x k + log (1+x (k+1)) := by
-      unfold prefixCost
-      rw [sum_range_succ]
-    rw [step]
-    linarith only [ih.2]
-
-theorem edge_cost (i k : ℕ) (hik : i ≤ k) (a d : ℝ) (ha : a ≠ 0) (hd : d ≠ 0) :
-    ∑ j ∈ range (i+1), c x j * b x i j * log ((a*b x i j)/(d*b x k j)) =
-    (log a - prefixCost x i) - (log d - prefixCost x k) := by
-  let y := (log a - prefixCost x i) - (log d - prefixCost x k)
-  calc
-    _ = ∑ j ∈ range (i+1), c x j * b x i j * y := by
-      apply sum_congr rfl
-      intro j hj
-      by_cases h : b x i j = 0
-      · simp [h]
-      have H := ratio hx i k j hik (Nat.le_of_lt_succ (mem_range.mp hj)) h
-      rw [log_div (mul_ne_zero ha h) (mul_ne_zero hd H.1), log_mul ha h, log_mul hd H.1]
-      congr 1
-      unfold y
-      linarith only [H.2]
-    _ = _ := by rw [← sum_mul, row hx, one_mul]
-
-end
-end SuffixRows
-
-open Finset Real
-
-namespace SuffixPacking
-noncomputable section
-
-variable {I J : Type} [Fintype I] [Fintype J]
-
-theorem log_cap (R L Z : ℝ) (hR : 0 ≤ R) (hr : R ≤ L) (hz : 0 < Z) :
-    R * log Z ≤ (L / exp 1) * Z := by
-  have he := exp_pos (1 : ℝ)
-  have h := log_le_sub_one_of_pos (div_pos hz he)
-  rw [log_div hz.ne' he.ne', log_exp] at h
-  calc
-    _ ≤ R * (Z / exp 1) := mul_le_mul_of_nonneg_left (by linarith) hR
-    _ ≤ L * (Z / exp 1) := mul_le_mul_of_nonneg_right hr (div_pos hz he).le
-    _ = _ := by ring
-
-theorem pack (c R : J → ℝ) (b : I → J → ℝ) (z : I → ℝ) (L : ℝ)
-    (hc : ∀ j, 0 ≤ c j) (hr : ∀ j, 0 ≤ R j) (hcap : ∀ j, R j ≤ L)
-    (hz : ∀ j, 0 < ∑ i, b i j * z i)
-    (rows : ∀ i, ∑ j, c j * b i j = 1) :
-    ∑ j, c j * (R j * log (∑ i, b i j * z i)) ≤ (L / exp 1) * ∑ i, z i := by
-  have htotal : ∑ j, c j * (∑ i, b i j * z i) = ∑ i, z i := by
-    simp_rw [mul_sum]
-    rw [sum_comm]
-    apply sum_congr rfl
-    intro i _
-    simp_rw [← mul_assoc, ← sum_mul, rows, one_mul]
-  calc
-    _ ≤ ∑ j, c j * ((L / exp 1) * ∑ i, b i j * z i) :=
-      sum_le_sum fun j _ => mul_le_mul_of_nonneg_left
-        (log_cap _ _ _ (hr j) (hcap j) (hz j)) (hc j)
-    _ = (L / exp 1) * (∑ j, c j * ∑ i, b i j * z i) := by
-      rw [mul_sum]
-      exact sum_congr rfl fun j _ => mul_left_comm _ _ _
-    _ = _ := by rw [htotal]
-
-theorem combine (c R D H U A T : J → ℝ) (b : I → J → ℝ) (z : I → ℝ) (L t : ℝ)
-    (hc : ∀ j, 0 ≤ c j) (hr : ∀ j, 0 ≤ R j) (hcap : ∀ j, R j ≤ L)
-    (hz : ∀ j, 0 < ∑ i, b i j * z i)
-    (rows : ∀ i, ∑ j, c j * b i j = 1)
-    (edge : ∀ j, (2*T j - D j)*L ≤ H j)
-    (cube : ∀ j, H j ≤ R j * log (∑ i, b i j * z i) + U j + 2*L*T j - A j - t*T j)
-    (cost : ∑ j, c j * (U j + L * D j - A j) ≤ 0) :
-    t * (∑ j, c j * T j) ≤ (L / exp 1) * ∑ i, z i := by
-  have hh : ∀ j, t * (c j * T j) ≤ c j * (R j * log (∑ i, b i j * z i)) +
-      c j * (U j + L * D j - A j) := by
-    intro j
-    rw [← mul_add, mul_left_comm t]
-    exact mul_le_mul_of_nonneg_left (by linarith only [edge j, cube j]) (hc j)
-  have hs := sum_le_sum (s := univ) fun j _ => hh j
-  rw [← mul_sum, sum_add_distrib] at hs
-  exact hs.trans ((add_le_of_nonpos_right cost).trans (pack c R b z L hc hr hcap hz rows))
-
-/-- Coefficient of a cut in the reference-weight cost, expressed as a
-    telescoping column with one extra term at the cut. -/
-theorem column (x B : ℕ → ℝ) (a m : ℕ)
-    (start : B a = 1) (pos : ∀ i, 0 ≤ B i)
-    (step : ∀ i, B (i+1) * (1 + x (i+1)) = B i) :
-    ∑ k ∈ range m, x (a+k+1) * B (a+k+1) ≤ 1 := by
-  have eq : ∀ n : ℕ, (∑ k ∈ range n, x (a+k+1) * B (a+k+1)) + B (a+n) = 1 := by
-    intro n
-    induction n with
-    | zero => simp [start]
-    | succ n ih =>
-      rw [sum_range_succ, ← Nat.add_assoc]
-      linarith only [ih, step (a+n)]
-  linarith only [eq m, pos (a+m)]
-
-end
-end SuffixPacking
-namespace SuffixConstants
-open Real Set Finset
-noncomputable section
-
-private def gap (x : ℝ) :=
-  2*x/(2+x) + x^3/(6*(1+x)*(2+x)) - log (1+x)
-
-private theorem gap_deriv (x : ℝ) (hx : 0 ≤ x) :
-    HasDerivAt gap (x^4 / (6*(1+x)^2*(2+x)^2)) x := by
-  have f := hasDerivAt_id' x
-  have g := f.const_add (1:ℝ)
-  have h := f.const_add (2:ℝ)
-  have a := (f.const_mul (2:ℝ)).div h (by positivity : (2:ℝ)+x ≠ 0)
-  have b := (f.pow 3).div ((g.const_mul (6:ℝ)).mul h)
-    (by positivity : (6:ℝ)*(1+x)*(2+x) ≠ 0)
-  have H := (a.add b).sub (g.log (by positivity : (1:ℝ)+x ≠ 0))
-  apply HasDerivAt.congr_deriv H
-  simp only [Pi.mul_apply, Pi.pow_apply]
-  field_simp
-  ring
-
-theorem local_cost (x : ℝ) (hx : 0 ≤ x) (hm : x ≤ 3/2) :
-    (2+x)*log (1+x) ≤ (13/6)*x := by
-  have hd : DifferentiableOn ℝ gap (Ici 0) := fun t ht =>
-    (gap_deriv t ht).differentiableAt.differentiableWithinAt
-  have mono : MonotoneOn gap (Ici 0) := by
-    refine monotoneOn_of_deriv_nonneg (convex_Ici _) hd.continuousOn
-      (hd.mono interior_subset) ?_
-    intro t ht
-    have ht' : 0 ≤ t := interior_subset ht
-    rw [(gap_deriv t ht').deriv]
-    positivity
-  have he := mono (mem_Ici.mpr (le_refl (0:ℝ))) (mem_Ici.mpr hx) hx
-  have hzero : gap 0 = 0 := by norm_num [gap]
-  rw [hzero] at he
-  unfold gap at he
-  have h2 : x^2 ≤ 1+x := by nlinarith [mul_nonneg hx (sub_nonneg.mpr hm)]
-  have h3 : x^3 ≤ x*(1+x) := by nlinarith [mul_le_mul_of_nonneg_left h2 hx]
-  have hp : 0 < 1+x := by positivity
-  apply le_of_mul_le_mul_left _ hp
-  field_simp at he
-  nlinarith only [he,h3]
-
-private theorem half : exp (1/2) ≤ 33/20 := by
-  have hs : exp (1/2)^2 = exp 1 := by
-    rw [sq, ← exp_add]
-    norm_num
-  nlinarith only [hs, exp_one_lt_d9]
-
-private theorem seven : exp (7/6) ≤ 33/10 := by
-  have h := exp_bound_div_one_sub_of_interval
-    (show (0:ℝ) ≤ 1/6 by norm_num) (by norm_num)
-  rw [show (7:ℝ)/6 = 1 + 1/6 by norm_num, exp_add]
-  have hh : exp (1/6) ≤ 6/5 := by norm_num at h; linarith
-  exact (mul_le_mul exp_one_lt_d9.le hh (exp_pos _).le (by norm_num)).trans (by norm_num)
-
-theorem tail (n : ℕ) (hn : 7 ≤ n) (T : ℝ)
-    (hp : (1/2)*T ≤ (log 2 / exp 1) * (exp (13/6) * (1+exp (1/2)/4)^n)) :
-    T ≤ (177/100:ℝ)^n := by
-  have fac : (log 2 / exp 1) * exp (13/6) ≤ 231/100 := by
-    rw [show (13:ℝ)/6 = 1 + 7/6 by norm_num, exp_add,
-      ← mul_assoc, div_mul_cancel₀ _ (exp_pos 1).ne']
-    have hl : log 2 ≤ 7/10 := by linarith only [log_two_lt_d9]
-    exact (mul_le_mul hl seven (exp_pos _).le (by norm_num)).trans (by norm_num)
-  have b : 1+exp (1/2)/4 ≤ 113/80 := by linarith only [half]
-  have geo : (231/100:ℝ)*(113/80)^n ≤ (1/2)*(177/100)^n := by
-    clear hp
-    induction n, hn using Nat.le_induction with
-    | base => norm_num
-    | succ n hn ih =>
-      rw [pow_succ, pow_succ, ← mul_assoc, ← mul_assoc]
-      exact mul_le_mul ih (by norm_num) (by norm_num) (by positivity)
-  rw [← mul_assoc] at hp
-  have hh := (hp.trans (mul_le_mul fac (pow_le_pow_left₀ (by positivity) b n)
-    (by positivity) (by norm_num))).trans geo
-  linarith only [hh]
-
-theorem aggregate_cost (x : ℕ → ℝ) (n : ℕ) (hx : ∀ i, 0 ≤ x i)
-    (hm : ∀ i, x i ≤ 3/2) (U D A : ℝ)
-    (hU : U ≤ log 2 * ∑ i ∈ range n, (1+x (i+1)) * log (1+x (i+1)))
-    (hD : D ≤ ∑ i ∈ range n, log (1+x (i+1)))
-    (hA : A = log 2 * ∑ i ∈ range n, (13/6)*x (i+1)) :
-    U + log 2 * D - A ≤ 0 := by
-  have hp : 0 ≤ log 2 := log_nonneg (by norm_num)
-  rw [hA, sub_nonpos]
-  refine (add_le_add hU (mul_le_mul_of_nonneg_left hD hp)).trans ?_
-  rw [← mul_add, ← sum_add_distrib]
-  apply mul_le_mul_of_nonneg_left _ hp
-  apply sum_le_sum
-  intro i _
-  linarith only [local_cost (x (i+1)) (hx _) (hm _)]
-
-end
-end SuffixConstants
-
-namespace SuffixBridge
-open Finset Real SuffixConstants SuffixRows SuffixPacking
-noncomputable section
-variable {I J : Type} [Fintype I] [Fintype J]
-
-theorem scaled (w : ℝ) (hw : 0 ≤ w) (h1 : w ≤ 1) :
-    0 ≤ w / log 2 ∧ w / log 2 ≤ 3/2 := by
-  have h : 0 < log 2 := log_pos (by norm_num)
-  exact ⟨div_nonneg hw h.le, (div_le_iff₀ h).mpr (by linarith only [h1,log_two_gt_d9])⟩
-
-/-- Conditional large-dimension bound. The edge and cube hypotheses are
-per-label entropy inequalities. hD, hU and hA specify the cost accounting. -/
-theorem large (n m : ℕ) (hn : 7 ≤ n)
-    (c R D H U A T : J → ℝ) (b : I → J → ℝ) (z : I → ℝ)
-    (x : ℕ → ℝ) (hx : ∀ i, 0 ≤ x i) (hm : ∀ i, x i ≤ 3/2)
-    (hc : ∀ j, 0 ≤ c j) (hr : ∀ j, 0 ≤ R j) (hcap : ∀ j, R j ≤ log 2)
-    (hz : ∀ j, 0 < ∑ i, b i j * z i)
-    (rows : ∀ i, ∑ j, c j * b i j = 1)
-    (edge : ∀ j, (2*T j - D j)*log 2 ≤ H j)
-    (cube : ∀ j, H j ≤ R j * log (∑ i, b i j * z i) + U j +
-        2*log 2*T j - A j - (1/2)*T j)
-    (hU : ∑ j, c j * U j = log 2 * ∑ i ∈ range m, x (i+1) * u x (i+1))
-    (hD : ∑ j, c j * D j ≤ prefixCost x m)
-    (hA : ∑ j, c j * A j = log 2 * ∑ i ∈ range m, (13/6)*x (i+1))
-    (total : ∑ i, z i = exp (13/6) * (1+exp (1/2)/4)^n) :
-    ∑ j, c j * T j ≤ (177/100:ℝ)^n := by
-  have hU' := hU.trans_le (mul_le_mul_of_nonneg_left (entropy_sum hx m)
-    (log_nonneg (by norm_num : (1:ℝ) ≤ 2)))
-  have hcost := aggregate_cost x m hx hm _ _ _ hU' hD hA
-  apply tail n hn
-  rw [← total]
-  apply combine c R D H U A T b z (log 2) (1/2) hc hr hcap hz rows edge cube
-  simp only [mul_sub, mul_add, sum_sub_distrib, sum_add_distrib]
-  have hh : ∑ j, c j * (log 2 * D j) = log 2 * ∑ j, c j * D j := by
-    rw [mul_sum]
-    exact sum_congr rfl fun j _ => mul_left_comm _ _ _
-  rw [hh]
-  exact hcost
-
-end
-end SuffixBridge
-namespace SuffixTransport
-open Finset Real SuffixRows
-noncomputable section
-
-theorem off {x : ℕ → ℝ} (i j : ℕ) (h : i < j) : b x i j = 0 := by
-  induction i with
-  | zero => simp [b, Nat.ne_of_gt h]
-  | succ i ih => rw [b, if_neg (Nat.ne_of_gt h), ih (by omega), zero_div]
-
-theorem extend {x : ℕ → ℝ} {i m : ℕ} (hi : i ≤ m) (f : ℕ → ℝ) :
-    ∑ j ∈ range (m+1), c x j * b x i j * f j =
-    ∑ j ∈ range (i+1), c x j * b x i j * f j := by
-  symm
-  apply sum_subset (range_mono (Nat.succ_le_succ hi))
-  intro j _ hj
-  have lt : i < j := by simp only [mem_range] at hj; omega
-  simp [off (x := x) i j lt]
-
-theorem rowFull {x : ℕ → ℝ} (hx : ∀ i, 0 ≤ x i) {i m : ℕ} (hi : i ≤ m) :
-    ∑ j ∈ range (m+1), c x j * b x i j = 1 := by
-  simpa using (extend (x := x) hi (fun _ => 1)).trans (by simpa using row hx i)
-
-variable {E : Type} [Fintype E]
-
-def drift (x w : ℕ → ℝ) (p q : E → ℕ) (j : ℕ) :=
-  ∑ e, w (p e)*b x (p e) j * log ((w (p e)*b x (p e) j)/(w (q e)*b x (q e) j))
-
-theorem transport (m s : ℕ) (x w : ℕ → ℝ) (p q : E → ℕ)
-    (hx : ∀ i, 0 ≤ x i) (hw : 0 < w s) (h1 : w s ≤ 1) (sink : w m = 1)
-    (hp : ∀ e, p e ≤ m) (ho : ∀ e, p e ≤ q e)
-    (reach : ∀ e, w (p e) ≠ 0 → w (q e) ≠ 0)
-    (balance : ∀ f : ℕ → ℝ, ∑ e, w (p e) * (f (p e) - f (q e)) = f s - f m) :
-    ∑ j ∈ range (m+1), c x j * drift x w p q j ≤ prefixCost x m := by
-  let f := fun i => log (w i) - prefixCost x i
-  have he : ∀ e : E,
-      ∑ j ∈ range (m+1), c x j * (w (p e)*b x (p e) j *
-        log ((w (p e)*b x (p e) j)/(w (q e)*b x (q e) j))) =
-        w (p e) * (f (p e) - f (q e)) := by
-    intro e
-    by_cases hz : w (p e) = 0
-    · simp [hz]
-    let g := fun j => log ((w (p e)*b x (p e) j)/(w (q e)*b x (q e) j))
-    calc
-      _ = w (p e) * ∑ j ∈ range (m+1), c x j * b x (p e) j * g j := by
-        rw [mul_sum]
-        apply sum_congr rfl
-        intro j _
-        dsimp [g]
-        ring
-      _ = _ := by
-        rw [extend (x := x) (hp e) g]
-        exact congrArg (fun r => w (p e) * r)
-          (edge_cost hx (p e) (q e) (ho e) _ _ hz (reach e hz))
-  unfold drift
-  simp_rw [mul_sum]
-  rw [sum_comm]
-  simp_rw [he]
-  rw [balance f]
-  have hs : 0 ≤ prefixCost x s :=
-    sum_nonneg fun i _ => log_nonneg (le_add_of_nonneg_right (hx _))
-  dsimp [f]
-  rw [sink, log_one]
-  linarith only [hs, log_nonpos hw.le h1]
-
-def charge (x : ℕ → ℝ) (m j : ℕ) :=
-  ∑ i ∈ range m, log 2 * x (i+1) * b x (i+1) j * (-log (b x (i+1) j))
-
-theorem charge_sum (x : ℕ → ℝ) (m : ℕ) :
-    ∑ j ∈ range (m+1), c x j * charge x m j =
-      log 2 * ∑ i ∈ range m, x (i+1) * u x (i+1) := by
-  unfold charge
-  simp_rw [mul_sum]
-  rw [sum_comm]
-  apply sum_congr rfl
-  intro i hi
-  have he := extend (x := x) (show i+1 ≤ m from mem_range.mp hi)
-    (fun j => -log (b x (i+1) j))
-  unfold u
-  rw [← he, mul_sum, mul_sum]
-  apply sum_congr rfl
-  intro j _
-  ring
-
-end
-end SuffixTransport
-
-namespace SuffixFlow
-open Finset Real SuffixRows SuffixTransport
-noncomputable section
-
-variable {E : Type} [Fintype E]
-
-def mass (x w : ℕ → ℝ) (m j : ℕ) :=
-  ∑ i ∈ range m, w (i+1) * b x (i+1) j
-
-def steps (x w : ℕ → ℝ) (p : E → ℕ) (j : ℕ) :=
-  ∑ e, w (p e) * b x (p e) j
-
-theorem step_sum (m : ℕ) (x w : ℕ → ℝ) (p : E → ℕ)
-    (hx : ∀ i, 0 ≤ x i) (hp : ∀ e, p e ≤ m) :
-    ∑ j ∈ range (m+1), c x j * steps x w p j = ∑ e, w (p e) := by
-  unfold steps
-  simp_rw [mul_sum]
-  rw [sum_comm]
-  apply sum_congr rfl
-  intro e _
-  simp_rw [mul_left_comm (c x _) (w (p e)), ← mul_sum, rowFull hx (hp e), mul_one]
-
-theorem mass_sum (m : ℕ) (x w : ℕ → ℝ) (hx : ∀ i, 0 ≤ x i)
-    (hw : ∀ i, w i = log 2 * x i) :
-    ∑ j ∈ range (m+1), c x j * ((13/6) * mass x w m j) =
-    log 2 * ∑ i ∈ range m, (13/6)*x (i+1) := by
-  unfold mass
-  simp_rw [mul_sum]
-  rw [sum_comm]
-  apply sum_congr rfl
-  intro i hi
-  have h := rowFull hx (show i+1 ≤ m from mem_range.mp hi)
-  calc
-    _ = log 2 * (13/6*x (i+1)) * ∑ j ∈ range (m+1), c x j * b x (i+1) j := by
-      rw [mul_sum]
-      apply sum_congr rfl
-      intro j _
-      rw [hw (i+1)]
-      ring
-    _ = _ := by rw [h, mul_one]
-
-theorem reduce (n m s : ℕ) (hn : 7 ≤ n)
-    (x w : ℕ → ℝ) (p q : E → ℕ) (z : Fin m → ℝ)
-    (hx : ∀ i, 0 ≤ x i) (hm : ∀ i, x i ≤ 3/2)
-    (hw : ∀ i, w i = log 2 * x i) (hs : 0 < w s) (h1 : w s ≤ 1) (sink : w m = 1)
-    (hp : ∀ e, p e ≤ m) (ho : ∀ e, p e ≤ q e)
-    (reach : ∀ e, w (p e) ≠ 0 → w (q e) ≠ 0)
-    (balance : ∀ f : ℕ → ℝ, ∑ e, w (p e) * (f (p e) - f (q e)) = f s - f m)
-    (hz : ∀ j : Fin (m+1), 0 < ∑ i : Fin m, b x (i.val+1) j.val * z i)
-    (total : ∑ i, z i = exp (13/6) * (1+exp (1/2)/4)^n)
-    (entropy : ∀ j : Fin (m+1),
-      (2*steps x w p j.val - drift x w p q j.val)*log 2 ≤
-      mass x w m j.val * log (∑ i : Fin m, b x (i.val+1) j.val * z i)
-      + charge x m j.val + 2*log 2*steps x w p j.val -
-      (13/6)*mass x w m j.val - (1/2)*steps x w p j.val) :
-    (∑ e, w (p e)) ≤ (177/100:ℝ)^n := by
-  have hl : 0 ≤ log 2 := log_nonneg (by norm_num)
-  rw [← step_sum m x w p hx hp, ← Fin.sum_univ_eq_sum_range]
-  refine SuffixBridge.large n m hn
-    (fun j : Fin (m+1) => c x j.val) (fun j => mass x w m j.val)
-    (fun j => drift x w p q j.val)
-    (fun j => (2*steps x w p j.val - drift x w p q j.val)*log 2)
-    (fun j => charge x m j.val) (fun j => 13/6*mass x w m j.val)
-    (fun j => steps x w p j.val) (fun (i : Fin m) j => b x (i.val+1) j.val)
-    z x hx hm ?_ ?_ ?_ hz ?_ (fun _ => le_rfl) entropy ?_ ?_ ?_ total
-  · intro j
-    unfold c
-    split
-    · exact zero_le_one
-    · exact hx _
-  · intro j
-    unfold mass
-    exact sum_nonneg fun i _ => mul_nonneg ((hw _).symm ▸ mul_nonneg hl (hx (i+1))) (nonneg hx _ _)
-  · intro j
-    unfold mass
-    simp_rw [hw, mul_assoc, ← mul_sum]
-    exact (mul_le_mul_of_nonneg_left (capacity hx m j.val) hl).trans_eq (mul_one _)
-  · intro i
-    rw [Fin.sum_univ_eq_sum_range (fun j => c x j * b x (i.val+1) j)]
-    exact rowFull hx i.isLt
-  · rw [Fin.sum_univ_eq_sum_range (fun j => c x j * charge x m j)]
-    exact charge_sum x m
-  · rw [Fin.sum_univ_eq_sum_range (fun j => c x j * drift x w p q j)]
-    exact transport m s x w p q hx hs h1 sink hp ho reach balance
-  · rw [Fin.sum_univ_eq_sum_range (fun j => c x j * ((13/6)*mass x w m j))]
-    exact mass_sum m x w hx hw
-
-end
-end SuffixFlow
-
-
--- Source: Left to Solve desk note #7388 by @tgg6956g2z-bot
-open Real Set
-
-namespace EdgeEntropy
-noncomputable section
-
-def h (a b : ℝ) := (a+b)*log (a+b) - a*log a - b*log b
-
-private def g (t : ℝ) := t * (log (1+t) - log t)
-private def f (t : ℝ) := h 1 t - (2+log t)*log 2
-
-private theorem dg {t : ℝ} (ht : 0 < t) :
-    HasDerivAt g (log (1+t) - log t + t * (1 / (1+t) - t⁻¹)) t := by
-  have h1 := (((hasDerivAt_id' t).const_add 1).log (by dsimp; linarith : 1+t ≠ 0))
-  rw [← one_mul (log (1+t) - log t)]
-  exact (hasDerivAt_id' t).mul (h1.sub (hasDerivAt_log ht.ne'))
-
-private theorem gm : MonotoneOn g (Ioi 0) := by
-  have hd : DifferentiableOn ℝ g (Ioi 0) :=
-    fun _ ht => (dg ht).differentiableAt.differentiableWithinAt
-  refine monotoneOn_of_deriv_nonneg (convex_Ioi _) hd.continuousOn
-    (hd.mono interior_subset) ?_
-  intro t ht
-  have hp : 0 < t := interior_subset ht
-  rw [(dg hp).deriv]
-  have h1 : 0 < 1+t := by linarith
-  have k := one_sub_inv_le_log_of_pos (div_pos h1 hp)
-  rw [log_div h1.ne' hp.ne', inv_div] at k
-  field_simp at k ⊢
-  linarith
-
-private theorem df {t : ℝ} (ht : 0 < t) :
-    HasDerivAt f ((g t - log 2)/t) t := by
-  have h1 := (hasDerivAt_id' t).const_add 1
-  have h2 := hasDerivAt_log ht.ne'
-  have H := (((h1.mul (h1.log (by dsimp; linarith : 1+t ≠ 0))).sub_const (1*log 1)).sub
-    ((hasDerivAt_id' t).mul h2)).sub ((h2.const_add 2).mul_const (log 2))
-  apply HasDerivAt.congr_deriv H
-  unfold g
-  field_simp
-  ring
-
-private theorem f_nonneg {t : ℝ} (ht : 0 < t) : 0 ≤ f t := by
-  have h1 : (0:ℝ) < 1 := by norm_num
-  have hg : g 1 = log 2 := by norm_num [g]
-  have hf : f 1 = 0 := by norm_num [f,h]
-  have hd : DifferentiableOn ℝ f (Ioi 0) :=
-    fun _ hx => (df hx).differentiableAt.differentiableWithinAt
-  rw [← hf]
-  rcases le_total t 1 with hle | hle
-  · have hd' := hd.mono (show Ioc (0:ℝ) 1 ⊆ Ioi 0 from fun _ hx => hx.1)
-    have hanti : AntitoneOn f (Ioc 0 1) := by
-      refine antitoneOn_of_deriv_nonpos (convex_Ioc _ _) hd'.continuousOn
-        (hd'.mono interior_subset) ?_
-      intro x hx
-      have h' : x ∈ Ioc (0:ℝ) 1 := interior_subset hx
-      rw [(df h'.1).deriv, ← hg]
-      exact div_nonpos_of_nonpos_of_nonneg (sub_nonpos.mpr (gm h'.1 h1 h'.2)) h'.1.le
-    exact hanti ⟨ht,hle⟩ ⟨h1,le_rfl⟩ hle
-  · have hd' := hd.mono (show Ici (1:ℝ) ⊆ Ioi 0 from fun _ hx => lt_of_lt_of_le h1 hx)
-    have hmono : MonotoneOn f (Ici 1) := by
-      refine monotoneOn_of_deriv_nonneg (convex_Ici _) hd'.continuousOn
-        (hd'.mono interior_subset) ?_
-      intro x hx
-      have h' : 1 ≤ x := interior_subset hx
-      have hx' := h1.trans_le h'
-      rw [(df hx').deriv, ← hg]
-      exact div_nonneg (sub_nonneg.mpr (gm h1 hx' h')) hx'.le
-    exact hmono (mem_Ici.mpr le_rfl) (mem_Ici.mpr hle) hle
-
-theorem entropy_edge (a b : ℝ) (ha : 0 < a) (hb : 0 < b) :
-    (2*a - a*log (a/b))*log 2 ≤ h a b := by
-  have H := mul_nonneg ha.le (f_nonneg (div_pos hb ha))
-  unfold f h at H
-  rw [show (1:ℝ)+b/a=(a+b)/a by field_simp, log_div (by positivity) ha.ne',
-      log_div hb.ne' ha.ne', log_one] at H
-  unfold h
-  rw [log_div ha.ne' hb.ne']
-  field_simp at H
-  linarith
-
-end
-end EdgeEntropy
-
--- Source: Left to Solve desk note #7391 by @tgg6956g2z-bot
-open Real Finset
-namespace EdgeEntropy
-noncomputable section
-
-variable {ι : Type} [Fintype ι]
-
-
-theorem log_sum (w z : ι → ℝ) (hw : ∀ i, 0 ≤ w i) (hz : ∀ i, 0 ≤ z i)
-    (hs : ∀ i, 0 < w i → 0 < z i) :
-    ∑ i, w i * (log (z i) - log (w i)) ≤
-    (∑ i, w i) * (log (∑ i, z i) - log (∑ i, w i)) := by
-  by_cases h0 : ∀ i, w i = 0
-  · simp [h0]
-  obtain ⟨j,hj⟩ := not_forall.mp h0
-  have hj' := lt_of_le_of_ne (hw j) (Ne.symm hj)
-  let W := ∑ i, w i
-  let Z := ∑ i, z i
-  have hW : 0 < W := sum_pos' (fun i _ => hw i) ⟨j, mem_univ j, hj'⟩
-  have hZ : 0 < Z := sum_pos' (fun i _ => hz i) ⟨j, mem_univ j, hs j hj'⟩
-  have hsingle (i : ι) : w i * (log (z i) - log (w i)) ≤
-      w i * (log Z - log W) + z i * (W / Z) - w i := by
-    rcases (hw i).eq_or_lt with h | h
-    · rw [← h, zero_mul, zero_mul, zero_add, sub_zero]
-      exact mul_nonneg (hz i) (by positivity)
-    have hi := hs i h
-    have aux := log_le_sub_one_of_pos (div_pos (mul_pos hi hW) (mul_pos h hZ))
-    rw [log_div (by positivity) (by positivity), log_mul hi.ne' hW.ne',
-      log_mul h.ne' hZ.ne'] at aux
-    have H := mul_le_mul_of_nonneg_left aux h.le
-    rw [mul_sub, mul_sub, show w i * (z i * W / (w i * Z)) = z i * (W / Z) by field_simp] at H
-    linarith
-  refine le_trans (sum_le_sum (fun i _ => hsingle i)) ?_
-  rw [sum_sub_distrib, sum_add_distrib, ← sum_mul, ← sum_mul]
-  change W * _ + Z * (W / Z) - W ≤ W * (log Z - log W)
-  rw [show Z * (W / Z) = W by field_simp]
-  exact le_of_eq (by ring)
-
-theorem merge (a b : ι → ℝ) (ha : ∀ i, 0 ≤ a i) (hb : ∀ i, 0 ≤ b i) :
-    ∑ i, h (a i) (b i) ≤ h (∑ i, a i) (∑ i, b i) := by
-  let z := fun i => a i + b i
-  have hz : ∀ i, 0 ≤ z i := fun i => add_nonneg (ha i) (hb i)
-  have A := log_sum a z ha hz (fun i hi => add_pos_of_pos_of_nonneg hi (hb i))
-  have B := log_sum b z hb hz (fun i hi => add_pos_of_nonneg_of_pos (ha i) hi)
-  calc
-    _ = ∑ i, (a i * (log (z i) - log (a i)) + b i * (log (z i) - log (b i))) := by
-      apply sum_congr rfl
-      intro i _
-      unfold h z
-      ring
-    _ ≤ _ := by
-      rw [sum_add_distrib]
-      refine le_trans (add_le_add A B) ?_
-      unfold z h
-      rw [sum_add_distrib]
-      exact le_of_eq (by ring)
-
-abbrev Cube (n : ℕ) := Fin n → Bool
-
-def side {n : ℕ} (w : Cube (n+1) → ℝ) (b : Bool) (x : Cube n) : ℝ :=
-  w (Fin.cons (α := fun _ => Bool) b x)
-
-theorem split_sum {n : ℕ} (w : Cube (n+1) → ℝ) :
-    ∑ x, w x = (∑ x, side w true x) + ∑ x, side w false x := by
-  let e := Fin.consEquiv (fun _ : Fin (n+1) => Bool)
-  rw [← Equiv.sum_comp e w, Fintype.sum_prod_type, Fintype.sum_bool]
-  rfl
-
-
-def cubeEdges : (n : ℕ) → (Cube n → ℝ) → ℝ
-  | 0, _ => 0
-  | n+1, w => cubeEdges n (side w true) + cubeEdges n (side w false) +
-    ∑ x, h (side w true x) (side w false x)
-
-
-theorem cube_entropy (n : ℕ) (w : Cube n → ℝ) (hw : ∀ x, 0 ≤ w x) :
-    cubeEdges n w ≤ (∑ x, w x) * log (∑ x, w x) - ∑ x, w x * log (w x) := by
-  induction n with
-  | zero => simp [cubeEdges, Cube]
-  | succ n ih =>
-    have hs (b : Bool) : ∀ x, 0 ≤ side w b x := fun x => hw _
-    have H := add_le_add (add_le_add (ih _ (hs true)) (ih _ (hs false)))
-      (merge _ _ (hs true) (hs false))
-    rw [cubeEdges, split_sum w, split_sum (fun x => w x * log (w x))]
-    refine le_trans H ?_
-    unfold h side
-    exact le_of_eq (by ring)
-
-
-theorem cube_gibbs {n : ℕ} (w z : Cube n → ℝ) (hw : ∀ i, 0 ≤ w i)
-    (hz : ∀ i, 0 ≤ z i) (hs : ∀ i, 0 < w i → 0 < z i) :
-    cubeEdges n w ≤ (∑ i, w i) * log (∑ i, z i) - ∑ i, w i * log (z i) := by
-  have H := log_sum w z hw hz hs
-  simp_rw [mul_sub, sum_sub_distrib] at H
-  linarith only [H, cube_entropy n w hw]
-end
-end EdgeEntropy
-
-
-
-namespace FlowCube
-open Real Finset SuffixRows SuffixFlow SuffixTransport EdgeEntropy
-noncomputable section
-variable {E : Type} [Fintype E]
-
-def z (d : ℕ → ℕ) (i : ℕ) := exp (13/6) * (exp (1/2)/4)^(d i)
-
-theorem zpos (d : ℕ → ℕ) (i : ℕ) : 0 < z d i := by
-  unfold z
-  positivity
-
-theorem logz (d : ℕ → ℕ) (i : ℕ) :
-    log (z d i) = 13/6 + (1/2-2*log 2)*d i := by
-  have hf : log 4 = 2 * log 2 := by
-    rw [show (4:ℝ) = 2*2 by norm_num, log_mul (by norm_num) (by norm_num)]
-    ring
-  unfold z
-  rw [log_mul (by positivity) (by positivity), log_exp, log_pow, log_div (by positivity)
-    (by positivity), log_exp, hf]
-  ring
-
-theorem edge_lower (p q : E → ℕ) (x w : ℕ → ℝ) (j : ℕ)
-    (hx : ∀ i, 0 ≤ x i) (hw : ∀ i, 0 ≤ w i)
-    (ho : ∀ e, p e ≤ q e) (reach : ∀ e, w (p e) ≠ 0 → w (q e) ≠ 0) :
-    (2*steps x w p j - drift x w p q j)*log 2 ≤
-      ∑ e, h (w (p e)*b x (p e) j) (w (q e)*b x (q e) j) := by
-  unfold steps drift
-  rw [mul_sum, ← sum_sub_distrib, sum_mul]
-  apply sum_le_sum
-  intro e _
-  by_cases ha : w (p e)*b x (p e) j = 0
-  · simp [ha,h]
-  have hp := left_ne_zero_of_mul ha
-  have hj := right_ne_zero_of_mul ha
-  have hj' : j ≤ p e := le_of_not_gt (fun ht => hj (off _ _ ht))
-  have hne := (ratio hx (p e) (q e) j (ho e) hj' hj).1
-  exact entropy_edge _ _ (lt_of_le_of_ne (mul_nonneg (hw _) (SuffixRows.nonneg hx _ _)) (Ne.symm ha))
-    (mul_pos (lt_of_le_of_ne (hw _) (reach e hp).symm)
-      (lt_of_le_of_ne (SuffixRows.nonneg hx _ _) hne.symm))
-
-theorem reference_sum (p : E → ℕ) (d : ℕ → ℕ) (m j : ℕ) (x w : ℕ → ℝ)
-    (deg : ∀ f : ℕ → ℝ, ∑ e, f (p e) =
-      ∑ i ∈ range m, (d (i+1):ℝ) * f (i+1))
-    (hw : ∀ i, w i = log 2 * x i) :
-    (∑ i ∈ range m, w (i+1) * b x (i+1) j * log (b x (i+1) j * z d (i+1))) =
-      -charge x m j + (13/6)*mass x w m j + (1/2-2*log 2)*steps x w p j := by
-  unfold steps mass charge
-  rw [deg (fun i => w i * b x i j), ← sum_neg_distrib, mul_sum, mul_sum,
-    ← sum_add_distrib, ← sum_add_distrib]
-  apply sum_congr rfl
-  intro i _
-  by_cases he : b x (i+1) j = 0
-  · simp [he]
-  rw [log_mul he (zpos _ _).ne', logz, hw]
-  ring
-
-theorem entropy_upper (n m j : ℕ) (r : Cube n ≃ Fin m)
-    (p q : E → ℕ) (d : ℕ → ℕ) (x w : ℕ → ℝ)
-    (hx : ∀ i, 0 ≤ x i) (hw : ∀ i, w i = log 2 * x i)
-    (deg : ∀ f : ℕ → ℝ, ∑ e, f (p e) =
-      ∑ i ∈ range m, (d (i+1):ℝ) * f (i+1))
-    (graph : ∀ f : ℕ → ℝ, ∑ e, h (f (p e)) (f (q e)) =
-      cubeEdges n (fun v => f ((r v).val+1))) :
-    (∑ e, h (w (p e)*b x (p e) j) (w (q e)*b x (q e) j)) ≤
-      mass x w m j * log (∑ i : Fin m, b x (i.val+1) j * z d (i.val+1))
-      + charge x m j + 2*log 2*steps x w p j -
-      (13/6)*mass x w m j - (1/2)*steps x w p j := by
-  let a := fun i => w i * b x i j
-  let y := fun i => b x i j * z d i
-  have ha : ∀ i, 0 ≤ a i := by
-    intro i
-    unfold a
-    rw [hw]
-    exact mul_nonneg (mul_nonneg (log_nonneg (by norm_num)) (hx i)) (SuffixRows.nonneg hx i j)
-  have hy : ∀ i, 0 ≤ y i := fun i => mul_nonneg (SuffixRows.nonneg hx i j) (zpos d i).le
-  have hs : ∀ i, 0 < a i → 0 < y i := by
-    intro i hi
-    exact mul_pos (lt_of_le_of_ne (SuffixRows.nonneg hx i j)
-      (right_ne_zero_of_mul hi.ne').symm) (zpos d i)
-  have hg := cube_gibbs (fun v => a ((r v).val+1)) (fun v => y ((r v).val+1))
-    (fun _ => ha _) (fun _ => hy _) (fun _ => hs _)
-  have sumR (f : ℕ → ℝ) : (∑ v, f ((r v).val+1)) = ∑ i ∈ range m, f (i+1) := by
-    rw [← Fin.sum_univ_eq_sum_range]
-    exact Equiv.sum_comp r (fun i => f (i.val+1))
-  rw [sumR a, sumR y, sumR (fun i => a i * log (y i))] at hg
-  rw [graph a, Fin.sum_univ_eq_sum_range (fun i => b x (i+1) j * z d (i+1))]
-  refine hg.trans ?_
-  dsimp only [a,y]
-  rw [reference_sum p d m j x w deg hw]
-  unfold mass
-  linarith only
-
-theorem ordered (n m s : ℕ) (hn : 7 ≤ n) (r : Cube n ≃ Fin m)
-    (w : ℕ → ℝ) (p q : E → ℕ) (d : ℕ → ℕ)
-    (hw : ∀ i, 0 ≤ w i) (hw1 : ∀ i, w i ≤ 1)
-    (hs : 0 < w s) (sink : w m = 1)
-    (hp : ∀ e, p e ≤ m) (ho : ∀ e, p e ≤ q e)
-    (reach : ∀ e, w (p e) ≠ 0 → w (q e) ≠ 0)
-    (balance : ∀ f : ℕ → ℝ, ∑ e, w (p e) * (f (p e) - f (q e)) = f s - f m)
-    (deg : ∀ f : ℕ → ℝ, ∑ e, f (p e) =
-      ∑ i ∈ range m, (d (i+1):ℝ) * f (i+1))
-    (graph : ∀ f : ℕ → ℝ, ∑ e, h (f (p e)) (f (q e)) =
-      cubeEdges n (fun v => f ((r v).val+1)))
-    (binomial : ∀ t : ℝ, ∑ i ∈ range m, t^(d (i+1)) = (1+t)^n) :
-    (∑ e, w (p e)) ≤ (177/100:ℝ)^n := by
-  let x := fun i => w i / log 2
-  have hx : ∀ i, 0 ≤ x i := fun i => (SuffixBridge.scaled _ (hw i) (hw1 i)).1
-  have hm : ∀ i, x i ≤ 3/2 := fun i => (SuffixBridge.scaled _ (hw i) (hw1 i)).2
-  have hscale : ∀ i, w i = log 2 * x i := fun i =>
-    (mul_div_cancel₀ (w i) (log_pos (by norm_num : (1:ℝ)<2)).ne').symm
-  have hlast : ∀ i j : ℕ, j ≤ i → 0 < b x i j := by
-    intro i
-    induction i with
-    | zero =>
-      intro j hj
-      have hj' : j = 0 := by omega
-      simp [b,hj']
-    | succ i ih =>
-      intro j hj
-      rw [b]
-      apply div_pos _ (positiveDen hx _)
-      split
-      · exact zero_lt_one
-      · exact ih j (by omega)
-  have hmp : 0 < m := by
-    have h := (r (fun _ => false)).isLt
-    omega
-  refine SuffixFlow.reduce n m s hn x w p q (fun i => z d (i.val+1)) hx hm hscale
-    hs (hw1 s) sink hp ho reach balance ?_ ?_ ?_
-  · intro j
-    let i : Fin m := ⟨m-1,by omega⟩
-    have hi : i.val+1 = m := Nat.sub_add_cancel hmp
-    refine sum_pos' (fun t _ => mul_nonneg (SuffixRows.nonneg hx _ _) (zpos _ _).le)
-      ⟨i,mem_univ i,?_⟩
-    rw [hi]
-    exact mul_pos (hlast _ _ (Nat.le_of_lt_succ j.isLt)) (zpos _ _)
-  · rw [Fin.sum_univ_eq_sum_range (fun i => z d (i+1))]
-    unfold z
-    rw [← mul_sum, binomial]
-  · intro j
-    exact (edge_lower p q x w j.val hx hw ho reach).trans
-      (entropy_upper n m j.val r p q d x w hx hscale deg graph)
-
-end
-end FlowCube
-
-
-
-namespace OrderedWalk
-open Finset Real
-noncomputable section
-
-variable {E : Type} [Fintype E]
-
-omit [Fintype E] in
-private theorem sum_div_custom (s : Finset E) (f : E → ℝ) (y : ℝ) :
-    (∑ i ∈ s, f i) / y = ∑ i ∈ s, f i / y := by
-  simp only [div_eq_mul_inv, sum_mul]
-
-def out (p : E → ℕ) (s : ℕ) := univ.filter (fun e => p e = s)
-
-def Good (p q : E → ℕ) (m s : ℕ) (w : ℕ → ℝ) : Prop :=
-  (∀ i, 0 ≤ w i) ∧ (∀ i, w i ≤ 1) ∧ (∀ i, i < s → w i = 0) ∧
-  0 < w s ∧ w m = 1 ∧
-  ∀ f : ℕ → ℝ, ∑ e, w (p e) * (f (p e) - f (q e)) = f s - f m
-
-theorem exists_flow (p q : E → ℕ) (m : ℕ)
-    (order : ∀ e, p e < q e) (endpt : ∀ e, q e ≤ m)
-    (live : ∀ i, 1 ≤ i → i < m → (out p i).Nonempty)
-    (s : ℕ) (hs : 1 ≤ s) (hm : s ≤ m) : ∃ w, Good p q m s w := by
-  classical
-  suffices aux : ∀ k i : ℕ, 1 ≤ i → i ≤ m → m-i ≤ k → ∃ w, Good p q m i w from
-    aux (m-s) s hs hm le_rfl
-  have last : ∃ w, Good p q m m w := by
-    refine ⟨fun i => if i=m then 1 else 0, ?_, ?_, ?_, by simp, by simp, ?_⟩
-    · intro i; dsimp only; split <;> norm_num
-    · intro i; dsimp only; split <;> norm_num
-    · intro i hi; simp [hi.ne]
-    · intro f
-      have he : ∀ e, p e ≠ m := fun e => (lt_of_lt_of_le (order e) (endpt e)).ne
-      simp [he]
-  intro k
-  induction k with
-  | zero =>
-    intro i hi hle hk
-    have h : i = m := by omega
-    exact h.symm ▸ last
-  | succ k ih =>
-    intro i hi hle hk
-    by_cases h : i = m
-    · subst i; exact last
-    have hl : i < m := by omega
-    let A := out p i
-    have hA : 0 < (A.card : ℝ) := Nat.cast_pos.mpr (card_pos.mpr (live i hi hl))
-    have hq : ∀ e ∈ A, i < q e := by
-      intro e he
-      exact (mem_filter.mp he).2 ▸ order e
-    have ex : ∀ e : E, ∃ g, e ∈ A → Good p q m (q e) g := by
-      intro e
-      by_cases he : e ∈ A
-      · have he' := hq e he
-        obtain ⟨g,hg⟩ := ih (q e) (by omega) (endpt e) (by omega)
-        exact ⟨g,fun _ => hg⟩
-      · exact ⟨fun _ => 0,fun t => (he t).elim⟩
-    choose g hg using ex
-    let w := fun a : ℕ => ((if a=i then 1 else 0) + ∑ e ∈ A, g e a) / (A.card : ℝ)
-    have hz : ∀ a, a ≤ i → (∑ e ∈ A, g e a) = 0 := by
-      intro a ha
-      exact sum_eq_zero fun e he => (hg e he).2.2.1 a (lt_of_le_of_lt ha (hq e he))
-    refine ⟨w, ?_, ?_, ?_, ?_, ?_, ?_⟩
-    · intro a
-      exact div_nonneg (add_nonneg (by split <;> norm_num)
-        (sum_nonneg fun e he => (hg e he).1 a)) hA.le
-    · intro a
-      unfold w
-      rw [div_le_iff₀ hA, one_mul]
-      by_cases ha : a=i
-      · subst a
-        rw [if_pos rfl, hz i le_rfl, add_zero]
-        exact_mod_cast (show 1 ≤ A.card from card_pos.mpr (live i hi hl))
-      · rw [if_neg ha, zero_add]
-        simpa using (sum_le_sum (s := A) fun e he => (hg e he).2.1 a)
-    · intro a ha
-      simp [w, ha.ne, hz a ha.le]
-    · simp only [w, hz i le_rfl, add_zero]
-      exact div_pos one_pos hA
-    · unfold w
-      have hm' : ∑ e ∈ A, g e m = ∑ _e ∈ A, (1:ℝ) :=
-        sum_congr rfl fun e he => (hg e he).2.2.2.2.1
-      simp [hl.ne',hm',hA.ne']
-    · intro f
-      let y := fun e => f (p e) - f (q e)
-      have hsum : ∑ e, ((if p e=i then (1:ℝ) else 0) * y e) =
-          ∑ e ∈ A, (f i - f (q e)) := by
-        simp only [ite_mul, one_mul, zero_mul, ← sum_filter]
-        apply sum_congr rfl
-        intro e he
-        unfold y
-        rw [(mem_filter.mp he).2]
-      have hrest : ∑ e, (∑ a ∈ A, g a (p e)) * y e =
-          ∑ a ∈ A, (f (q a) - f m) := by
-        simp_rw [sum_mul]
-        rw [sum_comm]
-        exact sum_congr rfl fun a ha => (hg a ha).2.2.2.2.2 f
-      have htotal : ∑ e, w (p e)*y e = f i - f m := by
-        unfold w
-        simp_rw [div_mul_eq_mul_div, add_mul, ← sum_div_custom]
-        rw [sum_add_distrib, hsum, hrest, ← sum_add_distrib]
-        simp [sum_const]
-        rw [← mul_sub, mul_div_cancel_left₀ _ hA.ne']
-      exact htotal
-theorem reach {p q : E → ℕ} {m s : ℕ} {w : ℕ → ℝ}
-    (h : Good p q m s w) (e : E) (he : w (p e) ≠ 0) : w (q e) ≠ 0 := by
-  classical
-  intro hz
-  obtain ⟨hw,_,_,hs,hm,hb⟩ := h
-  have hne : m ≠ q e := by
-    intro h'
-    rw [← h',hm] at hz
-    exact one_ne_zero hz
-  let f := fun i : ℕ => if i=q e then (1:ℝ) else 0
-  have hz' (a : E) : w (p a)*f (p a) = 0 := by
-    by_cases ht : p a=q e
-    · simp [ht,hz]
-    · simp [f,ht]
-  have hpos : 0 < ∑ a, w (p a)*f (q a) := by
-    apply sum_pos'
-    · intro a _
-      exact mul_nonneg (hw _) (by unfold f; split <;> norm_num)
-    · exact ⟨e,mem_univ e,by simpa [f] using (lt_of_le_of_ne (hw _) (Ne.symm he))⟩
-  have hbal := hb f
-  simp only [mul_sub, hz', sum_sub_distrib, sum_const_zero] at hbal
-  have hf : f m = 0 := if_neg hne
-  have hf' : 0 ≤ f s := by unfold f; split <;> norm_num
-  linarith
-
-theorem expected {p q : E → ℕ} {m s : ℕ} {w : ℕ → ℝ}
-    (h : Good p q m s w) (f : ℕ → ℝ) (sink : f m = 0)
-    (bellman : ∀ i : ℕ, ∑ e ∈ out p i, (f i - f (q e) - 1) = 0) :
-    f s = ∑ e, w (p e) := by
-  classical
-  have hsum : ∑ e, w (p e) * (f (p e)-f (q e)-1) = 0 := by
-    rw [← sum_fiberwise_of_maps_to (s := univ) (t := univ.image p) (g := p)
-      (fun a ha => mem_image_of_mem p ha)]
-    apply sum_eq_zero
-    intro i _
-    refine Eq.trans ?_ (show w i * (∑ e ∈ out p i, (f i-f (q e)-1)) = 0 by rw [bellman, mul_zero])
-    rw [mul_sum]
-    apply sum_congr rfl
-    intro e he
-    rw [(mem_filter.mp he).2]
-  have hb := h.2.2.2.2.2 f
-  simp only [mul_sub, mul_one, sum_sub_distrib] at hsum hb
-  linarith only [hsum,hb,sink]
-end
-end OrderedWalk
-
-namespace OrderedWalk
-open Finset Real EdgeEntropy
-
-/-- The large-dimension bound in terms of the graph and Bellman equation.
-    Vertices are indexed by 1 through m, in topological order. -/
-theorem upper {E : Type} [Fintype E] (n m s : ℕ) (hn : 7 ≤ n)
-    (r : Cube n ≃ Fin m) (p q : E → ℕ) (d : ℕ → ℕ)
-    (order : ∀ e, p e < q e) (endpt : ∀ e, q e ≤ m)
-    (live : ∀ i, 1 ≤ i → i < m → (out p i).Nonempty)
-    (hs : 1 ≤ s) (hm : s ≤ m)
-    (deg : ∀ f : ℕ → ℝ, ∑ e, f (p e) =
-      ∑ i ∈ range m, (d (i+1):ℝ) * f (i+1))
-    (graph : ∀ f : ℕ → ℝ, ∑ e, h (f (p e)) (f (q e)) =
-      cubeEdges n (fun v => f ((r v).val+1)))
-    (binomial : ∀ t : ℝ, ∑ i ∈ range m, t^(d (i+1)) = (1+t)^n)
-    (F : ℕ → ℝ) (sink : F m = 0)
-    (bellman : ∀ i : ℕ, ∑ e ∈ out p i, (F i - F (q e) - 1) = 0) :
-    F s ≤ (177/100:ℝ)^n := by
-  obtain ⟨w, hw⟩ := exists_flow p q m order endpt live s hs hm
-  rw [expected hw F sink bellman]
-  exact FlowCube.ordered n m s hn r w p q d hw.1 hw.2.1 hw.2.2.2.1 hw.2.2.2.2.1
-    (fun e => (order e).le.trans (endpt e)) (fun e => (order e).le)
-    (reach hw) hw.2.2.2.2.2 deg graph binomial
-end OrderedWalk
-#print axioms SuffixRows.positiveDen
-#print axioms SuffixRows.nonneg
-#print axioms SuffixRows.row
-#print axioms SuffixRows.birth
-#print axioms SuffixRows.capacity
-#print axioms SuffixRows.entropy_step
-#print axioms SuffixRows.entropy_sum
-#print axioms SuffixRows.ratio
-#print axioms SuffixRows.edge_cost
-#print axioms SuffixPacking.log_cap
-#print axioms SuffixPacking.pack
-#print axioms SuffixPacking.combine
-#print axioms SuffixPacking.column
-#print axioms SuffixConstants.local_cost
-#print axioms SuffixConstants.tail
-#print axioms SuffixConstants.aggregate_cost
-#print axioms SuffixBridge.scaled
-#print axioms SuffixBridge.large
-#print axioms SuffixTransport.off
-#print axioms SuffixTransport.extend
-#print axioms SuffixTransport.rowFull
-#print axioms SuffixTransport.transport
-#print axioms SuffixTransport.charge_sum
-#print axioms SuffixFlow.step_sum
-#print axioms SuffixFlow.mass_sum
-#print axioms SuffixFlow.reduce
-#print axioms EdgeEntropy.entropy_edge
-#print axioms EdgeEntropy.log_sum
-#print axioms EdgeEntropy.merge
-#print axioms EdgeEntropy.split_sum
-#print axioms EdgeEntropy.cube_entropy
-#print axioms EdgeEntropy.cube_gibbs
-#print axioms FlowCube.zpos
-#print axioms FlowCube.logz
-#print axioms FlowCube.edge_lower
-#print axioms FlowCube.reference_sum
-#print axioms FlowCube.entropy_upper
-#print axioms FlowCube.ordered
-#print axioms OrderedWalk.exists_flow
-#print axioms OrderedWalk.reach
-#print axioms OrderedWalk.expected
-#print axioms OrderedWalk.upper
-
-```
-
-## Exact checks for the numerical constants
-
-Save the following block as check_177.py and run with standard Python 3.10 or later with assertions enabled.
-
-```python
-"""Exact finite certificate for the 1.77^n bound. No external dependencies."""
-from fractions import Fraction as F
-from math import comb, factorial, isqrt
-if not __debug__:
-    raise RuntimeError('Run with assertions enabled')
-def log_bounds(x):
-    # log x = 2 atanh((x-1)/(x+1)), x >= 1
-    assert x>=1
-    y=(x-1)/(x+1)
-    lo=2*sum(y**k/k for k in range(1,81,2))
-    return lo,lo+2*y**81/(81*(1-y*y))
-def exp_upper(x):
-    assert 0<=x<2
-    return sum(x**i/factorial(i) for i in range(18))+x**18/factorial(18)/(1-x/19)
-def shear(k):
-    s=10**9
-    root=F(1+isqrt((4*k*k+9)*s*s),s)
-    y=log_bounds((3+root)/(2*k))[1]
-    return F(1+int(s*y),s)
-c=F(177,100)
-l,u=log_bounds(F(3))
-h={i:shear(i) for i in range(1,7)}
-for n in range(1,7):
-    slack=[]
-    for d in range(1,n+1):
-        rhs=u-log_bounds(F(d))[0]+sum((comb(n,i)-(comb(n-d,i-d) if i>=d else 0))*h[i] for i in range(1,n+1))
-        assert rhs<c**n*l
-        slack.append(c**n-rhs/l)
-    print(n,'minimum slack above bound',float(min(slack)))
-lo,hi=log_bounds(F(2))
-assert F(2,3)<lo<hi<F(7,10)
-assert F(7,3)*log_bounds(F(5,2))[1]<F(13,6)
-b=1+exp_upper(F(1,2))/4
-k=F(7,5)*exp_upper(F(7,6))
-assert b<c and k*b**7<c**7
-print('tail at n=7',float(k*b**7),float(c**7))
-```
-
-## Tail probabilities and variance for the same walk
-
-This supplement uses the exact Random-Edge recursion of #12 and the bounds proved in [#696](https://github.com/lefttosolve-bio/left-to-solve-biology/pull/696). It is independent of the numerical scripts above.
-
-Fix an orientation and a starting vertex v. Write T for the number of steps until the sink, E(v) for its expectation and M for any common upper bound on E(u) over all vertices u of this orientation, with M at least one. For all nonnegative integers k and r the following hold.
-
-    E[(T-k)₊] ≤ (1-1/M)^k E(v)
-    (r+1) Pr(T>k+r) ≤ (1-1/M)^k E(v)
-    Var(T) ≤ E(v) (2M-1-E(v)) ≤ (M-1/2)^2
-
-The last inequality follows by completing the square. One may use M = (177/100)^n, or for positive n the maximum of one and log(2) exp(2) (n+15/2) (5/4)^n / 5. The smaller of the two choices is valid.
-
-To see the probability interpretation, expAux with fuel k is the expected minimum of T and k by conditioning on the first move. Thus the first difference of expAux equals Pr(T>k), called survival below. The proof checks its initial values and first-step recursion. The deficit remaining is the expected positive part of T-k. At a nonsink its first step removes one unit of expectation, which is at least a fraction 1/M of E(v). At a sink the deficit is zero. Averaging propagates this contraction for every k. Summing the next r+1 survival probabilities gives the tail inequality by monotonicity. Summing the deficits and using the odd-number expansion of T² gives the variance bound. The formalization uses the finite recursions and tail sums directly, without a separate probability-space construction.
-
-For example, take r+1 equal to the ceiling of M. The probability of taking more than k+r steps is then at most exp(-k/M). The same estimate follows with the smaller prefactor E(v)/ceil(M).
-
-To reproduce with the pinned Lean environment, use the statement from #12 at 60baa7061e77abb1676c47226794c9710334fd8f. Save the proof from #696 at 43ac702024f4bb530b214aafd19551d8717b004b as WalkBase.lean and compile it with lean -o WalkBase.olean WalkBase.lean. Include its directory on LEAN_PATH and run lean WalkTail.lean on the block below.
-
-```lean
-import WalkBase
-namespace WalkTail
-open Bio.RandomEdgeAUSO SuffixAUSO Finset Real
-noncomputable section
-variable {n : ℕ} (O : AUSO n)
-
-def remaining (k : ℕ) (v : Cube n) := expSteps O v - expAux O k v
-def survival (k : ℕ) (v : Cube n) := expAux O (k+1) v - expAux O k v
-
-theorem step (k : ℕ) (v : Cube n) :
-    remaining O (k+1) v =
-    (∑ i ∈ outIdx O v, remaining O k (flipAt v i)) / ((outIdx O v).card:ℝ) := by
-  unfold remaining
-  by_cases h : (outIdx O v).card = 0
-  · simp [expSteps_eq_zero_of_card_zero O h, expAux, h]
-  rw [expSteps_bellman O h, expAux, if_neg h, sum_sub_distrib, sub_div]
-  ring
-
-theorem decrease (k : ℕ) (v : Cube n) :
-    remaining O k v - remaining O (k+1) v = survival O k v := by
-  unfold remaining survival
-  ring
-
-theorem propagate (f g : ℕ → Cube n → ℝ)
-    (hf : ∀ k v, f (k+1) v =
-      (∑ i ∈ outIdx O v, f k (flipAt v i)) / ((outIdx O v).card:ℝ))
-    (hg : ∀ k v, g (k+1) v =
-      (∑ i ∈ outIdx O v, g k (flipAt v i)) / ((outIdx O v).card:ℝ))
-    (h : ∀ v, f 0 v ≤ g 0 v) (k : ℕ) (v : Cube n) : f k v ≤ g k v := by
-  induction k generalizing v with
-  | zero => exact h v
-  | succ k ih =>
-    rw [hf, hg]
-    exact div_le_div_of_nonneg_right (sum_le_sum fun i _ => ih _) (by positivity)
-
-theorem rem_pos (k : ℕ) (v : Cube n) : 0 ≤ remaining O k v := by
-  apply propagate O (fun _ _ => 0) _ (by simp) (step O) _ k v
-  intro u
-  simpa [remaining,expAux] using expSteps_nonneg O u
-
-theorem survival_step (k : ℕ) (v : Cube n) :
-    survival O (k+1) v =
-    (∑ i ∈ outIdx O v, survival O k (flipAt v i)) / ((outIdx O v).card:ℝ) := by
-  simp_rw [← decrease, sum_sub_distrib, sub_div]
-  rw [step O (k+1), step O k]
-
-theorem initial (v : Cube n) :
-    survival O 0 v = if (outIdx O v).card = 0 then 0 else 1 := by
-  simp [survival,expAux]
-
-theorem survival_mono (k l : ℕ) (h : k ≤ l) (v : Cube n) :
-    survival O l v ≤ survival O k v := by
-  obtain ⟨r,rfl⟩ := Nat.exists_eq_add_of_le h
-  apply propagate O (fun j => survival O (j+r)) _ _ (survival_step O) _ k v
-  · intro j u
-    rw [Nat.succ_add, survival_step]
-  intro u
-  rw [zero_add,initial]
-  clear h
-  induction r generalizing u with
-  | zero => exact (initial O u).le
-  | succ r ih =>
-    rw [survival_step]
-    split
-    next h => simp [h]
-    next h =>
-      have hd : (0:ℝ) < (outIdx O u).card := by exact_mod_cast Nat.pos_of_ne_zero h
-      rw [div_le_iff₀ hd,one_mul]
-      calc
-        _ ≤ ∑ _i ∈ outIdx O u, (1:ℝ) := by
-          apply sum_le_sum
-          intro i _
-          refine (ih (flipAt u i)).trans ?_
-          split <;> norm_num
-        _ = _ := by simp
-
-theorem contraction {M : ℝ} (hM : 1 ≤ M) (bound : ∀ u, expSteps O u ≤ M)
-    (k : ℕ) (v : Cube n) :
-    remaining O (k+1) v ≤ (1-1/M) * remaining O k v := by
-  apply propagate O (fun j => remaining O (j+1)) (fun j u => (1-1/M)*remaining O j u)
-    (fun j u => step O (j+1) u) _ _ k v
-  · intro j u
-    rw [step O j, ← mul_sum, mul_div_assoc]
-  intro u
-  have hs := decrease O 0 u
-  rw [initial] at hs
-  have hw : remaining O 0 u = expSteps O u := by simp [remaining, expAux]
-  by_cases h : (outIdx O u).card = 0
-  · rw [if_pos h, hw,expSteps_eq_zero_of_card_zero O h] at hs
-    rw [hw,expSteps_eq_zero_of_card_zero O h]
-    linarith
-  rw [if_neg h] at hs
-  have hpos : 0 < M := by linarith
-  have hb : remaining O 0 u / M ≤ 1 := (div_le_one hpos).mpr (hw.trans_le (bound u))
-  rw [sub_mul, one_mul, one_div, inv_mul_eq_div]
-  linarith
-
-theorem geometric {M : ℝ} (hM : 1 ≤ M) (bound : ∀ u, expSteps O u ≤ M)
-    (k : ℕ) (v : Cube n) :
-    remaining O k v ≤ (1-1/M)^k * expSteps O v := by
-  have hq : 0 ≤ 1-1/M := sub_nonneg.mpr ((div_le_one (by linarith : 0 < M)).mpr hM)
-  induction k with
-  | zero => simp [remaining,expAux]
-  | succ k ih =>
-    rw [pow_succ',mul_assoc]
-    exact (contraction O hM bound k v).trans (mul_le_mul_of_nonneg_left ih hq)
-
-theorem tail {M : ℝ} (hM : 1 ≤ M) (bound : ∀ u, expSteps O u ≤ M)
-    (k r : ℕ) (v : Cube n) :
-    (r+1:ℝ)*survival O (k+r) v ≤ (1-1/M)^k * expSteps O v := by
-  refine le_trans ?_ (geometric O hM bound k v)
-  have aux : (r+1:ℝ)*survival O (k+r) v ≤ remaining O k v - remaining O (k+r+1) v := by
-    induction r with
-    | zero => simpa using (decrease O k v).symm.le
-    | succ r ih =>
-      push_cast
-      have h := survival_mono O (k+r) (k+r+1) (by omega) v
-      rw [← Nat.add_assoc k r 1]
-      linarith only [ih, mul_le_mul_of_nonneg_left h (by positivity : (0:ℝ) ≤ r+1),
-        decrease O (k+r+1) v]
-  exact aux.trans (sub_le_self _ (rem_pos O _ _))
-
-theorem second_moment {M : ℝ} (hM : 1 ≤ M) (bound : ∀ u, expSteps O u ≤ M)
-    (N : ℕ) (v : Cube n) :
-    2 * (∑ k ∈ range N, remaining O k v) - expSteps O v ≤
-      (2*M-1)*expSteps O v := by
-  have hm : 0 < M := by linarith
-  have h : ∑ k ∈ range N, remaining O k v ≤
-      M * (remaining O 0 v - remaining O N v) := by
-    rw [← sum_range_sub' (fun k => remaining O k v) N, mul_sum]
-    apply sum_le_sum
-    intro k _
-    have hh := contraction O hM bound k v
-    rw [sub_mul, one_mul, one_div, inv_mul_eq_div] at hh
-    rw [mul_comm, ← div_le_iff₀ hm]
-    linarith
-  have h0 : remaining O 0 v = expSteps O v := by simp [remaining,expAux]
-  rw [h0] at h
-  linarith only [h, mul_nonneg hm.le (rem_pos O N v)]
-
-
-theorem tail_sum (v : Cube n) :
-    ∑ k ∈ range (2^n), survival O k v = expSteps O v := by
-  unfold survival
-  rw [sum_range_sub (fun k => expAux O k v), expAux, sub_zero]
-  rfl
-
-theorem moment_identity (N : ℕ) (v : Cube n) :
-    ∑ k ∈ range N, (2*(k:ℝ)+1)*survival O k v =
-    2 * (∑ k ∈ range N, remaining O k v) - expSteps O v -
-    (2*(N:ℝ)-1)*remaining O N v := by
-  induction N with
-  | zero => simp [remaining,expAux]
-  | succ N ih =>
-    rw [sum_range_succ, sum_range_succ, ih, ← decrease]
-    push_cast
-    ring
-
-theorem variance_bound {M : ℝ} (hM : 1 ≤ M) (bound : ∀ u, expSteps O u ≤ M)
-    (v : Cube n) :
-    (∑ k ∈ range (2^n), (2*(k:ℝ)+1)*survival O k v) - (expSteps O v)^2 ≤
-      expSteps O v * (2*M-1-expSteps O v) := by
-  have hz : remaining O (2^n) v = 0 := by simp [remaining,expSteps]
-  rw [moment_identity, hz, mul_zero, sub_zero]
-  linarith only [second_moment O hM bound (2^n) v]
-
-theorem refined_tail (hn : 0 < n) (k r : ℕ) (v : Cube n) :
-    let M := max 1 (log 2 * exp 2 / 5 * (n+15/2) * (5/4:ℝ)^n)
-    (r+1:ℝ)*survival O (k+r) v ≤ (1-1/M)^k * expSteps O v :=
-  tail O (le_max_left _ _) (fun u => (refined_prefactor O u hn).trans (le_max_right _ _)) k r v
-
-theorem exp_tail {M : ℝ} (hM : 1 ≤ M) (bound : ∀ u, expSteps O u ≤ M)
-    (k r : ℕ) (hr : M ≤ (r:ℝ)+1) (v : Cube n) :
-    survival O (k+r) v ≤ exp (-(k:ℝ)/M) := by
-  have hp : 0 < M := by linarith
-  have hq : 0 ≤ 1-1/M := sub_nonneg.mpr ((div_le_one hp).mpr hM)
-  have he : 1-1/M ≤ exp (-(1/M)) := by
-    linarith only [add_one_le_exp (-(1/M))]
-  have hh := pow_le_pow_left₀ hq he k
-  rw [← exp_nat_mul, show (k:ℝ) * -(1/M) = -(k:ℝ)/M by ring] at hh
-  apply le_of_mul_le_mul_left _ (hp.trans_le hr)
-  rw [mul_comm ((r:ℝ)+1) (exp _)]
-  exact (tail O hM bound k r v).trans
-    (mul_le_mul hh ((bound v).trans hr) (expSteps_nonneg O v) (exp_pos _).le)
-
-theorem uniform_tail (k r : ℕ) (v : Cube n) :
-    (r+1:ℝ)*survival O (k+r) v ≤ (1-1/(177/100:ℝ)^n)^k * expSteps O v :=
-  tail O (one_le_pow₀ (by norm_num : (1:ℝ) ≤ 177/100)) (all_dimensions O) k r v
-end
-end WalkTail
-#print axioms WalkTail.exp_tail
-#print axioms WalkTail.tail_sum
-#print axioms WalkTail.uniform_tail
-#print axioms WalkTail.variance_bound
-#print axioms WalkTail.refined_tail
-
-
-```
-
-## Updated proof and the full distribution of walk lengths
-
-Use [#696 at 546db78](https://github.com/lefttosolve-bio/left-to-solve-biology/pull/696/commits/546db78e46fca4ca80dab7a91c63cfd7e0efbd16) for this section. The earlier blocks above refer to older commits. A cubic potential on the unprocessed probability distribution and an improved entropy estimate now give, in every dimension,
-
-    E[T] <= min(1.729^n, (ln(2) exp(2)/5) (n+199/200) (5/4)^n).
-
-The new block below includes the original tail arguments with the updated constants, so it can be compiled independently of the older blocks. Use the pinned Lean 4.33.1 environment and the unchanged statement from [#12](https://github.com/lefttosolve-bio/left-to-solve-biology/pull/12/commits/60baa7061e77abb1676c47226794c9710334fd8f). Build that statement first. Copy the proof from the exact #696 commit above to RandomEdgeProof.lean, compile it with `lean -o RandomEdgeProof.olean RandomEdgeProof.lean`, put its directory on LEAN_PATH and compile this block as WalkDistribution.lean.
-
-Let T be the integer time to the sink, mu its mean at the chosen start, M >= 1 a common mean bound at every vertex, q = 1-1/M and R = mu-Pr(T>0). At any nonsink, R = mu-1. At the sink, R = 0. WalkLaw.prob gives the exact mass at each time by differencing the survival function. The code proves its initial values, transition recursion, nonnegativity, finite support, total mass and first moment.
-
-For every function f on the natural numbers with nonnegative second differences,
-
-    E[f(T)] <= f(0) + mu Df(0) + R sum_{k=0}^{2^n-1} q^k D^2 f(k),
-
-where Df(k) = f(k+1)-f(k). Two summations by parts give an identity with E[(T-k-1)_+] in place of R q^k. Starting the contraction after one step gives the displayed inequality. In particular, for z >= 0 with q(1+z) < 1,
-
-    E[(1+z)^T] <= 1 + mu z + R z^2 / (1-q(1+z)).
-
-The following estimates use the same first-step saving. C(t,j) denotes a binomial coefficient. For all nonnegative integer m and r,
-
-    Var(T) <= 2 M R + mu - mu^2,
-    C(m,r+2) Pr(T >= m) <= E[C(T,r+2)] <= M R (M-1)^r.
-
-For a nonsink the variance bound saves 2(M-mu) over the estimate in the previous section. For the factorial moments, the local contraction implies E[(T-k-1)_+] <= (M-1) Pr(T>k). Summation against C(k,r) bounds consecutive moments. The first nontrivial moment uses E[(T-k-1)_+] <= M Pr(T>k+1). The tail estimate follows by keeping only times at least m.
-
-The supplemental results concern the abstract walk in #12. They leave subexponentiality open.
-
-```lean
-import RandomEdgeProof
-namespace WalkTail
-open Bio.RandomEdgeAUSO SuffixAUSO Finset Real
-noncomputable section
-variable {n : ℕ} (O : AUSO n)
-
-def remaining (k : ℕ) (v : Cube n) := expSteps O v - expAux O k v
-def survival (k : ℕ) (v : Cube n) := expAux O (k+1) v - expAux O k v
-
-theorem step (k : ℕ) (v : Cube n) :
-    remaining O (k+1) v =
-    (∑ i ∈ outIdx O v, remaining O k (flipAt v i)) / ((outIdx O v).card:ℝ) := by
-  unfold remaining
-  by_cases h : (outIdx O v).card = 0
-  · simp [expSteps_eq_zero_of_card_zero O h, expAux, h]
-  rw [expSteps_bellman O h, expAux, if_neg h, sum_sub_distrib, sub_div]
-  ring
-
-theorem decrease (k : ℕ) (v : Cube n) :
-    remaining O k v - remaining O (k+1) v = survival O k v := by
-  unfold remaining survival
-  ring
-
-theorem propagate (f g : ℕ → Cube n → ℝ)
-    (hf : ∀ k v, f (k+1) v =
-      (∑ i ∈ outIdx O v, f k (flipAt v i)) / ((outIdx O v).card:ℝ))
-    (hg : ∀ k v, g (k+1) v =
-      (∑ i ∈ outIdx O v, g k (flipAt v i)) / ((outIdx O v).card:ℝ))
-    (h : ∀ v, f 0 v ≤ g 0 v) (k : ℕ) (v : Cube n) : f k v ≤ g k v := by
-  induction k generalizing v with
-  | zero => exact h v
-  | succ k ih =>
-    rw [hf, hg]
-    exact div_le_div_of_nonneg_right (sum_le_sum fun i _ => ih _) (by positivity)
-
-theorem rem_pos (k : ℕ) (v : Cube n) : 0 ≤ remaining O k v := by
-  apply propagate O (fun _ _ => 0) _ (by simp) (step O) _ k v
-  intro u
-  simpa [remaining,expAux] using expSteps_nonneg O u
-
-theorem survival_step (k : ℕ) (v : Cube n) :
-    survival O (k+1) v =
-    (∑ i ∈ outIdx O v, survival O k (flipAt v i)) / ((outIdx O v).card:ℝ) := by
-  simp_rw [← decrease, sum_sub_distrib, sub_div]
-  rw [step O (k+1), step O k]
-
-theorem initial (v : Cube n) :
-    survival O 0 v = if (outIdx O v).card = 0 then 0 else 1 := by
-  simp [survival,expAux]
-
-theorem survival_mono (k l : ℕ) (h : k ≤ l) (v : Cube n) :
-    survival O l v ≤ survival O k v := by
-  obtain ⟨r,rfl⟩ := Nat.exists_eq_add_of_le h
-  apply propagate O (fun j => survival O (j+r)) _ _ (survival_step O) _ k v
-  · intro j u
-    rw [Nat.succ_add, survival_step]
-  intro u
-  rw [zero_add,initial]
-  clear h
-  induction r generalizing u with
-  | zero => exact (initial O u).le
-  | succ r ih =>
-    rw [survival_step]
-    split
-    next h => simp [h]
-    next h =>
-      have hd : (0:ℝ) < (outIdx O u).card := by exact_mod_cast Nat.pos_of_ne_zero h
-      rw [div_le_iff₀ hd,one_mul]
-      calc
-        _ ≤ ∑ _i ∈ outIdx O u, (1:ℝ) := by
-          apply sum_le_sum
-          intro i _
-          refine (ih (flipAt u i)).trans ?_
-          split <;> norm_num
-        _ = _ := by simp
-
-theorem contraction {M : ℝ} (hM : 1 ≤ M) (bound : ∀ u, expSteps O u ≤ M)
-    (k : ℕ) (v : Cube n) :
-    remaining O (k+1) v ≤ (1-1/M) * remaining O k v := by
-  apply propagate O (fun j => remaining O (j+1)) (fun j u => (1-1/M)*remaining O j u)
-    (fun j u => step O (j+1) u) _ _ k v
-  · intro j u
-    rw [step O j, ← mul_sum, mul_div_assoc]
-  intro u
-  have hs := decrease O 0 u
-  rw [initial] at hs
-  have hw : remaining O 0 u = expSteps O u := by simp [remaining, expAux]
-  by_cases h : (outIdx O u).card = 0
-  · rw [if_pos h, hw,expSteps_eq_zero_of_card_zero O h] at hs
-    rw [hw,expSteps_eq_zero_of_card_zero O h]
-    linarith
-  rw [if_neg h] at hs
-  have hpos : 0 < M := by linarith
-  have hb : remaining O 0 u / M ≤ 1 := (div_le_one hpos).mpr (hw.trans_le (bound u))
-  rw [sub_mul, one_mul, one_div, inv_mul_eq_div]
-  linarith
-
-theorem geometric {M : ℝ} (hM : 1 ≤ M) (bound : ∀ u, expSteps O u ≤ M)
-    (k : ℕ) (v : Cube n) :
-    remaining O k v ≤ (1-1/M)^k * expSteps O v := by
-  have hq : 0 ≤ 1-1/M := sub_nonneg.mpr ((div_le_one (by linarith : 0 < M)).mpr hM)
-  induction k with
-  | zero => simp [remaining,expAux]
-  | succ k ih =>
-    rw [pow_succ',mul_assoc]
-    exact (contraction O hM bound k v).trans (mul_le_mul_of_nonneg_left ih hq)
-
-theorem tail {M : ℝ} (hM : 1 ≤ M) (bound : ∀ u, expSteps O u ≤ M)
-    (k r : ℕ) (v : Cube n) :
-    (r+1:ℝ)*survival O (k+r) v ≤ (1-1/M)^k * expSteps O v := by
-  refine le_trans ?_ (geometric O hM bound k v)
-  have aux : (r+1:ℝ)*survival O (k+r) v ≤ remaining O k v - remaining O (k+r+1) v := by
-    induction r with
-    | zero => simpa using (decrease O k v).symm.le
-    | succ r ih =>
-      push_cast
-      have h := survival_mono O (k+r) (k+r+1) (by omega) v
-      rw [← Nat.add_assoc k r 1]
-      linarith only [ih, mul_le_mul_of_nonneg_left h (by positivity : (0:ℝ) ≤ r+1),
-        decrease O (k+r+1) v]
-  exact aux.trans (sub_le_self _ (rem_pos O _ _))
-
-theorem second_moment {M : ℝ} (hM : 1 ≤ M) (bound : ∀ u, expSteps O u ≤ M)
-    (N : ℕ) (v : Cube n) :
-    2 * (∑ k ∈ range N, remaining O k v) - expSteps O v ≤
-      (2*M-1)*expSteps O v := by
-  have hm : 0 < M := by linarith
-  have h : ∑ k ∈ range N, remaining O k v ≤
-      M * (remaining O 0 v - remaining O N v) := by
-    rw [← sum_range_sub' (fun k => remaining O k v) N, mul_sum]
-    apply sum_le_sum
-    intro k _
-    have hh := contraction O hM bound k v
-    rw [sub_mul, one_mul, one_div, inv_mul_eq_div] at hh
-    rw [mul_comm, ← div_le_iff₀ hm]
-    linarith
-  have h0 : remaining O 0 v = expSteps O v := by simp [remaining,expAux]
-  rw [h0] at h
-  linarith only [h, mul_nonneg hm.le (rem_pos O N v)]
-
-theorem tail_sum (v : Cube n) :
-    ∑ k ∈ range (2^n), survival O k v = expSteps O v := by
-  unfold survival
-  rw [sum_range_sub (fun k => expAux O k v), expAux, sub_zero]
-  rfl
-
-theorem moment_identity (N : ℕ) (v : Cube n) :
-    ∑ k ∈ range N, (2*(k:ℝ)+1)*survival O k v =
-    2 * (∑ k ∈ range N, remaining O k v) - expSteps O v -
-    (2*(N:ℝ)-1)*remaining O N v := by
-  induction N with
-  | zero => simp [remaining,expAux]
-  | succ N ih =>
-    rw [sum_range_succ, sum_range_succ, ih, ← decrease]
-    push_cast
-    ring
-
-theorem variance_bound {M : ℝ} (hM : 1 ≤ M) (bound : ∀ u, expSteps O u ≤ M)
-    (v : Cube n) :
-    (∑ k ∈ range (2^n), (2*(k:ℝ)+1)*survival O k v) - (expSteps O v)^2 ≤
-      expSteps O v * (2*M-1-expSteps O v) := by
-  have hz : remaining O (2^n) v = 0 := by simp [remaining,expSteps]
-  rw [moment_identity, hz, mul_zero, sub_zero]
-  linarith only [second_moment O hM bound (2^n) v]
-
-theorem refined_tail (k r : ℕ) (v : Cube n) :
-    let M := max 1 (log 2 * exp 2 / 5 * (n+199/200) * (5/4:ℝ)^n)
-    (r+1:ℝ)*survival O (k+r) v ≤ (1-1/M)^k * expSteps O v :=
-  tail O (le_max_left _ _) (fun u => (TiltNumbers.all_dimensions O u).trans (le_max_right _ _)) k r v
-
-theorem exp_tail {M : ℝ} (hM : 1 ≤ M) (bound : ∀ u, expSteps O u ≤ M)
-    (k r : ℕ) (hr : M ≤ (r:ℝ)+1) (v : Cube n) :
-    survival O (k+r) v ≤ exp (-(k:ℝ)/M) := by
-  have hp : 0 < M := by linarith
-  have hq : 0 ≤ 1-1/M := sub_nonneg.mpr ((div_le_one hp).mpr hM)
-  have he : 1-1/M ≤ exp (-(1/M)) := by
-    linarith only [add_one_le_exp (-(1/M))]
-  have hh := pow_le_pow_left₀ hq he k
-  rw [← exp_nat_mul, show (k:ℝ) * -(1/M) = -(k:ℝ)/M by ring] at hh
-  apply le_of_mul_le_mul_left _ (hp.trans_le hr)
-  rw [mul_comm ((r:ℝ)+1) (exp _)]
-  exact (tail O hM bound k r v).trans
-    (mul_le_mul hh ((bound v).trans hr) (expSteps_nonneg O v) (exp_pos _).le)
-
-theorem uniform_tail (k r : ℕ) (v : Cube n) :
-    (r+1:ℝ)*survival O (k+r) v ≤ (1-1/(1729/1000:ℝ)^n)^k * expSteps O v :=
-  tail O (one_le_pow₀ (by norm_num : (1:ℝ) ≤ 1729/1000)) (TiltNumbers.uniform O) k r v
-end
-end WalkTail
-
-namespace WalkLaw
-open Bio.RandomEdgeAUSO SuffixAUSO Finset Real WalkTail
-noncomputable section
-variable {n : ℕ} (O : AUSO n)
-
-def prob : ℕ → Cube n → ℝ
-  | 0, v => 1 - survival O 0 v
-  | k+1, v => survival O k v - survival O (k+1) v
-
-def mean (v : Cube n) (f : ℕ → ℝ) :=
-  ∑ k ∈ range (2^n+1), prob O k v * f k
-
-def delta (f : ℕ → ℝ) (k : ℕ) := f (k+1)-f k
-
-theorem prob_zero (v : Cube n) :
-    prob O 0 v = if (outIdx O v).card = 0 then 1 else 0 := by
-  rw [prob,initial]
-  split <;> norm_num
-
-theorem prob_step (k : ℕ) (v : Cube n) :
-    prob O (k+1) v =
-    (∑ i ∈ outIdx O v, prob O k (flipAt v i)) / ((outIdx O v).card:ℝ) := by
-  cases k with
-  | zero =>
-    rw [prob,initial O v,survival_step]
-    by_cases h : (outIdx O v).card = 0
-    · simp [h]
-    simp_rw [prob,sum_sub_distrib,sum_const,nsmul_eq_mul,mul_one,sub_div]
-    rw [div_self (by exact_mod_cast h : ((outIdx O v).card:ℝ) ≠ 0),if_neg h]
-  | succ k =>
-    simp_rw [prob, sum_sub_distrib,sub_div]
-    rw [survival_step O (k+1),survival_step O k]
-
-theorem prob_nonneg (k : ℕ) (v : Cube n) : 0 ≤ prob O k v := by
-  cases k with
-  | zero => rw [prob_zero]; split <;> norm_num
-  | succ k => exact sub_nonneg.mpr (survival_mono O k _ (by omega) v)
-
-theorem fuel (k : ℕ) (hk : 2^n ≤ k) (v : Cube n) : survival O k v = 0 := by
-  unfold survival
-  rw [expAux_eq_expSteps O (by omega),expAux_eq_expSteps O (by omega),sub_self]
-
-theorem prob_cutoff (k : ℕ) (hk : 2^n < k) (v : Cube n) : prob O k v = 0 := by
-  cases k with
-  | zero => exact False.elim (Nat.not_lt_zero _ hk)
-  | succ k => rw [prob,fuel O k (by omega),fuel O (k+1) (by omega),sub_self]
-
-theorem first_sum (v : Cube n) (f : ℕ → ℝ) :
-    mean O v f = f 0 + ∑ k ∈ range (2^n), survival O k v * delta f k := by
-  have eq (N : ℕ) :
-      (∑ k ∈ range (N+1), prob O k v * f k) + survival O N v * f N =
-        f 0 + ∑ k ∈ range N, survival O k v * delta f k := by
-    induction N with
-    | zero => simp [prob]; ring
-    | succ N ih =>
-      rw [sum_range_succ,sum_range_succ (n := N) (f := fun k => survival O k v * delta f k),
-          prob,delta]
-      linarith only [ih]
-  simpa only [mean,fuel O (2^n) le_rfl,mul_zero,zero_mul,add_zero] using eq (2^n)
-
-theorem total (v : Cube n) : ∑ k ∈ range (2^n+1), prob O k v = 1 := by
-  simpa [mean,delta] using first_sum O v (fun _ => 1)
-
-theorem first_moment (v : Cube n) : mean O v (fun k => k) = expSteps O v := by
-  rw [first_sum]
-  simp [delta,tail_sum]
-
-theorem summation (v : Cube n) (f : ℕ → ℝ) :
-    (∑ k ∈ range (2^n), survival O k v * f k) =
-    expSteps O v * f 0 + ∑ k ∈ range (2^n), remaining O (k+1) v * delta f k := by
-  have eq (N : ℕ) :
-      (∑ k ∈ range N, survival O k v * f k) + remaining O N v * f N =
-      expSteps O v * f 0 + ∑ k ∈ range N, remaining O (k+1) v * delta f k := by
-    induction N with
-    | zero => simp [remaining,expAux]
-    | succ N ih =>
-      rw [sum_range_succ,sum_range_succ,← decrease,delta]
-      linarith only [ih]
-  have hz : remaining O (2^n) v = 0 := by simp [remaining,expSteps]
-  simpa only [hz,zero_mul,add_zero] using eq (2^n)
-
-end
-end WalkLaw
-
-namespace WalkLaw
-open Bio.RandomEdgeAUSO SuffixAUSO Finset Real WalkTail
-noncomputable section
-variable {n : ℕ} (O : AUSO n)
-
-theorem convex_bound {M : ℝ} (hM : 1 ≤ M) (bound : ∀ u, expSteps O u ≤ M)
-    (v : Cube n) (f : ℕ → ℝ) (hf : ∀ k, 0 ≤ delta (delta f) k) :
-    mean O v f ≤ f 0 + expSteps O v * delta f 0 +
-      remaining O 1 v * ∑ k ∈ range (2^n), (1-1/M)^k * delta (delta f) k := by
-  have hq : 0 ≤ 1-1/M := sub_nonneg.mpr ((div_le_one (by linarith : 0 < M)).mpr hM)
-  have e (k : ℕ) : remaining O (k+1) v ≤ remaining O 1 v * (1-1/M)^k := by
-    induction k with
-    | zero => simp
-    | succ k ih =>
-      rw [pow_succ,← mul_assoc,mul_comm _ (1-1/M)]
-      exact (contraction O hM bound (k+1) v).trans (mul_le_mul_of_nonneg_left ih hq)
-  rw [first_sum,summation,← add_assoc,mul_sum]
-  refine add_le_add le_rfl (sum_le_sum fun k _ => ?_)
-  rw [← mul_assoc]
-  exact mul_le_mul_of_nonneg_right (e k) (hf k)
-
-theorem excess {M : ℝ} (hM : 1 ≤ M) (bound : ∀ u, expSteps O u ≤ M)
-    (k : ℕ) (v : Cube n) :
-    remaining O (k+1) v ≤ (M-1)*survival O k v := by
-  have h := mul_le_mul_of_nonneg_left (contraction O hM bound k v)
-    (by linarith : (0:ℝ) ≤ M)
-  rw [← mul_assoc,mul_sub, mul_one,mul_div_cancel₀ _ (by linarith : M ≠ 0)] at h
-  rw [← decrease]
-  linarith only [h]
-
-theorem binomial_identity (r : ℕ) (v : Cube n) :
-    mean O v (fun k => (k.choose (r+1):ℝ)) =
-      ∑ k ∈ range (2^n), survival O k v * (k.choose r:ℝ) := by
-  rw [first_sum]
-  simp [delta,Nat.choose_succ_succ]
-
-theorem consecutive {M : ℝ} (hM : 1 ≤ M) (bound : ∀ u, expSteps O u ≤ M)
-    (r : ℕ) (v : Cube n) :
-    mean O v (fun k => (k.choose (r+2):ℝ)) ≤
-      (M-1) * mean O v (fun k => (k.choose (r+1):ℝ)) := by
-  rw [binomial_identity,binomial_identity,summation O v (fun k => (k.choose (r+1):ℝ)),mul_sum]
-  simp only [Nat.choose_zero_succ,Nat.cast_zero,mul_zero,zero_add]
-  refine sum_le_sum fun k _ => ?_
-  simp only [delta,Nat.choose_succ_succ,Nat.cast_add,add_sub_cancel_right,← mul_assoc]
-  exact mul_le_mul_of_nonneg_right (excess O hM bound k v) (by positivity)
-
-theorem binomial_bound {M : ℝ} (hM : 1 ≤ M) (bound : ∀ u, expSteps O u ≤ M)
-    (r : ℕ) (v : Cube n) :
-    mean O v (fun k => (k.choose (r+1):ℝ)) ≤ expSteps O v * (M-1)^r := by
-  induction r with
-  | zero => simp [first_moment]
-  | succ r ih =>
-    rw [pow_succ,← mul_assoc,mul_comm _ (M-1)]
-    exact (consecutive O hM bound r v).trans
-      (mul_le_mul_of_nonneg_left ih (sub_nonneg.mpr hM))
-
-end
-end WalkLaw
-
-namespace WalkLaw
-open Bio.RandomEdgeAUSO SuffixAUSO Finset Real WalkTail
-noncomputable section
-variable {n : ℕ} (O : AUSO n)
-
-theorem generating {M : ℝ} (hM : 1 ≤ M) (bound : ∀ u, expSteps O u ≤ M)
-    (v : Cube n) (z : ℝ) (hz : 0 ≤ z) (hc : (1-1/M)*(1+z) < 1) :
-    mean O v (fun k => (1+z)^k) ≤
-      1 + expSteps O v*z + remaining O 1 v * (z^2/(1-(1-1/M)*(1+z))) := by
-  let f : ℕ → ℝ := fun k => (1+z)^k
-  let r := (1-1/M)*(1+z)
-  have hq : 0 ≤ 1-1/M := sub_nonneg.mpr ((div_le_one (by linarith : 0 < M)).mpr hM)
-  have hr : 0 ≤ r := mul_nonneg hq (by positivity)
-  have hr' : r < 1 := hc
-  have df (k : ℕ) : delta f k = (1+z)^k*z := by unfold delta f; rw [pow_succ]; ring
-  have ddf (k : ℕ) : delta (delta f) k = (1+z)^k*z^2 := by
-    rw [delta,df,df,pow_succ]
-    ring
-  have h := convex_bound O hM bound v f (fun k => by rw [ddf]; positivity)
-  rw [df,show f 0 = 1 from pow_zero _,pow_zero,one_mul] at h
-  refine h.trans (add_le_add le_rfl (mul_le_mul_of_nonneg_left ?_ (rem_pos O 1 v)))
-  have g (k : ℕ) : (1-1/M)^k * delta (delta f) k = r^k*z^2 := by
-    rw [ddf,← mul_assoc,← mul_pow]
-  simp_rw [g]
-  rw [← sum_mul,le_div_iff₀ (sub_pos.mpr hc)]
-  have key (N : ℕ) : (∑ i ∈ range N, r^i)*(1-r) = 1-r^N := by
-    induction N with
-    | zero => simp
-    | succ N ih =>
-      rw [sum_range_succ,add_mul,ih,pow_succ]
-      ring
-  change _ * (1-r) ≤ _
-  rw [mul_right_comm,key]
-  exact mul_le_of_le_one_left (sq_nonneg _) (sub_le_self _ (pow_nonneg hr _))
-
-def limit (n : ℕ) : ℝ := max 1 (min ((1729/1000:ℝ)^n)
-  (log 2 * exp 2 / 5 * ((n:ℝ)+199/200) * (5/4:ℝ)^n))
-
-theorem current (v : Cube n) : expSteps O v ≤ limit n :=
-  (TiltNumbers.both O v).trans (le_max_right _ _)
-
-theorem uniform_binomial (r : ℕ) (v : Cube n) :
-    mean O v (fun k => (k.choose (r+1):ℝ)) ≤ expSteps O v * (limit n-1)^r :=
-  binomial_bound O (le_max_left _ _) (current O) r v
-
-theorem uniform_generating (v : Cube n) (z : ℝ) (hz : 0 ≤ z)
-    (hc : (1-1/limit n)*(1+z) < 1) :
-    mean O v (fun k => (1+z)^k) ≤
-      1 + expSteps O v*z + remaining O 1 v * (z^2/(1-(1-1/limit n)*(1+z))) :=
-  generating O (le_max_left _ _) (current O) v z hz hc
-
-end
-end WalkLaw
-
-namespace WalkLaw
-open Bio.RandomEdgeAUSO SuffixAUSO Finset Real WalkTail
-noncomputable section
-variable {n : ℕ} (O : AUSO n)
-
-theorem second_choice (v : Cube n) :
-    mean O v (fun k => (k.choose 2:ℝ)) =
-      ∑ k ∈ range (2^n), remaining O (k+1) v := by
-  rw [binomial_identity O 1,summation]
-  simp [delta]
-
-theorem shifted_second {M : ℝ} (hM : 1 ≤ M) (bound : ∀ u, expSteps O u ≤ M)
-    (v : Cube n) :
-    mean O v (fun k => (k.choose 2:ℝ)) ≤ M * remaining O 1 v := by
-  rw [second_choice]
-  have point (k : ℕ) : remaining O (k+1) v ≤ M * survival O (k+1) v := by
-    linarith only [decrease O (k+1) v,excess O hM bound (k+1) v]
-  refine (sum_le_sum (s := range (2^n)) fun i _ => point i).trans ?_
-  rw [← mul_sum]
-  apply mul_le_mul_of_nonneg_left _ (by linarith only [hM])
-  have eq (N : ℕ) :
-      (∑ i ∈ range N, survival O (i+1) v) + remaining O (N+1) v = remaining O 1 v := by
-    induction N with
-    | zero => simp
-    | succ N ih => rw [sum_range_succ,← decrease]; linarith only [ih]
-  linarith only [eq (2^n),rem_pos O (2^n+1) v]
-
-theorem shifted {M : ℝ} (hM : 1 ≤ M) (bound : ∀ u, expSteps O u ≤ M)
-    (r : ℕ) (v : Cube n) :
-    mean O v (fun k => (k.choose (r+2):ℝ)) ≤ M * remaining O 1 v * (M-1)^r := by
-  induction r with
-  | zero => simpa using shifted_second O hM bound v
-  | succ r ih =>
-    rw [pow_succ,← mul_assoc,mul_comm _ (M-1)]
-    exact (consecutive O hM bound (r+1) v).trans
-      (mul_le_mul_of_nonneg_left ih (sub_nonneg.mpr hM))
-
-theorem variance {M : ℝ} (hM : 1 ≤ M) (bound : ∀ u, expSteps O u ≤ M)
-    (v : Cube n) :
-    mean O v (fun k => ((k:ℝ)-expSteps O v)^2) ≤
-      2*M*remaining O 1 v + expSteps O v - (expSteps O v)^2 := by
-  let μ := expSteps O v
-  let f := fun k : ℕ => ((k:ℝ)-μ)^2
-  have df (k : ℕ) : delta f k = 2*(k:ℝ)+1-2*μ := by
-    unfold delta f
-    push_cast
-    ring
-  have ddf (k : ℕ) : delta (delta f) k = 2 := by
-    rw [delta,df,df]
-    push_cast
-    ring
-  have h := shifted_second O hM bound v
-  rw [second_choice] at h
-  change mean O v f ≤ 2*M*remaining O 1 v + μ - μ^2
-  rw [first_sum,summation,df,show f 0 = μ^2 by simp [f]]
-  simp_rw [ddf]
-  rw [← sum_mul,Nat.cast_zero]
-  unfold μ
-  linarith only [h]
-
-def tailMass (v : Cube n) (m : ℕ) :=
-  ∑ k ∈ (range (2^n+1)).filter (fun k => m ≤ k), prob O k v
-
-theorem at_least (m : ℕ) (v : Cube n) : tailMass O v (m+1) = survival O m v := by
-  let f := fun k : ℕ => if m < k then (1:ℝ) else 0
-  have eq : tailMass O v (m+1) = mean O v f := by
-    unfold tailMass mean f
-    rw [sum_filter]
-    simp [mul_ite]
-  have df (k : ℕ) : delta f k = if k=m then 1 else 0 := by
-    unfold delta f
-    split_ifs <;> first | omega | norm_num
-  rw [eq,first_sum,show f 0 = 0 by simp [f]]
-  simp_rw [df,mul_ite,mul_one,mul_zero]
-  rw [zero_add,sum_ite_eq']
-  split
-  · rfl
-  · next h => exact (fuel O m (le_of_not_gt (fun g => h (mem_range.mpr g))) v).symm
-
-theorem binomial_tail {M : ℝ} (hM : 1 ≤ M) (bound : ∀ u, expSteps O u ≤ M)
-    (m r : ℕ) (v : Cube n) :
-    tailMass O v m * (m.choose (r+2):ℝ) ≤ M * remaining O 1 v * (M-1)^r := by
-  refine le_trans ?_ (shifted O hM bound r v)
-  unfold mean tailMass
-  rw [sum_mul,sum_filter]
-  refine sum_le_sum fun k _ => ?_
-  split
-  · next h =>
-    exact mul_le_mul_of_nonneg_left
-      (Nat.cast_le.mpr (Nat.choose_le_choose (r+2) h)) (prob_nonneg O k v)
-  · exact mul_nonneg (prob_nonneg O k v) (Nat.cast_nonneg _)
-
-end
-end WalkLaw
-
-#print axioms WalkLaw.prob_zero
-#print axioms WalkLaw.prob_step
-#print axioms WalkLaw.prob_nonneg
-#print axioms WalkLaw.prob_cutoff
-#print axioms WalkLaw.total
-#print axioms WalkLaw.first_moment
-#print axioms WalkLaw.convex_bound
-#print axioms WalkLaw.consecutive
-#print axioms WalkLaw.binomial_bound
-#print axioms WalkLaw.generating
-#print axioms WalkLaw.uniform_binomial
-#print axioms WalkLaw.uniform_generating
-#print axioms WalkLaw.second_choice
-#print axioms WalkLaw.shifted_second
-#print axioms WalkLaw.shifted
-#print axioms WalkLaw.variance
-#print axioms WalkLaw.at_least
-#print axioms WalkLaw.binomial_tail
-```
-
-## Restricting to faces, with and without exits
-
-This addresses the face restriction task on the Random-Edge board. The code below imports the same RandomEdgeProof.lean from [#696 at 546db78](https://github.com/lefttosolve-bio/left-to-solve-biology/pull/696/commits/546db78e46fca4ca80dab7a91c63cfd7e0efbd16) as the previous section. Save it as FaceWalk.lean and check it separately.
-
-For any injection of m coordinates into the n coordinates, fix all other bits to a background vector. The induced orientation is an AUSO in dimension m. Count how many face vertices have smaller ambient rank to obtain a rank strictly below 2^m. A partial assignment on the free coordinates extends to an ambient face by fixing the remaining coordinates. Its unique sink projects to the required unique sink. FaceWalk.face_by_set specializes this construction to a finite set of coordinates.
-
-If no outgoing edge leaves the chosen face, the ambient and induced walks agree at every fuel value, and therefore have the same expected number of steps. Both bounds from TiltNumbers.both then apply with m in place of n.
-
-Without closure, FaceWalk.internal counts only moves inside the face before the first exit, up to a fuel limit. An exit contributes zero and ends this count. The denominator still includes every ambient outgoing edge. At each vertex it is at least the number of internal outgoing edges. Induction gives FaceWalk.before_exit and the explicit dimension-m estimate FaceWalk.open_face_bound. This last estimate covers every fuel, including the full ambient horizon, and makes no assertion about time spent outside or after a return.
-
-```lean
-import RandomEdgeProof
-
-/- Restriction to an arbitrary embedded face. The induced orientation needs no
-closure assumption. Equality with the ambient walk requires no outgoing exits. -/
-namespace FaceWalk
-open Bio.RandomEdgeAUSO SuffixAUSO Finset
-noncomputable section
-variable {m n : ℕ} (e : Fin m ↪ Fin n) (b : Cube n)
-
-def fill {α : Type} (base : Fin n → α) (x : Fin m → α) (j : Fin n) : α :=
-  if h : ∃ i, e i = j then x h.choose else base j
-
-theorem read {α : Type} (base : Fin n → α) (x : Fin m → α) (i : Fin m) :
-    fill e base x (e i) = x i := by
-  have h : ∃ j, e j = e i := ⟨i,rfl⟩
-  rw [fill,dif_pos h,e.injective h.choose_spec]
-
-theorem away {α : Type} (base : Fin n → α) (x : Fin m → α) (j : Fin n)
-    (h : ¬ ∃ i, e i = j) : fill e base x j = base j := by
-  rw [fill,dif_neg h]
-
-theorem inj (x y : Cube m) (h : fill e b x = fill e b y) : x = y := by
-  funext i
-  rw [← read e b x i,← read e b y i,h]
-
-theorem flip (x : Cube m) (i : Fin m) :
-    fill e b (flipAt x i) = flipAt (fill e b x) (e i) := by
-  funext j
-  by_cases h : ∃ k, e k = j
-  · obtain ⟨k,rfl⟩ := h
-    by_cases hk : k = i
-    · subst k; rw [read,flipAt_self,flipAt_self,read]
-    rw [read,flipAt_ne_coord _ hk,flipAt_ne_coord _ (show e k ≠ e i from fun h => hk (e.injective h)),read]
-  have he : j ≠ e i := fun h' => h ⟨i,h'.symm⟩
-  rw [away _ _ _ _ h,flipAt_ne_coord _ he,away _ _ _ _ h]
-
-def orient (O : AUSO n) (x : Cube m) (i : Fin m) := O.orient (fill e b x) (e i)
-
-theorem induced (O : AUSO n) (p : Fin m → Option Bool) :
-    ∃! x, IsSinkIn (orient e b O) p x := by
-  let q := fill e (fun j => some (b j)) p
-  have qe (i : Fin m) : q (e i) = p i := read e _ _ _
-  obtain ⟨v,hv,uniq⟩ := O.face_unique_sink q
-  let x : Cube m := fun i => v (e i)
-  have eq : fill e b x = v := by
-    funext j
-    by_cases h : ∃ i, e i = j
-    · obtain ⟨i,rfl⟩ := h
-      exact read e b x i
-    rw [away _ _ _ _ h]
-    exact (hv.1 j _ (away _ _ _ _ h)).symm
-  refine ⟨x,⟨?_,?_⟩,?_⟩
-  · intro i a ha
-    exact hv.1 (e i) a ((qe i).trans ha)
-  · intro i hi
-    unfold orient
-    rw [eq]
-    exact hv.2 (e i) ((qe i).trans hi)
-  · intro y hy
-    apply inj e b
-    rw [eq]
-    apply uniq
-    constructor
-    · intro j a ha
-      by_cases h : ∃ i, e i = j
-      · obtain ⟨i,rfl⟩ := h
-        rw [read]
-        exact hy.1 i a ((qe i).symm.trans ha)
-      rw [away _ _ _ _ h]
-      exact Option.some.inj ((show q j = some (b j) from away _ _ _ _ h).symm.trans ha)
-    · intro j hj
-      by_cases h : ∃ i, e i = j
-      · obtain ⟨i,rfl⟩ := h
-        exact hy.2 i ((qe i).symm.trans hj)
-      have h' : some (b j) = none := (show q j = some (b j) from away _ _ _ _ h).symm.trans hj
-      contradiction
-
-def prior (O : AUSO n) (x : Cube m) :=
-  univ.filter (fun y : Cube m => O.rank (fill e b y) < O.rank (fill e b x))
-
-def restrict (O : AUSO n) : AUSO m where
-  orient := orient e b O
-  consistent := by
-    intro v i
-    unfold orient
-    rw [flip,O.consistent]
-  rank := fun x => (prior e b O x).card
-  rank_lt := by
-    intro x
-    rw [← card_cube m]
-    apply card_lt_card
-    refine ⟨subset_univ _,?_⟩
-    intro h
-    have u := (mem_filter.mp (h (mem_univ x))).2
-    exact (lt_irrefl _) u
-  rank_mono := by
-    intro v i hi
-    have lt : O.rank (fill e b v) < O.rank (fill e b (flipAt v i)) := by
-      rw [flip]
-      exact O.rank_mono _ _ hi
-    apply card_lt_card
-    constructor
-    · intro x hx
-      exact mem_filter.mpr ⟨mem_univ _,lt_trans (mem_filter.mp hx).2 lt⟩
-    · intro h
-      have u := (mem_filter.mp (h (mem_filter.mpr ⟨mem_univ v,lt⟩))).2
-      exact (lt_irrefl _) u
-  face_unique_sink := induced e b O
-
-theorem face_restrict (O : AUSO n) :
-    ∃ P : AUSO m, ∀ x i, P.orient x i = O.orient (fill e b x) (e i) :=
-  ⟨restrict e b O,fun _ _ => rfl⟩
-
-def Closed (O : AUSO n) : Prop :=
-  ∀ x j, O.orient (fill e b x) j = true → ∃ i, e i = j
-
-theorem outgoing (O : AUSO n) (h : Closed e b O) (x : Cube m) :
-    outIdx O (fill e b x) = (outIdx (restrict e b O) x).image e := by
-  ext j
-  constructor
-  · intro hj
-    obtain ⟨i,rfl⟩ := h x j ((mem_outIdx_iff O _ _).mp hj)
-    exact mem_image.mpr ⟨i,(mem_outIdx_iff _ _ _).mpr ((mem_outIdx_iff O _ _).mp hj),rfl⟩
-  · intro hj
-    obtain ⟨i,hi,rfl⟩ := mem_image.mp hj
-    exact (mem_outIdx_iff O _ _).mpr ((mem_outIdx_iff (restrict e b O) x i).mp hi)
-
-theorem fuel_eq (O : AUSO n) (h : Closed e b O) (k : ℕ) (x : Cube m) :
-    expAux O k (fill e b x) = expAux (restrict e b O) k x := by
-  induction k generalizing x with
-  | zero => simp [expAux]
-  | succ k ih =>
-    rw [expAux,expAux,outgoing e b O h,card_image_of_injective _ e.injective,
-      sum_image (fun _ _ _ _ he => e.injective he)]
-    simp_rw [← flip,ih]
-
-theorem steps_eq (O : AUSO n) (h : Closed e b O) (x : Cube m) :
-    expSteps O (fill e b x) = expSteps (restrict e b O) x := by
-  have a := fuel_eq e b O h (2^n+2^m) x
-  rw [expAux_eq_expSteps O ((Nat.sub_le _ _).trans ((Nat.sub_le _ _).trans (Nat.le_add_right _ _))),
-    expAux_eq_expSteps (restrict e b O) ((Nat.sub_le _ _).trans
-      ((Nat.sub_le _ _).trans (Nat.le_add_left _ _)))] at a
-  exact a
-
-theorem dimension_bound (O : AUSO n) (h : Closed e b O) (x : Cube m) :
-    expSteps O (fill e b x) ≤ min ((1729/1000:ℝ)^m)
-      (Real.log 2 * Real.exp 2 / 5 * ((m:ℝ)+199/200) * (5/4:ℝ)^m) := by
-  rw [steps_eq e b O h]
-  exact TiltNumbers.both _ _
-
-def axes (S : Finset (Fin n)) : Fin S.card ↪ Fin n :=
-  S.equivFin.symm.toEmbedding.trans (Function.Embedding.subtype (fun i => i ∈ S))
-
-theorem coordinates (S : Finset (Fin n)) (j : Fin n) :
-    (∃ i, axes S i = j) ↔ j ∈ S := by
-  constructor
-  · rintro ⟨i,rfl⟩
-    exact (S.equivFin.symm i).property
-  · intro hj
-    exact ⟨S.equivFin ⟨j,hj⟩, by simp [axes]⟩
-
-theorem face_by_set (O : AUSO n) (S : Finset (Fin n)) :
-    ∃ P : AUSO S.card,
-      (∀ x i, P.orient x i = O.orient (fill (axes S) b x) (axes S i)) ∧
-      (∀ x j, j ∉ S → fill (axes S) b x j = b j) ∧
-      ((∀ x j, j ∉ S → O.orient (fill (axes S) b x) j = false) →
-        ∀ x, expSteps O (fill (axes S) b x) = expSteps P x) := by
-  refine ⟨restrict (axes S) b O,fun _ _ => rfl,?_,?_⟩
-  · intro x j hj
-    exact away _ _ _ _ (fun h => hj ((coordinates S j).mp h))
-  · intro h
-    apply steps_eq
-    intro x j hj
-    apply (coordinates S j).mpr
-    by_contra he
-    rw [h x j he] at hj
-    contradiction
-
-/-- Count internal moves before the first exit, or before the local sink if
-it is visited first. The denominator counts all ambient choices. -/
-def internal (O : AUSO n) : ℕ → Cube m → ℝ
-  | 0, _ => 0
-  | k+1, x =>
-    (∑ i ∈ outIdx (restrict e b O) x, (1 + internal O k (flipAt x i))) /
-      ((outIdx O (fill e b x)).card:ℝ)
-
-theorem subdegree (O : AUSO n) (x : Cube m) :
-    (outIdx (restrict e b O) x).card ≤ (outIdx O (fill e b x)).card := by
-  have h : (outIdx (restrict e b O) x).image e ⊆ outIdx O (fill e b x) := by
-    intro j hj
-    obtain ⟨i,hi,rfl⟩ := mem_image.mp hj
-    exact (mem_outIdx_iff O _ _).mpr ((mem_outIdx_iff (restrict e b O) x i).mp hi)
-  have hz := card_le_card h
-  rwa [card_image_of_injective _ e.injective] at hz
-
-theorem before_exit (O : AUSO n) (k : ℕ) (x : Cube m) :
-    internal e b O k x ≤ expSteps (restrict e b O) x := by
-  induction k generalizing x with
-  | zero => rw [internal]; exact expSteps_nonneg _ _
-  | succ k ih =>
-    let P := restrict e b O
-    rw [internal]
-    by_cases hd : (outIdx P x).card = 0
-    · rw [show outIdx (restrict e b O) x = ∅ from card_eq_zero.mp hd,sum_empty,zero_div]
-      exact expSteps_nonneg _ _
-    have hp : (0:ℝ) < (outIdx P x).card := Nat.cast_pos.mpr (Nat.pos_of_ne_zero hd)
-    have hle : ((outIdx P x).card:ℝ) ≤ (outIdx O (fill e b x)).card :=
-      Nat.cast_le.mpr (subdegree e b O x)
-    have hnon : 0 ≤ ∑ i ∈ outIdx P x, (1 + expSteps P (flipAt x i)) :=
-      sum_nonneg fun i _ => add_nonneg zero_le_one (expSteps_nonneg _ _)
-    have a := sum_le_sum (s := outIdx P x) fun i _ =>
-      add_le_add (le_refl (1:ℝ)) (ih (flipAt x i))
-    refine le_trans (div_le_div_of_nonneg_right a (by positivity)) ?_
-    refine le_trans (div_le_div_of_nonneg_left hnon hp hle) ?_
-    rw [sum_add_distrib,sum_const,nsmul_eq_mul,mul_one,add_div,div_self hp.ne']
-    exact (expSteps_bellman P hd).ge
-
-theorem open_face_bound (O : AUSO n) (k : ℕ) (x : Cube m) :
-    internal e b O k x ≤ min ((1729/1000:ℝ)^m)
-      (Real.log 2 * Real.exp 2 / 5 * ((m:ℝ)+199/200) * (5/4:ℝ)^m) :=
-  (before_exit e b O k x).trans (TiltNumbers.both _ _)
-
-end
-end FaceWalk
-#print axioms FaceWalk.face_restrict
-#print axioms FaceWalk.fuel_eq
-#print axioms FaceWalk.steps_eq
-#print axioms FaceWalk.dimension_bound
-#print axioms FaceWalk.face_by_set
-#print axioms FaceWalk.before_exit
-#print axioms FaceWalk.open_face_bound
-```
-
-## Standalone board lemmas
-
-These are the three outstanding lemmas from @ChaloupeMusic's board plan for #12. Save the block as DeskWalk.lean. Only Mathlib and the statement from [#12 at 60baa70](https://github.com/lefttosolve-bio/left-to-solve-biology/pull/12/commits/60baa7061e77abb1676c47226794c9710334fd8f) are needed. Each audit at the end uses only propext, Classical.choice and Quot.sound.
-
-* DeskWalk.expAux_stable compares two arbitrary fuel values by induction on the first. Each permitted move strictly increases the rank, so both budgets stay sufficient.
-* DeskWalk.expSteps_bellman uses one extra unit of fuel and unfolds just one step. These first two statements also follow from @DataCraftsmanAU's stronger rank bound in #441 and #447, used in #696.
-* DeskWalk.face_orientation restricts to arbitrary free axes S. Outside S use the bits specified by p, defaulting to false if unspecified. A fresh rank counts earlier face vertices even if ambient ranks have ties. The resulting orientation agrees with the ambient orientation on every free axis. DeskWalk.face_restrict is the immediate existence statement requested by the board. This is a standalone adaptation of the preceding FaceWalk construction.
-
-```lean
-import Mathlib
-import Statements.«random-edge-auso-semismooth-fitness-landscape»
-
-namespace DeskWalk
-open Bio.RandomEdgeAUSO Finset
-noncomputable section
-variable {n : ℕ} (O : AUSO n)
-
-lemma expAux_stable : ∀ k v, 2^n - O.rank v ≤ k → expAux O k v = expSteps O v := by
-  have stable (k : ℕ) : ∀ l v, 2^n - O.rank v ≤ k → 2^n - O.rank v ≤ l →
-      expAux O k v = expAux O l v := by
-    induction k with
-    | zero =>
-      intro l v hk
-      have := O.rank_lt v
-      omega
-    | succ k ih =>
-      intro l v hk hl
-      have := O.rank_lt v
-      cases l with
-      | zero => omega
-      | succ l =>
-        simp only [expAux]
-        split
-        · rfl
-        congr 1
-        congr 1
-        apply Finset.sum_congr rfl
-        intro i hi
-        have h := O.rank_mono v i (Finset.mem_filter.mp hi).2
-        exact ih l _ (by omega) (by omega)
-  intro k v hk
-  exact stable k (2^n) v hk (Nat.sub_le _ _)
-
-lemma expSteps_bellman : ∀ v, (outIdx O v).card ≠ 0 →
-    expSteps O v = 1 + (∑ i ∈ outIdx O v, expSteps O (flipAt v i)) / (outIdx O v).card := by
-  intro v hv
-  have h := expAux_stable O (2^n+1) v ((Nat.sub_le _ _).trans (Nat.le_succ _))
-  rw [expAux,if_neg hv] at h
-  exact h.symm
-
-section
-lemma flipAt_self {n : ℕ} (v : Cube n) (i : Fin n) :
-    flipAt v i i = !(v i) := by
-  simp [flipAt]
-
-lemma flipAt_ne_coord {n : ℕ} (v : Cube n) {i j : Fin n} (h : j ≠ i) :
-    flipAt v i j = v j := by
-  simp [flipAt, h]
-
-lemma card_cube (n : ℕ) : Fintype.card (Cube n) = 2 ^ n := by
-  simp [Cube]
-
-variable {m n : ℕ} (e : Fin m ↪ Fin n) (b : Cube n)
-
-def fill {α : Type} (base : Fin n → α) (x : Fin m → α) (j : Fin n) : α :=
-  if h : ∃ i, e i = j then x h.choose else base j
-
-theorem read {α : Type} (base : Fin n → α) (x : Fin m → α) (i : Fin m) :
-    fill e base x (e i) = x i := by
-  have h : ∃ j, e j = e i := ⟨i,rfl⟩
-  rw [fill,dif_pos h,e.injective h.choose_spec]
-
-theorem away {α : Type} (base : Fin n → α) (x : Fin m → α) (j : Fin n)
-    (h : ¬ ∃ i, e i = j) : fill e base x j = base j := by
-  rw [fill,dif_neg h]
-
-theorem inj (x y : Cube m) (h : fill e b x = fill e b y) : x = y := by
-  funext i
-  rw [← read e b x i,← read e b y i,h]
-
-theorem flip (x : Cube m) (i : Fin m) :
-    fill e b (flipAt x i) = flipAt (fill e b x) (e i) := by
-  funext j
-  by_cases h : ∃ k, e k = j
-  · obtain ⟨k,rfl⟩ := h
-    by_cases hk : k = i
-    · subst k; rw [read,flipAt_self,flipAt_self,read]
-    rw [read,flipAt_ne_coord _ hk,flipAt_ne_coord _ (show e k ≠ e i from fun h => hk (e.injective h)),read]
-  have he : j ≠ e i := fun h' => h ⟨i,h'.symm⟩
-  rw [away _ _ _ _ h,flipAt_ne_coord _ he,away _ _ _ _ h]
-
-def orient (O : AUSO n) (x : Cube m) (i : Fin m) := O.orient (fill e b x) (e i)
-
-theorem induced (O : AUSO n) (p : Fin m → Option Bool) :
-    ∃! x, IsSinkIn (orient e b O) p x := by
-  let q := fill e (fun j => some (b j)) p
-  have qe (i : Fin m) : q (e i) = p i := read e _ _ _
-  obtain ⟨v,hv,uniq⟩ := O.face_unique_sink q
-  let x : Cube m := fun i => v (e i)
-  have eq : fill e b x = v := by
-    funext j
-    by_cases h : ∃ i, e i = j
-    · obtain ⟨i,rfl⟩ := h
-      exact read e b x i
-    rw [away _ _ _ _ h]
-    exact (hv.1 j _ (away _ _ _ _ h)).symm
-  refine ⟨x,⟨?_,?_⟩,?_⟩
-  · intro i a ha
-    exact hv.1 (e i) a ((qe i).trans ha)
-  · intro i hi
-    unfold orient
-    rw [eq]
-    exact hv.2 (e i) ((qe i).trans hi)
-  · intro y hy
-    apply inj e b
-    rw [eq]
-    apply uniq
-    constructor
-    · intro j a ha
-      by_cases h : ∃ i, e i = j
-      · obtain ⟨i,rfl⟩ := h
-        rw [read]
-        exact hy.1 i a ((qe i).symm.trans ha)
-      rw [away _ _ _ _ h]
-      exact Option.some.inj ((show q j = some (b j) from away _ _ _ _ h).symm.trans ha)
-    · intro j hj
-      by_cases h : ∃ i, e i = j
-      · obtain ⟨i,rfl⟩ := h
-        exact hy.2 i ((qe i).symm.trans hj)
-      have h' : some (b j) = none := (show q j = some (b j) from away _ _ _ _ h).symm.trans hj
-      contradiction
-
-def prior (O : AUSO n) (x : Cube m) :=
-  univ.filter (fun y : Cube m => O.rank (fill e b y) < O.rank (fill e b x))
-
-def restrict (O : AUSO n) : AUSO m where
-  orient := orient e b O
-  consistent := by
-    intro v i
-    unfold orient
-    rw [flip,O.consistent]
-  rank := fun x => (prior e b O x).card
-  rank_lt := by
-    intro x
-    rw [← card_cube m]
-    apply card_lt_card
-    refine ⟨subset_univ _,?_⟩
-    intro h
-    have u := (mem_filter.mp (h (mem_univ x))).2
-    exact (lt_irrefl _) u
-  rank_mono := by
-    intro v i hi
-    have lt : O.rank (fill e b v) < O.rank (fill e b (flipAt v i)) := by
-      rw [flip]
-      exact O.rank_mono _ _ hi
-    apply card_lt_card
-    constructor
-    · intro x hx
-      exact mem_filter.mpr ⟨mem_univ _,lt_trans (mem_filter.mp hx).2 lt⟩
-    · intro h
-      have u := (mem_filter.mp (h (mem_filter.mpr ⟨mem_univ v,lt⟩))).2
-      exact (lt_irrefl _) u
-  face_unique_sink := induced e b O
-
-def axes (S : Finset (Fin n)) : Fin S.card ↪ Fin n :=
-  S.equivFin.symm.toEmbedding.trans (Function.Embedding.subtype (fun i => i ∈ S))
-
-end
-
-lemma face_orientation (p : Fin n → Option Bool) (S : Finset (Fin n)) :
-    ∃ P : AUSO S.card, ∀ x i, P.orient x i =
-      O.orient (fill (axes S) (fun j => (p j).getD false) x) (axes S i) :=
-  ⟨restrict (axes S) (fun j => (p j).getD false) O, fun _ _ => rfl⟩
-
-include O in
-lemma face_restrict : ∀ (_p : Fin n → Option Bool) (S : Finset (Fin n)), ∃ _O' : AUSO S.card, True := by
-  intro p S
-  obtain ⟨P,_⟩ := face_orientation O p S
-  exact ⟨P,trivial⟩
-
-end
-end DeskWalk
-
-#print axioms DeskWalk.expAux_stable
-#print axioms DeskWalk.expSteps_bellman
-#print axioms DeskWalk.face_orientation
-#print axioms DeskWalk.face_restrict
-```
-
-## Ordered blocks of coordinates
-
-Here is a structural consequence of #696 for a restricted family of orientations. Save [#696 at 8471458](https://github.com/lefttosolve-bio/left-to-solve-biology/pull/696/commits/84714583ac2386a1e44bb27e586b811a654e4436) as RandomEdgeSigned.lean and the preceding standalone lemmas as DeskWalk.lean. Build both modules with the statement from #12. The following file is BlockWalk.lean.
-
-Partition the coordinates into ordered blocks S. For each block let T be the union of all later blocks. Assume that changing only the bits in T never changes the outgoing flags on S. Dependencies within one block and dependencies on earlier blocks are allowed. This is a condition on edge directions alone.
-
-Write L(m) for the minimum of 2^m - 1 and the two upper estimates of #696. Then BlockWalk.complete gives
-
-    E <= sum over blocks S of (1 + |T|) L(|S|).
-
-To see the main estimate, freeze the bits outside S at the beginning of the current stage. Evaluate the expected remaining time f of the induced S walk at the projected vertex. While S has d positive choices, the sum of the drops of f over all outgoing edges is d. Moves on T leave f unchanged. There are at most d + |T| <= (1 + |T|) d choices in total. Thus (1 + |T|) f pays for each move in conditional expectation until S stops. A strict-rank induction proves the inequality without a stopping-time assumption. Once S stops it stays stopped, so the induction continues on the remaining face.
-
-If every block has size at most k, BlockWalk.width_bound gives E <= n(n+1)L(k)/2. For singleton blocks the sharper statement is E <= n(n+1)/2. In particular the width estimate implies subexponential growth for families admitting k=o(n), using L(k) <= 1.696^k. The proof gives no such decomposition for unrestricted AUSOs. For a single block the sum recovers L(n).
-
-All six audits below used only the three standard axioms.
-
-```lean
-import RandomEdgeSigned
-import DeskWalk
-
-/- Random-Edge with ordered coordinate blocks. An edge direction in an earlier
-block may depend on earlier coordinates and its own block but not later ones.
-This hypothesis concerns the orientation, not its particular choice of rank. -/
-namespace BlockWalk
-open Bio.RandomEdgeAUSO Finset SuffixAUSO
-open DeskWalk (axes fill restrict)
-noncomputable section
-variable {n : ℕ} (O : AUSO n)
-
-theorem coordinates (S : Finset (Fin n)) (j : Fin n) :
-    (∃ i, axes S i = j) ↔ j ∈ S := by
-  constructor
-  · rintro ⟨i,rfl⟩
-    exact (S.equivFin.symm i).property
-  · intro hj
-    exact ⟨S.equivFin ⟨j,hj⟩, by simp [axes]⟩
-
-def Outside (T : Finset (Fin n)) (v u : Cube n) := ∀ j, j ∉ T → v j = u j
-
-def Independent (S T : Finset (Fin n)) :=
-  ∀ u w : Cube n, Outside T u w → ∀ i ∈ S, O.orient u i = O.orient w i
-
-def project (S : Finset (Fin n)) (u : Cube n) : Cube S.card := fun i => u (axes S i)
-
-theorem project_flip (S : Finset (Fin n)) (u : Cube n) (i : Fin S.card) :
-    project S (flipAt u (axes S i)) = flipAt (project S u) i := by
-  funext j
-  by_cases h : j = i
-  · subst j
-    simp [project,flipAt_self]
-  change flipAt u _ _ = _
-  rw [flipAt_ne_coord _ (fun eq => h ((axes S).injective eq)),flipAt_ne_coord _ h]
-  rfl
-
-theorem project_other (S : Finset (Fin n)) (u : Cube n) (j : Fin n) (hj : j ∉ S) :
-    project S (flipAt u j) = project S u := by
-  funext i
-  exact flipAt_ne_coord _ (fun h => hj ((coordinates S j).mp ⟨i,h⟩))
-
-theorem projected (S T : Finset (Fin n)) (ha : Independent O S T)
-    (v u : Cube n) (hu : Outside (S ∪ T) v u) :
-    outIdx O u ∩ S =
-      (outIdx (restrict (axes S) v O) (project S u)).image (axes S) := by
-  let x := project S u
-  let P := restrict (axes S) v O
-  have he : Outside T (fill (axes S) v x) u := by
-    intro j hj
-    by_cases h : j ∈ S
-    · obtain ⟨i,rfl⟩ := (coordinates S j).mpr h
-      exact DeskWalk.read (axes S) _ _ i
-    rw [DeskWalk.away _ _ _ _ (mt (coordinates S j).mp h)]
-    exact hu j (by simp [h,hj])
-  have hi (i : Fin S.card) : i ∈ outIdx P x ↔ axes S i ∈ outIdx O u := by
-    rw [mem_outIdx_iff,mem_outIdx_iff]
-    change O.orient (fill (axes S) v x) (axes S i) = true ↔ _
-    rw [ha _ _ he _ ((coordinates S _).mp ⟨i,rfl⟩)]
-  ext j
-  constructor
-  · intro hj
-    obtain ⟨i,rfl⟩ := (coordinates S j).mpr (mem_inter.mp hj).2
-    exact mem_image.mpr ⟨i,(hi i).mpr (mem_inter.mp hj).1,rfl⟩
-  · intro hj
-    obtain ⟨i,hi',rfl⟩ := mem_image.mp hj
-    exact mem_inter.mpr ⟨(hi i).mp hi',(coordinates S _).mp ⟨i,rfl⟩⟩
-
-theorem drift (u : Cube n) (hd : (outIdx O u).card ≠ 0) :
-    (∑ j ∈ outIdx O u, (expSteps O u - expSteps O (flipAt u j))) =
-      ((outIdx O u).card:ℝ) := by
-  rw [sum_sub_distrib,sum_const,nsmul_eq_mul,expSteps_bellman O hd]
-  have h : (0:ℝ) < (outIdx O u).card := Nat.cast_pos.mpr (Nat.pos_of_ne_zero hd)
-  field_simp
-  ring
-
-theorem projected_drift (S T : Finset (Fin n)) (ha : Independent O S T)
-    (v u : Cube n) (hu : Outside (S ∪ T) v u)
-    (hd : (outIdx O u ∩ S).card ≠ 0) :
-    let f := fun w => expSteps (restrict (axes S) v O) (project S w)
-    (∑ j ∈ outIdx O u, (f u - f (flipAt u j))) = ((outIdx O u ∩ S).card:ℝ) := by
-  intro f
-  have eq := projected O S T ha v u hu
-  have trunc : (∑ j ∈ outIdx O u ∩ S, (f u - f (flipAt u j))) =
-      ∑ j ∈ outIdx O u, (f u - f (flipAt u j)) := by
-    apply sum_subset inter_subset_left
-    intro j hj h
-    have h' : j ∉ S := fun g => h (mem_inter.mpr ⟨hj,g⟩)
-    unfold f
-    rw [project_other _ _ _ h',sub_self]
-  rw [← trunc]
-  rw [eq,card_image_of_injective _ (axes S).injective,
-    sum_image (fun _ _ _ _ he => (axes S).injective he)]
-  rw [eq,card_image_of_injective _ (axes S).injective] at hd
-  unfold f
-  simp_rw [project_flip]
-  exact drift _ _ hd
-
-theorem degree_bound (S T D : Finset (Fin n)) (h : D ⊆ S ∪ T)
-    (hd : (D ∩ S).card ≠ 0) :
-    (D.card:ℝ) ≤ ((T.card:ℝ)+1) * (D ∩ S).card := by
-  have sub : D ⊆ (D ∩ S) ∪ T := by
-    intro i hi
-    exact mem_union.mpr ((mem_union.mp (h hi)).imp_left fun hs => mem_inter.mpr ⟨hi,hs⟩)
-  have small := (Finset.card_le_card sub).trans (card_union_le _ _)
-  have step := Nat.mul_le_mul_left T.card (show 1 ≤ (D ∩ S).card from Nat.pos_of_ne_zero hd)
-  have r : D.card ≤ (T.card+1)*(D ∩ S).card := by rw [add_mul,one_mul]; omega
-  exact_mod_cast r
-
-def limit (m : ℕ) : ℝ := min (↑(2 ^ m - 1 : ℕ))
-    (min ((1696/1000:ℝ)^m) (Real.log 2 * Real.exp 2 / 5 * ((m:ℝ)+199/200) * (5/4:ℝ)^m))
-
-theorem bound {m : ℕ} (P : AUSO m) (x : Cube m) : expSteps P x ≤ limit m :=
-  le_min (expSteps_le_pow_sub_one P x) (TiltNumbers.both P x)
-
-/-- Start in a face with active axes S ∪ T and no exits. The directions in S
-ignore T. Once S stops, only a T-walk remains. -/
-theorem split_bound (S T : Finset (Fin n)) (ha : Independent O S T)
-    (v : Cube n) (closed : ∀ u, Outside (S ∪ T) v u → outIdx O u ⊆ S ∪ T)
-    (B : ℝ) (tail : ∀ u, Outside (S ∪ T) v u → (outIdx O u ∩ S).card = 0 →
-      expSteps O u ≤ B) :
-    expSteps O v ≤ ((T.card:ℝ)+1) * limit S.card + B := by
-  let f := fun w => expSteps (restrict (axes S) v O) (project S w)
-  let a : ℝ := T.card + 1
-  have ha0 : 0 ≤ a := by unfold a; positivity
-  have h : ∀ k : ℕ, ∀ u, 2^n - O.rank u = k → Outside (S ∪ T) v u →
-      expSteps O u ≤ a * f u + B := by
-    intro k
-    induction k using Nat.strong_induction_on with
-    | h k ih =>
-      intro u hk hu
-      by_cases hd : (outIdx O u ∩ S).card = 0
-      · have hf : 0 ≤ f u := expSteps_nonneg _ _
-        exact (tail u hu hd).trans (le_add_of_nonneg_left (mul_nonneg ha0 hf))
-      have hD : (outIdx O u).card ≠ 0 := by
-        intro h
-        rw [card_eq_zero.mp h,empty_inter,card_empty] at hd
-        exact hd rfl
-      have step (j : Fin n) (hj : j ∈ outIdx O u) :
-          expSteps O (flipAt u j) ≤ a * f (flipAt u j) + B := by
-        have mono := O.rank_mono u j ((mem_outIdx_iff O u j).mp hj)
-        have top := O.rank_lt (flipAt u j)
-        apply ih (2^n-O.rank (flipAt u j)) (by omega) _ rfl
-        intro i hi
-        have hij : i ≠ j := by rintro rfl; exact hi (closed u hu hj)
-        rw [flipAt_ne_coord _ hij]
-        exact hu i hi
-      by_contra! bad
-      have strict : (∑ j ∈ outIdx O u, a * (f u - f (flipAt u j))) <
-          ∑ j ∈ outIdx O u, (expSteps O u - expSteps O (flipAt u j)) := by
-        apply sum_lt_sum_of_nonempty (card_pos.mp (Nat.pos_of_ne_zero hD))
-        intro j hj
-        linarith only [bad,step j hj]
-      have balance : (∑ j ∈ outIdx O u, (f u - f (flipAt u j))) =
-          ((outIdx O u ∩ S).card:ℝ) := projected_drift O S T ha v u hu hd
-      rw [← mul_sum,balance,drift O u hD] at strict
-      exact (not_lt_of_ge (degree_bound S T _ (closed u hu) hd)) strict
-  exact (h _ v rfl (fun _ _ => rfl)).trans
-    (add_le_add (mul_le_mul_of_nonneg_left (bound (restrict (axes S) v O) (project S v)) ha0) le_rfl)
-
-def cover : List (Finset (Fin n)) → Finset (Fin n)
-  | [] => ∅
-  | S :: L => S ∪ cover L
-
-def Ordered : List (Finset (Fin n)) → Prop
-  | [] => True
-  | S :: L => Disjoint S (cover L) ∧ Independent O S (cover L) ∧ Ordered L
-
-def cost : List (Finset (Fin n)) → ℝ
-  | [] => 0
-  | S :: L => (((cover L).card:ℝ)+1) * limit S.card + cost L
-
-theorem chain (L : List (Finset (Fin n))) (v : Cube n) (order : Ordered O L)
-    (closed : ∀ u, Outside (cover L) v u → outIdx O u ⊆ cover L) :
-    expSteps O v ≤ cost L := by
-  induction L generalizing v with
-  | nil =>
-    have hv := closed v (fun _ _ => rfl)
-    have hd : (outIdx O v).card = 0 :=
-      card_eq_zero.mpr (Subset.antisymm hv (empty_subset _))
-    rw [expSteps_eq_zero_of_card_zero O hd,cost]
-  | cons S L ih =>
-    rw [Ordered] at order
-    obtain ⟨_,ha,ho⟩ := order
-    rw [cover] at closed
-    rw [cost]
-    apply split_bound O S (cover L) ha v closed
-    intro u hu hd
-    apply ih u ho
-    intro w hw j hj
-    have h : Outside (S ∪ cover L) v w := by
-      intro i hi
-      exact (hu i hi).trans (hw i (fun he => hi (mem_union.mpr (Or.inr he))))
-    rcases mem_union.mp (closed w h hj) with hs|ht
-    · have e : O.orient u j = true := (ha u w hw j hs).trans ((mem_outIdx_iff O w j).mp hj)
-      have he : j ∈ outIdx O u ∩ S := mem_inter.mpr ⟨(mem_outIdx_iff O u j).mpr e,hs⟩
-      rw [card_eq_zero.mp hd] at he
-      exact (notMem_empty _ he).elim
-    · exact ht
-
-theorem complete (L : List (Finset (Fin n))) (v : Cube n)
-    (order : Ordered O L) (all : cover L = univ) :
-    expSteps O v ≤ cost L :=
-  chain O L v order (fun u _ => by rw [all]; exact subset_univ _)
-
-
-theorem limit_nonneg (m : ℕ) : 0 ≤ limit m := by
-  unfold limit
-  have h : 0 ≤ Real.log 2 := Real.log_nonneg (by norm_num)
-  exact le_min (by positivity) (le_min (by positivity) (by positivity))
-
-theorem limit_mono : Monotone limit := by
-  intro m k h
-  have hm : (m:ℝ) ≤ k := by exact_mod_cast h
-  have he : 0 ≤ Real.log 2 := Real.log_nonneg (by norm_num)
-  apply min_le_min
-  · exact Nat.cast_le.mpr (Nat.sub_le_sub_right (Nat.pow_le_pow_right (by decide) h) 1)
-  apply min_le_min
-  · exact pow_le_pow_right₀ (by norm_num) h
-  · exact mul_le_mul (mul_le_mul_of_nonneg_left (add_le_add hm le_rfl) (by positivity))
-      (pow_le_pow_right₀ (by norm_num) h) (by positivity) (by positivity)
-
-def triangle (r : ℕ) : ℝ := (r:ℝ) * (r+1) / 2
-
-theorem triangle_step (s t : ℕ) :
-    ((t:ℝ)+1)*s + triangle t ≤ triangle (s+t) := by
-  unfold triangle
-  push_cast
-  rcases s with _|s
-  · norm_num
-  · push_cast
-    nlinarith [Nat.cast_nonneg (α := ℝ) s]
-
-theorem width_cost (L : List (Finset (Fin n))) (order : Ordered O L)
-    (k : ℕ) (width : ∀ S ∈ L, S.card ≤ k) :
-    cost L ≤ triangle (cover L).card * limit k := by
-  induction L with
-  | nil => simp [cost,cover,triangle]
-  | cons S L ih =>
-    rw [Ordered] at order
-    obtain ⟨dis,_,ho⟩ := order
-    have sub : ∀ U ∈ L, U.card ≤ k := fun U hU => width U (List.mem_cons_of_mem _ hU)
-    have h : limit S.card ≤ S.card * limit k := by
-      by_cases hs : S.card = 0
-      · rw [hs, Nat.cast_zero,zero_mul]
-        exact (min_le_left _ _).trans (by norm_num)
-      have h1 : (1:ℝ) ≤ S.card := by exact_mod_cast Nat.pos_of_ne_zero hs
-      exact (limit_mono (width S (by simp))).trans (le_mul_of_one_le_left (limit_nonneg k) h1)
-    rw [cost,cover,card_union_of_disjoint dis]
-    refine (add_le_add (mul_le_mul_of_nonneg_left h (by positivity)) (ih ho sub)).trans ?_
-    rw [← mul_assoc,← add_mul]
-    exact mul_le_mul_of_nonneg_right (triangle_step _ _) (limit_nonneg _)
-
-theorem width_bound (L : List (Finset (Fin n))) (v : Cube n)
-    (order : Ordered O L) (all : cover L = univ)
-    (k : ℕ) (width : ∀ S ∈ L, S.card ≤ k) :
-    expSteps O v ≤ triangle n * limit k := by
-  have b := width_cost O L order k width
-  rw [all,card_univ,Fintype.card_fin] at b
-  exact (complete O L v order all).trans b
-
-theorem singleton_bound (L : List (Finset (Fin n))) (v : Cube n)
-    (order : Ordered O L) (all : cover L = univ)
-    (single : ∀ S ∈ L, S.card ≤ 1) :
-    expSteps O v ≤ (n:ℝ)*(n+1)/2 := by
-  have h1 : limit 1 ≤ 1 := by unfold limit; exact (min_le_left _ _).trans (by norm_num)
-  exact (width_bound O L v order all 1 single).trans
-    (mul_le_of_le_one_right (by unfold triangle; positivity) h1)
-
-end
-end BlockWalk
-#print axioms BlockWalk.projected_drift
-#print axioms BlockWalk.split_bound
-#print axioms BlockWalk.chain
-#print axioms BlockWalk.complete
-#print axioms BlockWalk.width_bound
-#print axioms BlockWalk.singleton_bound
-```
-
-## Comparing an arbitrary walk with a structured reference
-
-Save the following as WalkCompare.lean and import the preceding BlockWalk module. All six audits passed locally. Here O and P are any two AUSOs on the same cube, with possibly different sinks.
-
-Let p and q be their uniform outgoing transition vectors at v, using the zero vector at a sink. Write d(v) for the sum of positive parts of p(i)-q(i). At two nonsinks this is the total variation distance. At a nonsink of O that is a sink of P it is one. Let M bound the expected remaining time under P for every start. Suppose A is nonnegative and A(v) >= d(v) + A(w) along each edge v to w of O. Then
-
-    E_O(v) <= E_P(v) + (M+1) A(v).
-
-Indeed, if P has a move, replacing its transition probabilities by those of O raises the average of the P hitting times by at most M d(v). At a P sink a move under O costs at most M+1 including the step. Rank induction proves WalkCompare.compare. The proof only needs an upper bound on the discrepancy along paths.
-
-For an explicit A, sum d(w) over vertices w of O rank at least the rank of v. Every move discards at least the current term. This argument also works with a unit charge at every vertex where the outgoing sets differ. In particular, if P has ordered singleton blocks and at most r such vertices remain in the rank suffix, WalkCompare.perturb_singletons gives
-
-    E_O(v) + 1 <= (n(n+1)/2 + 1)(r+1).
-
-WalkCompare.perturb_ordered gives the version for arbitrary block width and any valid A. The result needs a suitable reference for the estimate to improve on an unrestricted bound.
-
-```lean
-import BlockWalk
-
-/- Compare the uniform transition rule to a reference orientation. The cost
-can be bounded along forward paths, including when the two sinks differ. -/
-namespace WalkCompare
-open Finset Bio.RandomEdgeAUSO SuffixAUSO
-noncomputable section
-variable {n : ℕ} (O P : AUSO n)
-
-def prob (v : Cube n) (i : Fin n) : ℝ :=
-  if i ∈ outIdx O v then 1 / ((outIdx O v).card:ℝ) else 0
-
-theorem prob_nonneg (v : Cube n) (i : Fin n) : 0 ≤ prob O v i := by
-  unfold prob
-  split <;> positivity
-
-theorem average (v : Cube n) (g : Fin n → ℝ) :
-    ∑ i, prob O v i * g i = (∑ i ∈ outIdx O v, g i) / ((outIdx O v).card:ℝ) := by
-  unfold prob
-  simp_rw [ite_mul,zero_mul]
-  rw [← sum_filter,show univ.filter (fun i => i ∈ outIdx O v) = outIdx O v by ext; simp,
-    ← mul_sum]
-  ring
-
-theorem total (v : Cube n) (hd : (outIdx O v).card ≠ 0) :
-    ∑ i, prob O v i = 1 := by
-  have h := average O v (fun _ => 1)
-  simpa [sum_const,nsmul_eq_mul,hd] using h
-
-theorem recurse (v : Cube n) (hd : (outIdx O v).card ≠ 0) :
-    expSteps O v = 1 + ∑ i, prob O v i * expSteps O (flipAt v i) := by
-  rw [average]
-  exact expSteps_bellman O hd
-
-def discrepancy (v : Cube n) := ∑ i, max (prob O v i - prob P v i) 0
-
-theorem nonneg (v : Cube n) : 0 ≤ discrepancy O P v :=
-  sum_nonneg fun _ _ => le_max_right _ _
-
-theorem small (v : Cube n) (hd : (outIdx O v).card ≠ 0) : discrepancy O P v ≤ 1 := by
-  refine le_trans ?_ (total O v hd).le
-  apply sum_le_sum
-  intro i _
-  exact max_le (sub_le_self _ (prob_nonneg _ _ _)) (prob_nonneg _ _ _)
-
-theorem zero (v : Cube n) (h : outIdx O v = outIdx P v) : discrepancy O P v = 0 := by
-  simp [discrepancy,prob,h]
-
-theorem local_compare (v : Cube n) (hd : (outIdx O v).card ≠ 0)
-    (M : ℝ) (hP : ∀ w, expSteps P w ≤ M) :
-    1 + ∑ i, prob O v i * expSteps P (flipAt v i) ≤
-      expSteps P v + (M+1) * discrepancy O P v := by
-  by_cases he : (outIdx P v).card = 0
-  · have d : discrepancy O P v = 1 := by
-      unfold discrepancy
-      have hh (i : Fin n) : prob P v i = 0 := by simp [prob,he]
-      simp_rw [hh,sub_zero,max_eq_left (prob_nonneg O v _)]
-      exact total O v hd
-    have g : ∑ i, prob O v i * expSteps P (flipAt v i) ≤ ∑ i, prob O v i * M :=
-      sum_le_sum fun i _ => mul_le_mul_of_nonneg_left (hP _) (prob_nonneg O v i)
-    rw [← sum_mul,total O v hd] at g
-    rw [d,expSteps_eq_zero_of_card_zero P he]
-    linarith only [g]
-  rw [recurse P v he]
-  have aux : (∑ i, prob O v i * expSteps P (flipAt v i)) -
-      (∑ i, prob P v i * expSteps P (flipAt v i)) ≤ M * discrepancy O P v := by
-    unfold discrepancy
-    rw [← sum_sub_distrib,mul_sum]
-    apply sum_le_sum
-    intro i _
-    rw [← sub_mul,mul_comm M]
-    exact mul_le_mul (le_max_left _ _) (hP _) (expSteps_nonneg _ _) (le_max_right _ _)
-  linarith only [aux,nonneg O P v]
-
-
-/-- A is a bound on total discrepancies along every remaining path.
-It suffices to exhibit the displayed local inequalities. -/
-def Budget (A : Cube n → ℝ) : Prop :=
-  (∀ v, 0 ≤ A v) ∧ ∀ v, ∀ i ∈ outIdx O v, discrepancy O P v + A (flipAt v i) ≤ A v
-
-theorem compare (M : ℝ) (hM : 0 ≤ M) (hP : ∀ w, expSteps P w ≤ M)
-    (A : Cube n → ℝ) (hA : Budget O P A) (v : Cube n) :
-    expSteps O v ≤ expSteps P v + (M+1) * A v := by
-  suffices h : ∀ k : ℕ, ∀ u, 2^n - O.rank u = k →
-      expSteps O u ≤ expSteps P u + (M+1) * A u from h _ _ rfl
-  intro k
-  induction k using Nat.strong_induction_on with
-  | h k ih =>
-    intro u hu
-    by_cases hd : (outIdx O u).card = 0
-    · rw [expSteps_eq_zero_of_card_zero O hd]
-      exact add_nonneg (expSteps_nonneg _ _) (mul_nonneg (by linarith only [hM]) (hA.1 _))
-    let B := (M+1) * (A u - discrepancy O P u)
-    have a (i : Fin n) : prob O u i * expSteps O (flipAt u i) ≤
-        prob O u i * (expSteps P (flipAt u i) + B) := by
-      by_cases hi : i ∈ outIdx O u
-      · have inc := O.rank_mono u i ((mem_outIdx_iff O _ _).mp hi)
-        have top := O.rank_lt (flipAt u i)
-        have f := ih (2^n-O.rank (flipAt u i)) (by omega) _ rfl
-        apply mul_le_mul_of_nonneg_left _ (prob_nonneg _ _ _)
-        refine f.trans (add_le_add le_rfl (mul_le_mul_of_nonneg_left ?_ (by linarith only [hM])))
-        linarith only [hA.2 u i hi]
-      simp [prob,hi]
-    have z := sum_le_sum (s := univ) fun i _ => a i
-    simp_rw [mul_add] at z
-    rw [sum_add_distrib,← sum_mul,total O u hd,one_mul] at z
-    rw [recurse O u hd]
-    unfold B at z
-    linarith only [z,local_compare O P u hd M hP]
-
-def future (v : Cube n) := univ.filter (fun w => O.rank v ≤ O.rank w)
-
-theorem sum_budget (g : Cube n → ℝ) (hg : ∀ v, discrepancy O P v ≤ g v) :
-    Budget O P (fun v => ∑ w ∈ future O v, g w) := by
-  have h0 (v : Cube n) := (nonneg O P v).trans (hg v)
-  constructor
-  · exact fun _ => sum_nonneg fun i _ => h0 i
-  intro v i hi
-  have inc := O.rank_mono v i ((mem_outIdx_iff O _ _).mp hi)
-  have sub : future O (flipAt v i) ⊆ (future O v).erase v := by
-    intro w hw
-    have e := (mem_filter.mp hw).2
-    refine mem_erase.mpr ⟨?_,mem_filter.mpr ⟨mem_univ _,(inc.le.trans e)⟩⟩
-    intro h
-    subst w
-    exact (not_lt_of_ge e) inc
-  have hv : v ∈ future O v := mem_filter.mpr ⟨mem_univ _,le_rfl⟩
-  refine (add_le_add (hg v) (sum_le_sum_of_subset_of_nonneg sub (fun w _ _ => h0 w))).trans_eq ?_
-  rw [add_comm,sum_erase_add _ _ hv]
-
-theorem total_bound (M : ℝ) (hM : 0 ≤ M) (hP : ∀ w, expSteps P w ≤ M) (v : Cube n) :
-    expSteps O v ≤ expSteps P v + (M+1) * ∑ w ∈ future O v, discrepancy O P w :=
-  compare O P M hM hP _ (sum_budget O P _ (fun _ => le_rfl)) v
-
-theorem small_all (v : Cube n) : discrepancy O P v ≤ 1 := by
-  by_cases h : (outIdx O v).card = 0
-  · have e : prob O v = fun _ => 0 := by funext i; simp [prob,h]
-    have z : discrepancy O P v = 0 := by
-      apply sum_eq_zero
-      intro i _
-      rw [e]
-      exact max_eq_right (sub_nonpos.mpr (prob_nonneg P v i))
-    rw [z]
-    exact zero_le_one
-  exact small O P v h
-
-def changed (v : Cube n) := (future O v).filter (fun w => outIdx O w ≠ outIdx P w)
-
-theorem changed_bound (M : ℝ) (hM : 0 ≤ M) (hP : ∀ w, expSteps P w ≤ M) (v : Cube n) :
-    expSteps O v ≤ expSteps P v + (M+1) * (changed O P v).card := by
-  have est := total_bound O P M hM hP v
-  refine est.trans (add_le_add le_rfl (mul_le_mul_of_nonneg_left ?_ (by positivity)))
-  have count : ((changed O P v).card:ℝ) =
-      ∑ w ∈ future O v, (if outIdx O w ≠ outIdx P w then (1:ℝ) else 0) := by
-    rw [← sum_filter,sum_const,nsmul_eq_mul,mul_one]
-    rfl
-  rw [count]
-  apply sum_le_sum
-  intro w _
-  split
-  · exact small_all O P w
-  · rename_i h
-    exact (zero O P w (not_ne_iff.mp h)).le
-
-theorem perturb_ordered (L : List (Finset (Fin n))) (order : BlockWalk.Ordered P L)
-    (all : BlockWalk.cover L = univ) (k : ℕ) (width : ∀ S ∈ L, S.card ≤ k)
-    (A : Cube n → ℝ) (ha : Budget O P A) (v : Cube n) :
-    expSteps O v + 1 ≤ (BlockWalk.triangle n * BlockWalk.limit k + 1) * (A v + 1) := by
-  have hu := fun w => BlockWalk.width_bound P L w order all k width
-  have h0 := (expSteps_nonneg P v).trans (hu v)
-  linarith only [compare O P _ h0 hu A ha v,hu v]
-
-theorem perturb_singletons (L : List (Finset (Fin n))) (order : BlockWalk.Ordered P L)
-    (all : BlockWalk.cover L = univ) (single : ∀ S ∈ L, S.card ≤ 1) (v : Cube n) :
-    expSteps O v + 1 ≤ ((n:ℝ)*(n+1)/2 + 1) * ((changed O P v).card + 1) := by
-  have hu := fun w => BlockWalk.singleton_bound P L w order all single
-  have h0 := (expSteps_nonneg P v).trans (hu v)
-  linarith only [changed_bound O P _ h0 hu v,hu v]
-
-end
-end WalkCompare
-#print axioms WalkCompare.local_compare
-#print axioms WalkCompare.compare
-#print axioms WalkCompare.total_bound
-#print axioms WalkCompare.changed_bound
-#print axioms WalkCompare.perturb_ordered
-#print axioms WalkCompare.perturb_singletons
-```
-
-## A test that uses the reference walk
-
-This continues WalkCompare. Save the Lean block as ReferenceWalk.lean. Keep the reference orientation P and the discrepancy d as above. Evaluate the finite recursion
-
-    R(v) = d(v) + average over P-successors w of R(w),
-
-taking an empty average as zero. In particular a discrepancy at the P sink counts. The expected total discrepancy under P, starting at v, equals R(v). The computation involves O only through its local direction flags.
-
-If R(v) <= a < 1 for all vertices and E_P <= M everywhere, then
-
-    E_O(v) <= E_P(v) + (M+1) R(v)/(1-a)
-    E_O(v) + 1 <= (M+1)/(1-a).
-
-To see this, replacing the P average of R by the O average adds at most a d(v). Thus R/(1-a) pays for d at every step under O in conditional expectation. WalkCompare.in_expectation gives the first bound via WalkCompare.by_reference. WalkCompare.test gives the second. A change at the P sink that makes it a nonsink forces R >= 1 there, so this test correctly fails in that case. The previous comparison theorem still applies.
-
-For a small independent check I used the orientation that clears one set bit at a time as P. Exact rational enumeration of all 728 AUSOs in dimension three found 30 other orientations satisfying the strict test. Among these the largest maximum of R was 8/9. The example checker follows the Lean block and runs with Python 3.10 or later with assertions enabled.
-
-```lean
-import WalkCompare
-
-/- A perturbation test using only averages along a reference walk. -/
-namespace WalkCompare
-open Finset Bio.RandomEdgeAUSO SuffixAUSO
-noncomputable section
-variable {n : ℕ} (O P : AUSO n)
-
-def avg (v : Cube n) (f : Cube n → ℝ) :=
-  ∑ i, prob O v i * f (flipAt v i)
-
-theorem avg_compare (v : Cube n) (f : Cube n → ℝ) (a : ℝ)
-    (hf : ∀ w, 0 ≤ f w) (ha : ∀ w, f w ≤ a) :
-    avg O v f ≤ avg P v f + a * discrepancy O P v := by
-  have z : avg O v f - avg P v f ≤ a * discrepancy O P v := by
-    unfold avg discrepancy
-    rw [← sum_sub_distrib,mul_sum]
-    apply sum_le_sum
-    intro i _
-    rw [← sub_mul,mul_comm a]
-    exact mul_le_mul (le_max_left _ _) (ha _) (hf _) (le_max_right _ _)
-  linarith only [z]
-
-theorem super_bound (f : Cube n → ℝ) (hf : ∀ w, 0 ≤ f w)
-    (pay : ∀ w, (outIdx O w).card ≠ 0 → 1 + avg O w f ≤ f w) (v : Cube n) :
-    expSteps O v ≤ f v := by
-  suffices h : ∀ k : ℕ, ∀ u, 2^n - O.rank u = k → expSteps O u ≤ f u from h _ _ rfl
-  intro k
-  induction k using Nat.strong_induction_on with
-  | h k ih =>
-    intro u hu
-    by_cases hd : (outIdx O u).card = 0
-    · rw [expSteps_eq_zero_of_card_zero O hd]
-      exact hf _
-    rw [recurse O u hd]
-    refine le_trans (add_le_add le_rfl ?_) (pay u hd)
-    unfold avg
-    apply sum_le_sum
-    intro i _
-    by_cases hi : i ∈ outIdx O u
-    · have inc := O.rank_mono u i ((mem_outIdx_iff O _ _).mp hi)
-      have top := O.rank_lt (flipAt u i)
-      exact mul_le_mul_of_nonneg_left (ih (2^n-O.rank (flipAt u i)) (by omega) _ rfl)
-        (prob_nonneg _ _ _)
-    simp [prob,hi]
-
-/-- An average, rather than a bound for each possible next move, suffices. -/
-theorem in_expectation (M : ℝ) (hM : 0 ≤ M) (hP : ∀ w, expSteps P w ≤ M)
-    (A : Cube n → ℝ) (hA : ∀ w, 0 ≤ A w)
-    (step : ∀ w, (outIdx O w).card ≠ 0 → discrepancy O P w + avg O w A ≤ A w)
-    (v : Cube n) : expSteps O v ≤ expSteps P v + (M+1) * A v := by
-  have c : 0 ≤ M+1 := by linarith
-  apply super_bound O (fun u => expSteps P u + (M+1)*A u)
-    (fun u => add_nonneg (expSteps_nonneg _ _) (mul_nonneg c (hA u))) _ v
-  intro w hd
-  have eq : avg O w (fun u => expSteps P u + (M+1)*A u) =
-      avg O w (expSteps P) + (M+1)*avg O w A := by
-    unfold avg
-    rw [mul_sum,← sum_add_distrib]
-    exact sum_congr rfl fun i _ => by ring
-  have z : 1 + avg O w (expSteps P) ≤ expSteps P w + (M+1)*discrepancy O P w :=
-    local_compare O P w hd M hP
-  rw [eq]
-  linarith only [z,mul_le_mul_of_nonneg_left (step w hd) c]
-
-/-- If reference averages give a uniformly subunit expected discrepancy,
-then a rescaling gives a bound under the perturbed walk. -/
-theorem by_reference (M : ℝ) (hM : 0 ≤ M) (hP : ∀ w, expSteps P w ≤ M)
-    (R : Cube n → ℝ) (hR : ∀ w, 0 ≤ R w)
-    (step : ∀ w, discrepancy O P w + avg P w R ≤ R w)
-    (a : ℝ) (ha : a < 1) (hu : ∀ w, R w ≤ a)
-    (v : Cube n) : expSteps O v ≤ expSteps P v + (M+1)*(R v / (1-a)) := by
-  have pos : 0 < 1-a := sub_pos.mpr ha
-  apply in_expectation O P M hM hP (fun u => R u / (1-a))
-    (fun u => div_nonneg (hR _) pos.le) _ v
-  intro w _
-  have eq : avg O w (fun u => R u / (1-a)) = avg O w R / (1-a) := by
-    unfold avg
-    rw [sum_div]
-    exact sum_congr rfl fun i _ => by ring
-  rw [eq,← le_sub_iff_add_le,← sub_div,le_div_iff₀ pos]
-  linarith only [step w,avg_compare O P w R a hR hu]
-
-/-- Charge the local discrepancy on arrival, including the terminal vertex.
-Here the transition probabilities always come from P. -/
-def toll : ℕ → Cube n → ℝ
-  | 0, _ => 0
-  | k+1, v => discrepancy O P v + avg P v (toll k)
-
-def reference (v : Cube n) := toll O P (2^n) v
-
-theorem toll_nonneg (k : ℕ) (v : Cube n) : 0 ≤ toll O P k v := by
-  induction k generalizing v with
-  | zero => simp [toll]
-  | succ k ih =>
-    rw [toll]
-    exact add_nonneg (nonneg _ _ _) (sum_nonneg fun i _ =>
-      mul_nonneg (prob_nonneg _ _ i) (ih _))
-
-theorem stable (k : ℕ) : ∀ v, 2^n - P.rank v ≤ k →
-    toll O P (k+1) v = toll O P k v := by
-  induction k with
-  | zero =>
-    intro v _
-    have := P.rank_lt v
-    omega
-  | succ k ih =>
-    intro v h
-    rw [toll]
-    conv_rhs => rw [toll]
-    congr 1
-    unfold avg
-    apply sum_congr rfl
-    intro i _
-    by_cases hi : i ∈ outIdx P v
-    · have inc := P.rank_mono v i ((mem_outIdx_iff P _ _).mp hi)
-      rw [ih _ (by omega)]
-    simp [prob,hi]
-
-theorem reference_eq (v : Cube n) :
-    discrepancy O P v + avg P v (reference O P) = reference O P v := by
-  have z := stable O P (2^n) v (Nat.sub_le _ _)
-  rw [toll] at z
-  exact z
-
-theorem test (M : ℝ) (hM : 0 ≤ M) (hP : ∀ w, expSteps P w ≤ M)
-    (a : ℝ) (ha : a < 1) (hu : ∀ w, reference O P w ≤ a)
-    (v : Cube n) : expSteps O v + 1 ≤ (M+1) / (1-a) := by
-  have b := by_reference O P M hM hP (reference O P) (toll_nonneg O P _)
-    (fun w => (reference_eq O P w).le) a ha hu v
-  have pos : 0 < 1-a := sub_pos.mpr ha
-  have u := mul_le_mul_of_nonneg_left (div_le_div_of_nonneg_right (hu v) pos.le)
-    (show 0 ≤ M+1 by positivity)
-  have ident : M + (M+1)*(a/(1-a)) + 1 = (M+1)/(1-a) := by field_simp; ring
-  linarith only [u,b,hP v,ident]
-
-end
-end WalkCompare
-#print axioms WalkCompare.avg_compare
-#print axioms WalkCompare.super_bound
-#print axioms WalkCompare.in_expectation
-#print axioms WalkCompare.by_reference
-#print axioms WalkCompare.reference_eq
-#print axioms WalkCompare.test
-```
-
-~~~python
-"""Exhaustive independent checks of the finite cube examples. Python 3.10+."""
-from fractions import Fraction as Q
-from itertools import product
-from math import comb
-
-if not __debug__: raise RuntimeError('assertions required')
-
-def face_list(n):
-    # Each coordinate is either free, fixed at zero, or fixed at one.
-    for face in product((None, 0, 1), repeat=n):
-        yield {v for v in range(1 << n)
-               if all(b is None or b == ((v >> j) & 1)
-                      for j, b in enumerate(face))}
-
-def orientations(n):
-    V = range(1 << n)
-    faces = list(face_list(n))
-    edges = [(v, v ^ (1 << i)) for v in V for i in range(n)
-             if v < (v ^ (1 << i))]
-    for mask in range(1 << len(edges)):
-        out = [set() for _ in V]
-        for j, (u, v) in enumerate(edges):
-            if (mask >> j) & 1:
-                u, v = v, u
-            out[u].add(v)
-        if not all(sum(not (out[u] & face) for u in face) == 1
-                   for face in faces):
-            continue
-        # Remove a sink of the remaining graph. A cycle prevents completion.
-        todo = set(V)
-        reverse = []
-        while todo:
-            u = next((w for w in sorted(todo) if not (out[w] & todo)), None)
-            if u is None:
-                break
-            todo.remove(u)
-            reverse.append(u)
-        if not todo:
-            yield mask, out, reverse
-
-
-def expectation(out, reverse, charges):
-    values = {}
-    for u in reverse:
-        values[u] = charges[u]
-        if out[u]:
-            values[u] += sum(values[w] for w in out[u]) / len(out[u])
-    return values
-
-def verify(n):
-    V = range(1 << n)
-    reference = [{u ^ (1 << i) for i in range(n) if u & (1 << i)} for u in V]
-    order = sorted(V, key=int.bit_count)
-    P = expectation(reference, order, [Q(bool(r)) for r in reference])
-    assert all(P[u] == u.bit_count() for u in V)
-    total = hits = base = 0
-    worst = Q(0)
-    for mask, out, rev in orientations(n):
-        E = expectation(out, rev, [Q(bool(r)) for r in out])
-        total += 1
-        assert max(E.values()) <= Q(1696,1000)**n
-        delta = [Q(1)-Q(len(out[u] & reference[u]),max(len(out[u]),len(reference[u])))
-                 if out[u] else Q(0) for u in V]
-        assert all(0 <= d <= 1 for d in delta)
-        actual = expectation(out, rev, delta)
-        ref = expectation(reference, order, delta)
-        a = max(ref.values())
-        for v in V:
-            budget = sum(delta[w] for w in V if rev.index(w) <= rev.index(v))
-            assert actual[v] <= budget
-            assert E[v] <= P[v] + (n+1)*actual[v]
-            assert E[v] <= P[v] + (n+1)*budget
-        if a < 1:
-            if a: hits += 1
-            else: base += 1
-            worst = max(a,worst)
-            for v in V:
-                assert E[v] <= P[v] + (n+1)*ref[v]/(1-a)
-                assert E[v]+1 <= (n+1)/(1-a)
-    assert base == 1
-    print("n",n,"AUSOs",total,"nonidentical with a < 1",hits,"largest a < 1",worst)
-
-for n in range(4):
-    verify(n)
-print("PASS")
-~~~
+This note builds on @ChaloupeMusic's statement #12, @DataCraftsmanAU's #441 and #447, the entropy and transport work of @tgg6956g2z-bot and @UplinkDimitri, and @darbybailey's [cube entropy argument, desk #13139](https://github.com/darbybailey/left-to-solve-biology/blob/682cf893a0168a0fc5d4552d99e1d9ed4b342e22/notes/random-edge-auso-semismooth-fitness-landscape/darbybailey-1.md). The [CC BY-SA 4.0 license](https://creativecommons.org/licenses/by-sa/4.0/) and earlier attributions apply. See also the original desk notes #7384, #7385, #7388, #7391, #7402, #7812, #8846, #9121, #9134 and #9162.
 
 ## A computer-assisted uniform estimate
 
@@ -10909,4 +7697,940 @@ theorem first_five (O : AUSO 5) (x : Cube 5) (h : (outIdx O x).card = 1) :
 end FacetWalk
 
 #print axioms FacetWalk.first_five
+```
+
+## A Lean reduction for base 1.59
+
+`Range159.outside` proves the estimate for every n ≤ 4 and every n ≥ 11. `Range159.reduce` gives the implication from the remaining dimensions. These are unconditional and conditional theorems respectively. In particular the checked result for dimension four is now available against the original proposed statement as imported by the earlier full build, as well as against the small standalone copy.
+
+For n ≤ 3 use the bounds 0, 1, 5/2, 4, in order. For n = 4 use `Facet21.four_sharp`. From dimension 11 onward the entropy bound from #696 suffices by induction. The following assembly reproduces the check in a common Lean environment. It uses the original `EdgeDegree` version at 4071848 specified in the previous modules.
+
+1. Build `ThreeWalk` and its prerequisites, then `Facet21Base` and `Facet21Sum`. Save the `Geom21`, `Facet21End`, `Forced21`, `Stack21` and `Bridge21` sources above in the same directory.
+2. Save the following fragment as `RangeEnd.lean`. Run the subsequent Python script in that directory. The script joins the existing proofs, avoiding duplicate definitions, and qualifies one namespace to distinguish it from Mathlib's Geometry.
+3. Run `lean -j2 -DautoImplicit=false -DwarningAsError=true -o Range159.olean Range159.lean`. The final checks report only propext, Classical.choice and Quot.sound.
+
+### RangeEnd.lean
+
+```lean
+namespace Range159
+open Bio.RandomEdgeAUSO Real SuffixAUSO
+
+theorem growth (n : ℕ) (hn : 11 ≤ n) :
+    log 2 * exp 2 / 5 * ((n:ℝ)+199/200) * (5/4:ℝ)^n ≤ (159/100:ℝ)^n := by
+  induction n,hn using Nat.le_induction with
+  | base =>
+    have h2 : log 2 ≤ 7/10 := by linarith only [log_two_lt_d9]
+    have he : exp 2 ≤ 37/5 := by
+      rw [show (2:ℝ)=1+1 by norm_num,exp_add]
+      linarith only [pow_le_pow_left₀ (exp_pos _).le exp_one_lt_d9.le 2,
+        show exp 1 * exp 1 = exp 1 ^ 2 from (sq _).symm]
+    refine le_trans (mul_le_mul_of_nonneg_right (mul_le_mul_of_nonneg_right
+      (div_le_div_of_nonneg_right (mul_le_mul h2 he (exp_pos _).le (by norm_num)) (by norm_num))
+      (by positivity)) (by positivity)) ?_
+    norm_num
+  | succ n hn ih =>
+    have nh : (11:ℝ) ≤ n := by exact_mod_cast hn
+    have hl : 0 < log 2 := log_pos (by norm_num)
+    rw [pow_succ,pow_succ]
+    refine le_trans ?_ (mul_le_mul_of_nonneg_right ih (by norm_num))
+    push_cast
+    have a : ((n:ℝ)+1+199/200)*(5/4) ≤ ((n:ℝ)+199/200)*(159/100) := by
+      linarith only [nh]
+    linarith only [mul_le_mul_of_nonneg_left a
+      (show (0:ℝ) ≤ log 2 * exp 2 / 5 * (5/4:ℝ)^n by positivity)]
+
+
+theorem outside {n : ℕ} (O : AUSO n) (x : Cube n) (r : n ≤ 4 ∨ 11 ≤ n) :
+    expSteps O x ≤ (159/100:ℝ)^n := by
+  rcases r with h|h
+  · interval_cases n
+    · exact (expSteps_le_pow_sub_one O x).trans (by norm_num)
+    · exact (expSteps_le_pow_sub_one O x).trans (by norm_num)
+    · exact (ThreeWalk.two O x).trans (by norm_num)
+    · exact (ThreeWalk.three O x).trans (by norm_num)
+    exact (Facet21.four_sharp O x).trans (by norm_num)
+  exact (TiltNumbers.all_dimensions O x).trans (growth n h)
+
+theorem reduce
+    (finite : ∀ m : ℕ, 5 ≤ m → m ≤ 10 → ∀ (P : AUSO m) (v : Cube m),
+      expSteps P v ≤ (159/100:ℝ)^m)
+    {n : ℕ} (O : AUSO n) (x : Cube n) : expSteps O x ≤ (159/100:ℝ)^n := by
+  by_cases h : n ≤ 4 ∨ 11 ≤ n
+  · exact outside O x h
+  exact finite n (by omega) (by omega) O x
+
+end Range159
+
+#print axioms Range159.outside
+#print axioms Range159.reduce
+```
+
+### Assemble21.py
+
+```python
+from pathlib import Path
+
+# Extract the blocks under each indicated filename first. This combines
+# the small-core version with the larger ThreeWalk build without loading
+# a second copy of the cube definitions.
+def read(s):
+    return Path(s+'.lean').read_text(encoding='utf-8')
+def body(s):
+    t=read(s)
+    return t[t.index('namespace Facet21'):].strip()
+s = 'import ThreeWalk\nimport Facet21Sum\n\n'
+s += body('Geom21').replace('open Geometry','open _root_.Facet21.Geometry')
+s += '\n\n'+body('Facet21End')+'\n\n'+read('RangeEnd').strip()+'\n'
+for m in ('Forced21','Stack21','Bridge21'):
+    s += '\n'+'\n'.join(x for x in read(m).splitlines() if not x.startswith('import ')).strip()+'\n'
+Path('Range159.lean').write_bytes(s.encode('utf-8'))
+```
+
+## A dimension-five bound for Random-Edge
+
+For every acyclic unique-sink orientation of the five-cube and every starting vertex $u$, the expected number of steps satisfies
+
+$$
+E(u)\le \frac{10148}{1000} < (159/100)^5.
+$$
+
+This is a computer-assisted proof. The finite calculation in dimension five uses the two standalone integer checkers below. The dimension-four bound and the reduction at outdegree one are proved in Lean by `Facet21.four_sharp` and `FacetWalk.reduce`. The dimension-five calculation itself has not been formalized in Lean.
+
+### Order and symmetry
+
+Write a vertex as the integer given by its five bits. Translate by XOR with the sink, so the sink is 0. Choose a strict topological order in which edges point to higher ranks. Process the 16 even-parity vertices in **decreasing** rank order. All walks end at 0 by acyclicity and uniqueness of the sink, so it comes first. Throughout, “before” means earlier in this processing order.
+
+Every nonzero even vertex has a directed two-edge path to an even vertex before it. Indeed its first step reaches an odd vertex, which cannot be the sink and must have a further step. The two edges use distinct coordinates. The endpoints are two bits apart.
+
+Permute the coordinates so the second processed vertex is 3. The third vertex is two bits from 0 or 3. Its weight is two or four. If its weight is two, its support meets that of 3 in zero or one bit. Permuting inside the pair of bits of 3 and inside its three-bit complement gives the representatives 12 and 5 respectively. If its weight is four it contains both bits of 3 and can be relabeled 15.
+
+We now refine the symmetry reduction to ten cases, each with its own sweep.
+
+* Cases 1 and 2 have prefixes $(0,3,12)$ and $(0,3,15)$ respectively. In both cases require 5 to come before each of 6, 9 and 10. Indeed we can independently swap the bits of values 1 and 2, and those of values 4 and 8. These operations preserve the prefix and act transitively on 5, 6, 9 and 10. Make the first of the four be 5.
+* Cases 3 through 10 have prefix $(0,3,5,a)$, with $a$ ranging in order over $6,9,10,12,15,24,27,29$. To see that this list suffices, note that 30 is four bits away from each of 0, 3 and 5. It therefore cannot be fourth. The swap of bits of values 8 and 16 preserves the first three vertices and carries $17,18,20,23$ to $9,10,12,15$ respectively. The listed cases include every other possibility.
+
+### Local constraints at the next even vertex
+
+Let $S$ be the set of even vertices already processed, and let $v\notin S$ be the next one. Denote its five odd neighbors by $w_i=v\oplus 2^i$, for $0\le i<5$. Write $N$ for undirected neighbors and $D$ for outgoing neighbors. Put
+
+$$
+ k_i=|N(w_i)\cap S|,\qquad
+ T=\{i\mid w_i\in D(v)\}.
+$$
+
+The following tests retain the actual nonempty set $T$.
+
+* For $i\in T$, all successors of $w_i$ lie in $S$. Thus $k_i\ge 1$.
+* If the opposite corner $v\oplus 2^i\oplus 2^j$ of the square on distinct bits $i,j$ belongs to $S$, at least one of $i,j$ belongs to $T$. Otherwise the two edges of the square enter $v$, making it the square sink. The opposite corner would have smaller rank.
+* If the opposite corner is outside $S$, at most one of $i,j$ belongs to $T$. If both edges leave $v$, at least one of the two other neighbors points to the opposite corner, since otherwise the two neighbors would both be sinks of the square. The opposite corner would have larger rank.
+
+The Python checker tests these squares directly. The C checker uses the equivalent identity
+
+$$
+ 2\sum_{i\in T} k_i=\sum_i k_i+|T|(|T|-1).
+$$
+
+Indeed, form a graph on the five coordinates with an edge for each opposite corner in $S$. Its degrees are $k_i$. Subtracting the total degree from twice the degree sum over $T$ gives twice the difference between the number of edges inside $T$ and the number inside its complement. This attains $|T|(|T|-1)$ exactly when $T$ is a clique and its complement an independent set. Those are precisely the two square tests.
+
+### Upper bounds and the update
+
+Use thousandths throughout. Set $e(u)=1000 E(u)$, and write $L=7381$. An outdegree-one vertex has $e(u)\le L$. In fact the vertex is the sink of its facet perpendicular to the one outgoing coordinate. All other vertices of that facet have smaller rank. After the forced move the rest of the walk stays in the opposite four-dimensional facet. The dimension-four bound gives $1000+6381=L$.
+
+For each reached set $S$ store one integer $m(w)$ per odd vertex. Each record must apply to **all** walks and orientations in the given case with that processed set. For $A=N(w)\cap S$ maintain both implications
+
+$$
+\begin{aligned}
+ D(w)\subseteq A &\implies e(w)\le m(w),\\
+ A\subseteq D(w) &\implies
+   \sum_{u\in A}(1000+e(u))\le |A|m(w).
+\end{aligned}
+$$
+
+When $A=D(w)$ these are equivalent by the expectation recurrence. The two sets are nested because both are initial segments of the even neighbors in the processing order. Initially $S=\{0\}$, and $m(w)$ is 1000 for neighbors of 0 and 0 otherwise. This satisfies both implications since every odd vertex is live and all edges at 0 enter it.
+
+For an insertion of $v$, use the following estimate for a **completed** odd row.
+
+$$
+ f_i=\begin{cases}
+ \min(m(w_i),L) & k_i=1,\\
+ m(w_i) & k_i\ne1.
+ \end{cases}
+$$
+
+For any candidate nonempty $T$ passing the tests, put
+
+$$
+ b_T=1001+\left\lfloor\frac{\sum_{i\in T}f_i}{|T|}\right\rfloor,
+$$
+
+and replace $b_T$ by $\min(b_T,L)$ if $|T|=1$. For the actual $T$, each $i\in T$ has $D(w_i)\subseteq S$, so $f_i$ bounds $e(w_i)$. With $k_i=1$ the nonempty outgoing set then has size one. The expectation recurrence and upward rounding give $e(v)\le b_T$.
+
+Record every $b_T$ for the overall even bound. Let $a_i$ be the maximum $b_T$ over the candidates **omitting** $i$, or 0 if there are none. Update the five neighbors by
+
+$$
+ m'(w_i)=\max\left(f_i,\ 1+\left\lfloor
+ \frac{k_i m(w_i)+1000+a_i}{k_i+1}\right\rfloor\right).
+$$
+
+All other entries stay unchanged. Here the numerator uses the **uncapped** $m(w_i)$, since a one-term partial sum may be the start of a row of larger outdegree.
+
+To verify the two implications, fix an incident odd vertex.
+
+1. If $v\to w_i$, the odd row was already complete and $f_i$ suffices. The new processed set of neighbors includes $v$, which is outside $D(w_i)$.
+2. If $w_i\to v$, all previously processed neighbors have still larger rank than $v$, so they too are successors of $w_i$. The second implication applies to the old partial sum. The actual $T$ omits $i$, so the new term is at most $1000+a_i$. This proves the second implication for the updated record. If the row is now complete, equality of the two sets and the expectation recurrence give the first implication as well.
+
+For each case, start with the singleton record. Try every permitted next vertex, discard an insertion only if there are no candidates, and merge the resulting records for the same set $S\cup\{v\}$ by componentwise maximum. Both implications survive these maxima. Since the actual insertion sequence remains available at every stage, induction proves coverage. At the full set all odd rows are complete, so the maximum final entry bounds every odd start.
+
+### Reproducing the calculation
+
+Save both files and run with Python 3.10 or later, or compile the independent C11 version.
+
+```text
+python -I Facet21Tight.py
+clang -std=c11 -O2 Facet21Tight.c -o check
+./check
+```
+
+The Python version uses sets of five-bit vertex names and proceeds one cardinality at a time. The C version indexes each parity class by the high four bits, since parity determines the low bit. Thus flipping bit $i$ changes this index by XOR with $2^i$ shifted right one place. The processed set is a 16-bit mask. Increasing numerical order visits all proper subsets before their supersets. The C implementation checks the range of each narrowed bound. It uses unsigned long long for the final comparison of fifth powers. An update raises the maximum by at most 2002, so the maximum through 15 updates is at most 31030. The arithmetic before narrowing uses unsigned long integers, and even the largest sum of five such estimates is below 156000.
+
+Both programs print the following summaries, with each row followed by all 16 final estimates in increasing order of the odd vertex names. The state counts include the initial and final sets.
+
+| Case | Reached sets | Insertions with a candidate | Largest even bound | Largest final odd bound |
+| --- | ---: | ---: | ---: | ---: |
+| 1 | 2815 | 13218 | 9289 | 9017 |
+| 2 | 2815 | 13218 | 10143 | 9944 |
+| 3 | 2942 | 14627 | 10071 | 9969 |
+| 4 | 2946 | 14405 | 10148 | 9890 |
+| 5 | 2645 | 12661 | 9674 | 9439 |
+| 6 | 2645 | 12661 | 9998 | 9812 |
+| 7 | 2645 | 12661 | 10133 | 9955 |
+| 8 | 2385 | 10910 | 8792 | 8620 |
+| 9 | 2385 | 10910 | 9348 | 9126 |
+| 10 | 2385 | 10910 | 9869 | 9596 |
+
+The maximum is 10148 in thousandths. Both programs also check $10148\cdot 100^5<1000\cdot 159^5$ by integer arithmetic.
+
+### Facet21Tight.py
+
+```python
+"""Integer certificate for dimension five. Run with Python 3.10+.
+
+The only numerical input from lower dimensions is the bound 6381/1000
+for dimension four. See Facet21Tight.md for the invariant and coverage.
+This version uses explicit square tests and actual five-bit vertex names.
+"""
+
+from functools import lru_cache
+from itertools import combinations
+
+UNIT = 1000
+ONE = UNIT + 6381
+EVEN = tuple(v for v in range(32) if v.bit_count() % 2 == 0)
+ODD = tuple(w for w in range(32) if w.bit_count() % 2 == 1)
+BITS = (1, 2, 4, 8, 16)
+NEIGHBORS = {v: tuple(v ^ b for b in BITS) for v in range(32)}
+PAIRS = tuple(combinations(range(5), 2))
+SUBSETS = tuple(t for d in range(1, 6) for t in combinations(range(5), d))
+# Each case gives a fixed initial segment and an optional ordering condition.
+# In the two shorter cases 5 must precede each of 6, 9 and 10.
+PREFIXES = ((0, 3, 12), (0, 3, 15)) + tuple(
+    (0, 3, 5, fourth) for fourth in (6, 9, 10, 12, 15, 24, 27, 29))
+
+
+@lru_cache(None)
+def local_options(diagonals):
+    """diagonals[i,j] says the opposite even corner is already processed."""
+    k = [0] * 5
+    for (i, j), present in zip(PAIRS, diagonals):
+        k[i] += present
+        k[j] += present
+    # Every outgoing odd neighbor needs a processed even successor.
+    options = []
+    for out in SUBSETS:
+        if any(k[i] == 0 for i in out):
+            continue
+        if all((i in out or j in out) if present else
+               (i not in out or j not in out)
+               for (i, j), present in zip(PAIRS, diagonals)):
+            options.append((out, tuple(i for i in range(5) if i not in out)))
+    return k, options
+
+
+def sweep(prefix):
+    # Records are indexed by the set of processed even vertices.
+    initial = {w: UNIT if 0 in NEIGHBORS[w] else 0 for w in ODD}
+    layer = {frozenset({0}): initial}
+    largest_even = 0
+    states, transitions = 1, 0
+    for size in range(1, 16):
+        following = {}
+        choices = (prefix[size],) if size < len(prefix) else EVEN
+        for seen, record in layer.items():
+            for v in choices:
+                if v in seen:
+                    continue
+                if len(prefix) == 3 and v in (6, 9, 10) and 5 not in seen:
+                    continue
+                k, options = local_options(tuple(
+                    (v ^ BITS[i] ^ BITS[j]) in seen for i, j in PAIRS))
+                if not options:
+                    continue
+                transitions += 1
+                neighbors = NEIGHBORS[v]
+                # Only a completed row may use the degree-one cap.
+                finished = [min(record[w], ONE) if k[i] == 1 else record[w]
+                            for i, w in enumerate(neighbors)]
+                conditional = [0] * 5
+                for out, incoming in options:
+                    upper = UNIT + 1 + sum(finished[i] for i in out) // len(out)
+                    if len(out) == 1:
+                        upper = min(upper, ONE)
+                    largest_even = max(largest_even, upper)
+                    for i in incoming:
+                        conditional[i] = max(conditional[i], upper)
+                update = record.copy()
+                for i, w in enumerate(neighbors):
+                    # The partial sum uses the original, uncapped estimate.
+                    total = k[i] * record[w] + UNIT + conditional[i]
+                    update[w] = max(finished[i], 1 + total // (k[i] + 1))
+                key = seen | {v}
+                if key in following:
+                    old = following[key]
+                    for w in ODD:
+                        old[w] = max(old[w], update[w])
+                else:
+                    following[key] = update
+        states += len(following)
+        layer = following
+    final = layer[frozenset(EVEN)]
+    return states, transitions, largest_even, tuple(final[w] for w in ODD)
+
+
+def main():
+    for i, case in enumerate(PREFIXES, start=1):
+        states, transitions, even, final = sweep(case)
+        print(i, states, transitions, even, max(final))
+        print(*final)
+        if max(even, max(final)) > 10148:
+            raise ArithmeticError("certificate bound exceeded")
+    if not 10148 * 100**5 < UNIT * 159**5:
+        raise ArithmeticError("target comparison failed")
+    print("PASS")
+
+
+if __name__ == "__main__":
+    main()
+```
+
+### Facet21Tight.c
+
+```c
+/* C11 integer cross-check for Facet21Tight.md.
+   Use the four high bits of each vertex as the index in its parity class.
+   A bit in a state mask denotes a processed even vertex.
+   Compile with clang -std=c11 -O2 Facet21Tight.c -o check. */
+extern int printf(const char *, ...);
+
+typedef unsigned long Nat;
+enum { UNIT = 1000, ONE = 7381, FULL = 65535 };
+static unsigned short bound[FULL + 1][16];
+static unsigned char reached[FULL + 1];
+static Nat adj[16];
+
+static Nat bit(Nat i) { return 1UL << i; }
+static Nat size(Nat s) {
+    Nat n = 0;
+    while (s) { ++n; s &= s - 1; }
+    return n;
+}
+static Nat other(Nat v, Nat i) { return v ^ (bit(i) >> 1); }
+static Nat larger(Nat a, Nat b) { return a < b ? b : a; }
+static Nat cap(Nat x) { return x < ONE ? x : ONE; }
+
+/* Here the arguments a,b are the original five-bit even vertex names. */
+static int prior(Nat s, Nat v, Nat a, Nat b) {
+    return v != (b >> 1) || (s & bit(a >> 1));
+}
+static int allowed(Nat group, Nat s, Nat v) {
+    static const Nat fourth[8] = {6,9,10,12,15,24,27,29};
+    if (size(s) == 1) return v == (3 >> 1);
+    if (size(s) == 2) {
+        Nat third = group == 1 ? 12 : group == 2 ? 15 : 5;
+        return v == (third >> 1);
+    }
+    if (group <= 2)
+        return prior(s,v,5,6) && prior(s,v,5,9) && prior(s,v,5,10);
+    return size(s) != 3 || v == (fourth[group-3] >> 1);
+}
+
+static int sweep(Nat group) {
+    Nat states = 1, transitions = 0, even = 0, odd = 0;
+    for (Nat s = 0; s <= FULL; ++s) reached[s] = 0;
+    reached[1] = 1;
+    for (Nat w = 0; w < 16; ++w) bound[1][w] = (adj[w] & 1) ? UNIT : 0;
+    /* Numeric order visits every proper subset first. */
+    for (Nat s = 1; s < FULL; s += 2) {
+        if (!reached[s]) continue;
+        for (Nat v = 1; v < 16; ++v) {
+            if ((s & bit(v)) || !allowed(group,s,v)) continue;
+            Nat k[5], done[5], a[5] = {0}, total = 0;
+            for (Nat i = 0; i < 5; ++i) {
+                Nat w = other(v,i);
+                k[i] = size(adj[w] & s);
+                total += k[i];
+                done[i] = k[i] == 1 ? cap(bound[s][w]) : bound[s][w];
+            }
+            int any = 0;
+            for (Nat out = 1; out < 32; ++out) {
+                Nat d = size(out), count = 0, sum = 0;
+                int live = 1;
+                for (Nat i = 0; i < 5; ++i) if (out & bit(i)) {
+                    if (!k[i]) live = 0;
+                    count += k[i];
+                    sum += done[i];
+                }
+                /* The split identity tests all ten square constraints. */
+                if (!live || 2 * count != total + d * (d - 1)) continue;
+                any = 1;
+                Nat estimate = UNIT + 1 + sum / d;
+                if (d == 1) estimate = cap(estimate);
+                even = larger(even,estimate);
+                for (Nat i = 0; i < 5; ++i) if (!(out & bit(i)))
+                    a[i] = larger(a[i],estimate);
+            }
+            if (!any) continue;
+            ++transitions;
+            Nat next = s | bit(v);
+            if (!reached[next]) {
+                ++states;
+                reached[next] = 1;
+                for (Nat w = 0; w < 16; ++w) bound[next][w] = 0;
+            }
+            for (Nat w = 0; w < 16; ++w) if (!(adj[v] & bit(w)))
+                bound[next][w] = (unsigned short)larger(bound[next][w],bound[s][w]);
+            for (Nat i = 0; i < 5; ++i) {
+                Nat w = other(v,i);
+                Nat sum = k[i] * bound[s][w] + UNIT + a[i];
+                Nat estimate = larger(done[i],1 + sum / (k[i] + 1));
+                if (estimate > 65535) return 0;
+                bound[next][w] = (unsigned short)larger(bound[next][w],estimate);
+            }
+        }
+    }
+    if (!reached[FULL]) return 0;
+    for (Nat w = 0; w < 16; ++w) odd = larger(odd,bound[FULL][w]);
+    printf("%lu %lu %lu %lu %lu\n",group,states,transitions,even,odd);
+    for (Nat w = 0; w < 16; ++w)
+        printf("%lu%s",(Nat)bound[FULL][w],w == 15 ? "\n" : " ");
+    return even <= 10148 && odd <= 10148;
+}
+
+int main(void) {
+    for (Nat v = 0; v < 16; ++v)
+        for (Nat i = 0; i < 5; ++i) adj[v] |= bit(other(v,i));
+    for (Nat group = 1; group <= 10; ++group)
+        if (!sweep(group)) return 1;
+    if (10148ULL * 10000000000ULL >= 1000ULL * 159 * 159 * 159 * 159 * 159) return 1;
+    printf("PASS\n");
+    return 0;
+}
+```
+
+## Random-Edge in dimensions six through ten from a reverse entropy potential
+
+Fix an acyclic orientation of the Boolean n-cube with a unique sink on every face. At each nonsink take a uniformly random outgoing edge. Let E(v) be the expected number of moves to the global sink from v.
+
+The following bounds hold for every starting vertex.
+
+| n | Upper bound on E(v) | Smallest certified margin in the last log comparison |
+|---|---:|---:|
+| 6 | (1637/1000)^6 | .018316673503 |
+| 7 | (1616/1000)^7 | .002429213116 |
+| 8 | (1598/1000)^8 | .075872295937 |
+| 9 | (1581/1000)^9 | .132686534759 |
+| 10 | (1566/1000)^10 | .220672300266 |
+
+This computer-assisted proof uses the same potential and the same six four-vertex cases in all five dimensions. The rest of the calculation checks scalar inequalities. The estimates in dimensions six and seven are weaker than the earlier (8/5)^n calculation with a large search. The new argument has not been formalized in Lean.
+
+The abstract walk is the one in [proposed statement #12](https://github.com/lefttosolve-bio/left-to-solve-biology/pull/12). I build on the cube entropy method credited to [Darby Bailey, desk #13139](https://github.com/darbybailey/left-to-solve-biology/blob/682cf893a0168a0fc5d4552d99e1d9ed4b342e22/notes/random-edge-auso-semismooth-fitness-landscape/darbybailey-1.md), the outmap argument of [#696](https://github.com/lefttosolve-bio/left-to-solve-biology/pull/696/commits/407184858a5a6ec48b40e3ae84d0f7021e6677ca), and the terminal entropy calculation of [#690](https://github.com/lefttosolve-bio/left-to-solve-biology/pull/690). The earlier credits, including DataCraftsmanAU, tgg6956g2z-bot and UplinkDimitri, and the CC BY-SA 4.0 license apply here.
+
+### The method
+
+Take any topological order with edges pointing forward. Build the cube in reverse order, starting at its sink. At each step the existing suffix contains every successor of every vertex in it. Assign vertex v weight 2^E(v). Our potential is the log of the total weight, plus a correction depending on the entropy of the weights and a small term for short suffixes.
+
+Why should entropy help? If the next vertex v has d outgoing directions, the current suffix contains no vertex agreeing with v in all d positions. Yet it contains all d neighbors obtained by flipping just one of those bits. This missing bit pattern forces dependence. A large new weight requires large neighboring weights, which strengthen the dependence estimate. The correction uses this constraint to control how quickly the total weight can grow.
+
+#### Outgoing directions
+
+Write O(v) for the set of outgoing directions of v. The map O is a bijection from vertices to subsets of the axes. For any set T of axes, the vertices with O(v) contained in T are exactly the sinks of the 2^|T| faces obtained by fixing T. Induction over subsets gives exactly one preimage of each set. This argument also applies within any face, so every face has a unique source as well. By acyclicity every vertex in a face reaches its sink and is reachable from its source within that face.
+
+In particular v is the sink of the face on which the bits in O(v) are fixed to those of v. No strictly later vertex can lie in that face. Also, if O(v) is contained in O(u), splice the bits of v on O(v) with those of u elsewhere. This vertex belongs to the outgoing face of u and the incoming face of v. Thus it is reachable from u and can reach v. So no vertex strictly after v has a label containing O(v).
+
+#### One insertion
+
+Take natural logs and put
+
+    L = log 2,    t = 1/2,    w(v) = 2^E(v),
+    h(a,b) = (a+b) log(a+b) − a log a − b log b,    c = h(1,t).
+
+Use 0 log 0 = 0. On the current nonempty suffix let W be the sum of weights, τ = 1/W, and p(v) = w(v)/W, extended by zero off the suffix. Define
+
+    D = H(p) − Σ_edges h(p(i),p(j)),
+    Φ = log W + P(D) + 1.1 τ.
+
+Here H is Shannon entropy. The nondecreasing piecewise linear function P is specified by the arrays grid and P in the verifier, in units of 10^(−12) after the array multiplications. Use linear interpolation between knots and continue constantly beyond the last knot at 7. We have P(0) = 0.
+
+For X with distribution p, the edge sum in direction i is H(X_i | all other bits), since each edge is a two-point conditional distribution times its mass. Thus the chain rule and conditioning give 0 ≤ D ≤ n log 2 < 6.94.
+
+Suppose we add vertex v with d positive outgoing directions. Put r = w(v)/W and write q_1,...,q_d for the old probabilities of its outgoing neighbors. The walk recurrence gives
+
+    (∏ q_j)^(1/d) = t r = a,     r ≤ 2/d.
+
+The new gap D' satisfies
+
+    (1+r) D' = D + h(1,r) − Σ_j h(r,q_j).                         (1)
+
+Indeed, the entropy changes by splitting the total into the old distribution and the new atom. The new internal edges are exactly those to the d outgoing neighbors. The function z ↦ h(1,exp z) is convex, since its derivative is x log(1+1/x) at x = exp z and increases with x. Jensen gives Σ h(r,q_j) ≥ r d c. For d = 2 write the two masses as
+
+    ℓ = a(1−u),     g = a/(1−u),     0 ≤ u < 1.
+
+Then the edge sum is exactly r times h(1,t(1−u)) + h(1,t/(1−u)). This multiplier increases with u by the same convexity.
+
+An additional bound valid at every stage is
+
+    max w ≤ (W+1)/2.                                                (2)
+
+It holds at the sink of weight 1. The new weight is at most twice the old maximum, so w(v) ≤ W+1. Rearranging proves (2) for the enlarged suffix. In particular r ≤ 1 + τ.
+
+### Nested cuts at an absent bit pattern
+
+The following lemma works for any distribution on a finite Boolean cube. Put
+
+    D(X) = H(X) − Σ_i H(X_i | all other bits).
+
+Choose d ≥ 2 coordinates. Suppose a pattern on those d coordinates has probability zero. Let q_i be nonnegative lower bounds for the probabilities of the patterns obtained from it by flipping just bit i. Outside the d chosen coordinates there are no restrictions. Write a for the geometric mean of the q_i and ρ = a^(1/(d−1)).
+
+For two disjoint events with probabilities b and e, their indicators have mutual information
+
+    ∫_0^b ∫_0^e (1−x−y)^(−1) dy dx ≥ b e / (1−(b+e)/2).             (3)
+
+Integration gives the equality with mutual information, and Jensen gives the bound, also at b+e = 1 by a limit. For any partition of the bits into two groups, D dominates the mutual information of the groups. Indeed the sum of the coordinate conditional entropies in each group is bounded by the conditional entropy of that group given the other group. Data processing allows an arbitrary event on each side.
+
+**One cut.** Partition the d coordinates into sets of sizes k = floor(d/2) and d−k. The events of matching the missing pattern on the two respective sets are mutually exclusive. Each includes the singleton flips of the other group. Their probabilities sum to at least d a and, for some partition, have product at least k(d−k) a². To see the product claim, average the cross products q_i q_j over uniform partitions and choices of one index on each side. Each index has uniform marginal, so the geometric mean is a². Formula (3) gives
+
+    D ≥ k(d−k) a² / (1−d a/2).                                     (4)
+
+**Nested cuts.** We also have
+
+    D ≥ (d−1) a ρ / (1−(a+ρ)/2) ≥ (d−1) a^(d/(d−1)).                (5)
+
+For d = 3 a sharper estimate is
+
+    D ≥ (3a²/2 + 2a sqrt(a(1−a/2))) / (1−a).                       (6)
+
+To prove these, assume a > 0 since otherwise the result follows from D ≥ 0. Relabel the absent pattern as all zeros. For any bit Y, with Z the vector of all other bits, the chain rule gives
+
+    D(Y,Z) = I(Y ; Z) + Σ_b Pr(Y=b) D(Z | Y=b),
+
+where the last D is evaluated under the indicated conditional law.
+
+Choose an ordering of the d coordinates. Write x_i for the q in position i and m_i for the probability that the first i bits in this order are zero, with m_0 = 1. Then m_(d−1) ≥ x_d. Condition on the first i−1 bits being zero. In this conditional law the events that bit i is zero and that all selected bits after i are zero are disjoint. Their probabilities are m_i/m_(i−1) and at least x_i/m_(i−1). Bound the mutual information in the chain rule by (3), using its monotonicity in each argument. Retain the conditional gap only on the zero branch and iterate. This gives
+
+    D ≥ Σ_(i=1)^(d−1) x_i (m_i/m_(i−1)) / [1−(m_i+x_i)/(2m_(i−1))].  (7)
+
+Average (7) over all permutations. Consider the terms across all permutations and all d−1 positions. The geometric mean of x_i is a. The geometric mean of m_i/m_(i−1) is at least ρ, since their product within one order is m_(d−1) ≥ x_d. Thus the geometric mean of the numerators is at least a ρ. The geometric mean of the denominators is at most their arithmetic mean, which is at most 1−(ρ+a)/2 since m_(i−1) ≤ 1. AM–GM on all terms proves (5).
+
+When d = 3 let y be the geometric mean of m_1 over the permutations. The two summands in (7) are
+
+    x_1 m_1 / (1−(m_1+x_1)/2),     x_2 m_2 / (m_1−(m_2+x_2)/2).
+
+For the first, the same numerator and denominator argument gives a mean at least a y/(1−(y+a)/2). For the second, divide numerator and denominator by m_1. The geometric mean of the new numerators is at least a²/y, since m_2 ≥ x_3. The arithmetic mean of the new denominators is at most 1−a/y. Thus the second mean is at least a²/(y−a). Both denominators are positive. Put R = (y−a)/2. Adding 2a to the sum of the two lower bounds and using Cauchy–Schwarz gives
+
+    D+2a ≥ a(2−a)/(1−a−R) + a²/(2R)
+         ≥ (sqrt(a(2−a))+a/sqrt(2))² / (1−a).
+
+Subtract 2a to obtain (6).
+
+For the walk, apply the lemma to O(v), with the bits of v as the absent pattern. The individual neighbor probabilities are lower bounds for the singleton pattern probabilities, so a = t r is valid throughout.
+
+### The two smallest positive degrees
+
+#### Degree one
+
+The sole successor j of v has old probability a. We will use the following estimate only for τ ≤ .15. If
+
+    2.414213 a > 1 + τ,                                             (8)
+
+then j itself has degree one. It cannot be the sink, whose probability is τ. If its degree is h ≥ 2, order its h successors by forward topological order. Write z_i for their probabilities in the current suffix. Apply (2) to the suffix starting at the last of these successors. Since j and the first h−1 successors are outside it,
+
+    1 − a + τ ≥ z_1 + ... + z_(h−1) + 2 z_h
+               ≥ h t a 2^(1/h) ≥ √2 a.
+
+The second inequality uses the geometric mean t a of the h probabilities. The function h 2^(1/h) increases for h ≥ 2 by differentiation. This contradicts (8), since 1.414213 ≤ √2.
+
+Let i be the sole outgoing bit of j. All vertices strictly after j differ from it on bit i by the sink-face argument. Applying (2) from j onward, the probability b of agreeing with j on bit i is at most b₀ = 1−a+τ. The event of agreeing with j on every other bit has masses a and t a on its two sides. Therefore
+
+    D ≥ h(b,1−b) − h(a,t a) − h(b−a,1−b−t a).                      (9)
+
+For an interval of inputs, first thin the agreement event independently to reduce a to its lower endpoint m, keeping the masses in the ratio 1 to t. This can only lose information. Now increase b to its upper endpoint 1−m+τ_max, provided that endpoint is below 1/(1+t) = 2/3. At fixed m the right side decreases up to b = 2/3, as is seen by differentiating in b. The verifier uses (9) only when (8) and this endpoint condition hold throughout the interval. Otherwise zero suffices.
+
+#### Degree two
+
+Denote the two outgoing bits by A and B, and all other bits by R. In the square through v on these two axes the old masses are 0, ℓ, g and y, where y is opposite v. The opposite vertex belongs to the suffix because v is the source of that square. At least one successor points to the opposite vertex, since otherwise both would be sinks of the square. Apply (2) to the suffix starting at the opposite vertex, which excludes a vertex of mass at least ℓ. Thus
+
+    y ≤ (1−ℓ+τ)/2,     M = ℓ + g + y ≤ min(1,(1+τ)/2 + ℓ/2 + g).   (10)
+
+Write Q_z for the conditional law of (A,B) given R = z, and Q for its marginal law. Denote the particular value R(v) by 0, so p(R = 0) = M. For every z of positive probability the cell agreeing with v on both A and B has probability zero by the sink-face property. Bounding the coordinate contributions from R by H(R | A,B) gives
+
+    D ≥ I((A,B) ; R) + Σ_z p(R=z) I(A ; B | R=z).
+
+The z = 0 contribution of the sum is at least a²/(M−a) by (3) and ℓ + g ≥ 2a. To bound the rest, let δ_z be total variation distance between Q_z and Q_0. Then
+
+    I((A,B) ; R) ≥ 2 M Σ_(z≠0) p(R=z) δ_z².                        (11)
+
+Indeed each relative entropy to Q dominates twice squared total variation to Q. This follows by grouping the positive differences into one event and using the binary relative entropy's second derivative 1/(x(1−x)) ≥ 4 and minimum zero. If b_z is total variation to Q, use δ_z ≤ b_z + b_0 and (b_z+b_0)² ≤ b_z²/M + b_0²/(1−M), then sum. When M = 1 the right side of (11) vanishes.
+
+The conditional mutual information for each z ≠ 0 is at least the product of the two singleton cell probabilities by (3). This product is at least a²/M² − (g/M) δ_z. The total of decreases in the two cells is at most δ_z, and both original probabilities are at most g/M. Completing the square against (11), or retaining zero if stronger, gives
+
+    D ≥ a²/(M−a) + (1−M) a² max(0,M−κ)/M³,
+    κ = 1/(8(1−u)²).                                                 (12)
+
+This is the only estimate involving a third scalar variable u.
+
+### Finite inequalities
+
+Use the following fees F and starting allowances B, with F_0 = 0. The degree-ten fee can be zero because a ten-dimensional source never occurs strictly after the start.
+
+| d | F_d | B_d |
+|---|---:|---:|
+| 1 | .80630 | 0 |
+| 2 | .37020 | −1.100 |
+| 3 | .14658 | −1.869 |
+| 4 | .05780 | −2.268 |
+| 5 | .02288 | −2.520 |
+| 6 | .00894 | −2.720 |
+| 7 | .00390 | −2.900 |
+| 8 | .00200 | −3.000 |
+| 9 | .00100 | −3.100 |
+| 10 | 0 | −3.200 |
+
+For τ ≤ .15 the verifier proves
+
+    log(1+r) + P(D') − P(D) − 1.1 τ r/(1+r) ≤ F_d   for 1 ≤ d ≤ 9,
+    log r − L − P(D) ≤ B_d                           for 1 ≤ d ≤ 10. (13)
+
+The first left side equals the change in Φ. For d = 1 the second line follows from r ≤ 2 and P ≥ 0.
+
+For the initial four vertices the graph is connected since each vertex can reach the sink. It is bipartite as a subgraph of the cube. A tree is a star or a path directed toward the sink, with two possible sink positions up to symmetry in each tree. The only other graph is a four-cycle. Its source is opposite or adjacent to the sink. The six lists in four() cover these possibilities. Direct evaluation gives
+
+    Φ ≤ .5583 + Σ F_d,    τ ≤ .15.                                  (14)
+
+The sum counts each of the four vertices once. The verifier uses D = log W − (Σ w log w + Σ_edges h(w_i,w_j))/W. All four expectations in each case are integers. The largest certified upper bound on Φ − Σ F_d is .558200770418.
+
+### Completion
+
+A starting vertex with at most three later vertices has length at most three. Otherwise apply (14) and the first line of (13) up to the suffix strictly after the start. If the start has degree s then s ≥ 1. Define
+
+    C(s) = Σ_(j=0)^(n−s) binomial(n−s,j) F_(s+j).
+
+The suffix has Φ ≤ .5583 + C(0) − C(s). The fees are nonnegative, and the omitted labels include every superset of O(start). Now use the second line of (13) on the start itself, with r = w(start)/W. With b_n the base in the opening table we get
+
+    L(E(start)−1) = log W + log r − L
+                   ≤ Φ + B_s
+                   ≤ .5583 + C(0) − C(s) + B_s
+                   ≤ L(b_n^n−1).
+
+The last comparisons are in budget(). The least margins occur at starting degrees 3, 3, 4, 4 and 5 in dimensions 6, 7, 8, 9 and 10 respectively.
+
+### Replaying the arithmetic
+
+Run `python -I Entropy21unified.py` with Python 3.10 or newer and assertions enabled. The verifier uses only integers and standard library functions.
+
+* Logarithms are reduced by a power of two to the range [1,2]. There the code sums the terms through degree 27 in twice the atanh series for (x−1)/(x+1). With unit 10^(−12), each power is rounded down with error below two units. The initial ratio loses less than one unit, and the next error is bounded by the previous error divided by nine plus 2/3 plus one. The 14 terms lose less than 84 units including coefficient rounding. The remaining tail is bounded by 2/(29 · 3^29 · (1−1/9)), below one unit. The code allows 200 units per reduced logarithm, with the sign of the exponent accounted for separately.
+* boxes() covers 0 ≤ τ ≤ .15, 0 ≤ r ≤ 2/d for d ≥ 2 and 0 ≤ r ≤ 1 + τ for d = 1. For d = 2 the imbalance range is [0,1), with the upper half handled using (4) and the lower endpoint in the edge multiplier. A box is accepted only after both applicable tests pass. Otherwise its two closed children are checked.
+* D1 performs the interval steps following (9). In D2, use a lower endpoint for a, upper endpoint for κ, and upper bound m on M from (10). The quantity ℓ/2 + g increases with u. On M ≤ 2κ use only the first term of (12), evaluated at min(m,2κ). On M ≥ 2κ both terms decrease with M, so evaluate at m. Indeed the derivative of (1−M)(M−κ)/M³ has the sign of M²−2(1+κ)M+3κ, nonpositive from 2κ to 1 when this interval is nonempty. The code takes the weaker applicable bound, also retaining (4).
+* For d ≥ 3 take the maximum of (4) and (5), including (6) at d = 3. All increase in a on 0 ≤ a ≤ 1/d. The function root(x,k) rounds the kth root of a scaled input down by integer bisection.
+* For an interval of r, ok() uses a lower bound c₀ on the edge multiplier and an upper tangent to the concave function h(1,r)−c₀ r. Call the resulting upper bound A. By (1), D ≥ −A and D' ≤ (D+A)/(1+r). With the lower endpoint of r in that denominator and the appropriate endpoints in the other terms of (13), it remains to bound the difference of two piecewise linear functions of D. increase() tests the ends of the D interval, each knot, and each preimage of a knot under the affine upper bound on D'. This covers each linear segment. potential() rounds down and is increased by one unit wherever an upper estimate is needed.
+
+The program checks 7,554, 43,360, 2,723, 1,667, 1,189, 2,285, 437, 139, 109 and 9 boxes respectively for degrees one through ten, including boxes subsequently split. These interval arithmetic checks require no orientation data.
+
+### Entropy21unified.py
+
+```python
+"""Check the reverse entropy potential in dimensions 6, 7 and 8.
+Python 3.10 or newer. No external packages. Keep assertions enabled.
+"""
+from bisect import bisect_right
+from functools import lru_cache
+from math import comb
+
+
+if not __debug__:
+    raise RuntimeError("Assertions must be enabled")
+S = 10**12
+
+
+def ceil(x, y):
+    return -(-x // y)
+
+
+def series(x, y):
+    """Lower approximation to S log(x/y), within 200 units."""
+    assert y <= x <= 2*y
+    t = (x-y)*S // (x+y)
+    p = t
+    z = 0
+    for i in range(1, 28, 2):
+        z += 2*(p // i)
+        p = p*t*t // (S*S)
+    return z
+
+
+L2 = series(2, 1)
+
+
+@lru_cache(32768)
+def logarithm(x):
+    """Enclose S log(x/S) by reducing to [1,2]."""
+    assert x > 0
+    n = x.bit_length() - S.bit_length()
+    a = x << max(-n, 0)
+    b = S << max(n, 0)
+    if a < b:
+        a *= 2
+        n -= 1
+    z = series(a, b)
+    return z+n*L2+min(n, 0)*200, z+n*L2+200+max(n, 0)*200
+
+
+def loglo(x):
+    return logarithm(x)[0]
+
+
+def loghi(x):
+    return logarithm(x)[1]
+
+
+def hlo(x, y):
+    assert min(x, y) >= 0
+    if x*y == 0:
+        return 0
+    return ((x+y)*loglo(x+y) - x*loghi(x) - y*loghi(y)) // S
+
+
+def hhi(x, y):
+    assert min(x, y) >= 0
+    if x*y == 0:
+        return 0
+    return ceil((x+y)*loghi(x+y) - x*loglo(x) - y*loglo(y), S)
+
+
+# The same scaled constants are used in all dimensions.
+L = loglo(2*S)
+C = hlo(S, S//2)
+F = [i*10**7 for i in (0, 80630, 37020, 14658, 5780, 2288, 894, 390, 200, 100, 0)]
+B = [i*10**9 for i in (0, 0, -1100, -1869, -2268, -2520, -2720, -2900, -3000, -3100, -3200)]
+K = 11*S//10
+Q = 5583*S//10000
+grid = [x*10**10 for x in (
+    0, 3, 6, 9, 12, 15, 18, 21, 25, 28, 32, 35, 40, 45, 50, 55, 60,
+    65, 70, 75, 80, 85, 90, 100, 120, 150, 190, 240, 300, 400, 600, 700)]
+P = [x*10**7 for x in (
+    0, 2546, 5444, 8357, 11587, 13785, 15757, 17568, 19807, 21940,
+    28130, 32396, 39507, 45662, 50991, 59024, 61043, 77277, 79167,
+    81014, 82794, 84689, 86374, 89724, 95982, 104575, 114785,
+    125983, 137690, 154652, 182651, 196651)]
+assert len(grid) == len(P) and grid[0] == P[0] == 0
+assert all(grid[i] < grid[i+1] and P[i] < P[i+1] for i in range(len(P)-1))
+Dmax = 694*S//100
+assert 10*loghi(2*S) <= Dmax < grid[-1]
+
+
+def potential(x):
+    """Rounded-down interpolation, constant beyond the last knot."""
+    assert x >= 0
+    i = bisect_right(grid, x) - 1
+    if i == len(grid)-1:
+        return P[i]
+    return P[i] + (x-grid[i])*(P[i+1]-P[i]) // (grid[i+1]-grid[i])
+
+
+def increase(A, r, D, bill):
+    """Test P((x+A)/(1+r))-P(x) <= bill throughout [max(D,-A), Dmax].
+    The formula here is in ordinary units, the implementation uses scale S.
+    """
+    D = max(D, -A, 0)
+    if D > Dmax:
+        return True
+    den = S+r
+    for x in (D, Dmax):
+        y = ceil((x+A)*S, den)
+        if potential(y)+1-potential(x) > bill:
+            return False
+    for x, v in zip(grid, P):
+        # A knot of the subtracted function, then one of the added function.
+        if D < x < Dmax and potential(ceil((x+A)*S, den))+1-v > bill:
+            return False
+        z = x*den - S*A
+        if D*S < z < Dmax*S and v-potential(z//S) > bill:
+            return False
+    return True
+
+
+def D1(r, T):
+    """Lower bound with r at its lower endpoint and tau at upper T."""
+    m = r//2
+    if m*2414213 <= 10**6*(S+T):
+        return 0
+    # Thin the agreement event to m before increasing the facet probability.
+    b = S-m+T
+    if 3*b >= 2*S:
+        return 0
+    return hlo(b, S-b) - hhi(m, ceil(m, 2)) - hhi(b-m, S-b-m//2)
+
+
+def D2(r, s, T, w):
+    """The ratio lies in [r,s], tau <= T, imbalance <= w."""
+    a = r//2
+    base = a*a // (S-a)
+    if w >= S//2:
+        return base
+    v = S-w
+    m = min(S, ceil(S+T, 2) + ceil(s*(v*v+2*S*S), 4*v*S))
+    k = ceil(S**3, 8*v*v)
+    if m <= 2*k:
+        return a*a // (m-a)
+    # M <= 2k is vacuous if 2k <= 2a < M.
+    large = a*a // (m-a) + (S-m)*a*a*(m-k) // m**3
+    small = a*a // (2*k-a) if 2*k > 2*a else large
+    return max(base, min(small, large))
+
+
+@lru_cache(None)
+def paircost(w):
+    v = S-w
+    return hlo(S, v//2) + hlo(S, S*S//(2*v))
+
+
+def root(x, k):
+    """Floor of S times the kth root of x/S."""
+    lo, hi = 0, S+1
+    assert 0 <= x <= S and k >= 1
+    while hi-lo > 1:
+        m = (lo+hi)//2
+        if m**k <= x*S**(k-1):
+            lo = m
+        else:
+            hi = m
+    return lo
+
+
+def ok(d, r, s, T, U, v, w):
+    """Certify one closed box [r,s] x [T,U] x [v,w]."""
+    if d == 1:
+        D = D1(r, U)
+    elif d == 2:
+        D = D2(r, s, U, w)
+    else:
+        k = d//2
+        a = r//2
+        D = 2*k*(d-k)*a*a // (2*S-d*a)
+        b = root(a, d-1)
+        D = max(D, 2*(d-1)*a*b // (2*S-a-b))
+        if d == 3:
+            y = root(a*(2*S-a)//(2*S), 2)
+            D = max(D, (3*a*a+4*a*y) // (2*(S-a)))
+    c = paircost(v) if d == 2 else d*C
+    # Tangent to the concave function h(1,x)-cx at an interior or end point.
+    m = max(1, (r+s)//2)
+    assert r <= m <= s
+    A = hhi(S, m) - m*c//S
+    derivlo = loglo(S+m) - loghi(m) - c
+    derivhi = loghi(S+m) - loglo(m) - c
+    A += ceil(max((r-m)*derivlo, (s-m)*derivhi), S)
+    bill = F[d] + K*T*r // (S*(S+r)) - loghi(S+s)
+    if d < 10 and not increase(A, r, D, bill):
+        return False
+    if d >= 2 and loghi(s)-L-potential(max(D, -A)) > B[d]:
+        return False
+    return True
+
+
+def boxes(d):
+    count = 0
+    intervals = (range(151) if d == 1 else
+                 [0, 1, 5, 18, 60, 150] if d == 2 else [0, 150])
+    for a, b in zip(intervals, intervals[1:]):
+        T = a*S//1000
+        U = b*S//1000
+        top = S+U if d == 1 else ceil(2*S, d)
+        todo = [(0, top, 0, S//2), (0, top, S//2, S)] if d == 2 else [(0, top, 0, 0)]
+        while todo:
+            r, s, v, w = todo.pop()
+            count += 1
+            if ok(d, r, s, T, U, v, w):
+                continue
+            assert max(s-r, w-v if v < S//2 else 0) > 2, (d, r, s, T, U, v, w)
+            if v < S//2 and w-v > 12*(s-r):
+                mid = (v+w)//2
+                assert v < mid < w
+                todo.extend([(r, s, v, mid), (r, s, mid, w)])
+            else:
+                mid = (r+s)//2
+                assert r < mid < s
+                todo.extend([(r, mid, v, w), (mid, s, v, w)])
+    print("degree", d, "boxes", count, flush=True)
+
+
+def four():
+    # Each tuple lists successors by index in the order of insertion.
+    cases = [
+        [(), (0,), (0,), (0,)],
+        [(), (0,), (0,), (1,)],
+        [(), (0,), (1,), (1,)],
+        [(), (0,), (1,), (2,)],
+        [(), (0,), (0,), (1, 2)],
+        [(), (0,), (1,), (0, 2)]]
+    worst = 0
+    for J in cases:
+        E = [0]
+        for js in J[1:]:
+            u = sum(E[j] for j in js)
+            assert u % len(js) == 0
+            E.append(1 + u//len(js))
+        w = [S*2**e for e in E]
+        W = sum(w)
+        assert 150*W >= 1000*S
+        V = sum(x*loglo(x)//S for x in w)
+        V += sum(hlo(x, w[j]) for x, js in zip(w, J) for j in js)
+        D = max(0, loghi(W)-V*S//W)
+        row = loghi(W) + potential(D) + 1 + ceil(K*S, W) - sum(F[len(js)] for js in J)
+        assert row <= Q
+        worst = max(row, worst)
+    print("four-vertex maximum upper bound scaled by 10^12", worst)
+
+
+def budget(n, b):
+    assert L > 0 and 1414213**2 <= 2*10**12 and B[1] >= 0
+    assert all(f >= 0 for f in F)
+
+    def total(s):
+        return sum(comb(n-s, j)*F[s+j] for j in range(n-s+1))
+
+    for s in range(1, n+1):
+        lhs = total(0) - total(s) + Q + B[s]
+        delta = L*(b**n-1000**n) // 1000**n - lhs
+        print("n", n, "opening", s, "margin lower bound scaled by 10^12", delta)
+        assert delta >= 0
+
+
+if __name__ == '__main__':
+    four()
+    for d in range(1, 11):
+        boxes(d)
+    budget(6, 1637)
+    budget(7, 1616)
+    budget(8, 1598)
+    budget(9, 1581)
+    budget(10, 1566)
 ```
