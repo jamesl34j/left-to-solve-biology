@@ -1,5 +1,7 @@
 # Random-Edge upper bounds from overlapping suffixes
 
+[The degree-one reduction](#exact-reduction-for-one-outward-edge) now works in both directions in Lean. The attainable values in dimension n+1 with one outward edge are exactly one plus the unrestricted values in dimension n.
+
 **Dimension four is now proved in Lean.** [Ordering the even vertices](#dimension-four-by-ordering-the-even-vertices) gives 6381/1000, below (8/5)^4. With the proofs through dimension three and from dimension nine on, only dimensions 5 through 8 still need independent computational coverage for the (8/5)^n bound.
 
 **Current bounds.** The [terminal entropy calculation](#computer-assisted-bound-with-terminal-entropy) gives (8/5)^n for every start by a computer-assisted argument. The [Lean proof #696](https://github.com/lefttosolve-bio/left-to-solve-biology/pull/696/commits/407184858a5a6ec48b40e3ae84d0f7021e6677ca) at 4071848 gives (5/3)^n and an outdegree-dependent asymptotic bound conditional on statement #12.
@@ -10481,4 +10483,430 @@ theorem four (O : AUSO 4) (v : Cube 4) : expSteps O v ≤ (8/5:ℝ)^4 :=
 #print axioms four_sharp
 #print axioms four
 end Facet21
+```
+
+## Exact reduction for one outward edge
+
+Let A(n) denote the set of possible expected lengths for any start in dimension n. The set of possible lengths for starts with just one outward edge in dimension n+1 is **exactly** 1+A(n). In particular any improvement of a universal bound in one dimension immediately gives the corresponding shifted bound on this class of starts.
+
+* For the forward direction the starting vertex is a sink in its own facet. Every other vertex there has a path to this sink. Hence the walk's first step takes it to the opposite facet and no subsequent step can take it back. Restrict the orientation, compress its rank and use the Bellman recurrence on the remaining suffix. This is the argument used in [#696 at f722529](https://github.com/lefttosolve-bio/left-to-solve-biology/pull/696/commits/f72252951458e70ebd20d7d2e45c95ffe10ec684).
+* Conversely, put the given orientation on the upper facet. Orient the lower facet toward the desired starting corner, and point all vertical edges upward. In any face crossing the two layers, the unique sink must be the sink of the upper part. Every start in the upper layer retains its old value. The corner immediately below a prescribed starting vertex has exactly one outgoing edge.
+* `FacetWalk.spectrum` proves both directions. Combining the forward direction with the preceding four-dimensional theorem gives `FacetWalk.first_five`, an upper bound of 7381/1000 for every degree-one start in dimension five.
+
+Compile the following modules after the preceding five. The final axiom reports for the equivalence, preservation of values and the five-dimensional application contain only propext, Classical.choice and Quot.sound.
+
+### Forced21.lean
+
+```lean
+import Core21
+/- Restricting Random-Edge to a facet. A degree-one vertex is the sink
+of its own facet. The walk after its one obligatory move is exactly
+the walk in the opposite facet. -/
+namespace FacetWalk
+open Finset Bio.RandomEdgeAUSO SuffixAUSO OrderFilter
+noncomputable section
+
+def ins {n : ℕ} (i : Fin (n+1)) (b : Bool) (x : Cube n) : Cube (n+1) :=
+  Fin.insertNth i b x
+
+@[simp] theorem same {n : ℕ} (i : Fin (n+1)) (b : Bool) (x : Cube n) : ins i b x i = b :=
+  by simp [ins]
+
+@[simp] theorem other {n : ℕ} (i : Fin (n+1)) (b : Bool) (x : Cube n) (j : Fin n) :
+    ins i b x (i.succAbove j) = x j := by simp [ins]
+
+theorem write {n : ℕ} (i : Fin (n+1)) (v : Cube (n+1)) : ins i (v i) (v ∘ i.succAbove) = v := by
+  funext j
+  rcases i.eq_self_or_eq_succAbove j with rfl|⟨k,rfl⟩ <;> simp
+
+theorem move {n : ℕ} (i : Fin (n+1)) (b : Bool) (x : Cube n) (j : Fin n) :
+    ins i b (flipAt x j) = flipAt (ins i b x) (i.succAbove j) := by
+  funext k
+  rcases i.eq_self_or_eq_succAbove k with rfl|⟨l,rfl⟩
+  · rw [flipAt_ne_coord _ (Fin.succAbove_ne _ _).symm,same,same]
+  by_cases e : l = j
+  · subst l
+    rw [other,flipAt_self,flipAt_self,other]
+  rw [other,flipAt_ne_coord _ e,flipAt_ne_coord _ (show i.succAbove l ≠ i.succAbove j from fun h => e (Fin.succAbove_right_injective h)),other]
+
+theorem cross {n : ℕ} (i : Fin (n+1)) (b : Bool) (x : Cube n) :
+    flipAt (ins i b x) i = ins i (!b) x := by
+  funext j
+  rcases i.eq_self_or_eq_succAbove j with rfl|⟨k,rfl⟩
+  · rw [flipAt_self,same,same]
+  rw [flipAt_ne_coord _ (Fin.succAbove_ne _ _),other,other]
+
+
+def faceDir {n : ℕ} (O : AUSO (n+1)) (i : Fin (n+1)) (b : Bool) (x : Cube n) (j : Fin n) := O.orient (ins i b x) (i.succAbove j)
+
+theorem lift_sink {n : ℕ} (O : AUSO (n+1)) (i : Fin (n+1)) (b : Bool) (p : Fin n → Option Bool) (x : Cube n) :
+    IsSinkIn (faceDir O i b) p x ↔
+    IsSinkIn O.orient (Fin.insertNth i (some b) p) (ins i b x) := by
+  constructor
+  · rintro ⟨f,g⟩
+    constructor
+    · intro j t h
+      rcases i.eq_self_or_eq_succAbove j with rfl|⟨k,rfl⟩
+      · rw [Fin.insertNth_apply_same,Option.some.injEq] at h
+        exact (same _ _ _).trans h
+      rw [Fin.insertNth_apply_succAbove] at h
+      exact (other _ _ _ _).trans (f _ _ h)
+    intro j h
+    rcases i.eq_self_or_eq_succAbove j with rfl|⟨k,rfl⟩
+    · simp at h
+    rw [Fin.insertNth_apply_succAbove] at h
+    exact g _ h
+  rintro ⟨f,g⟩
+  constructor
+  · intro j t h
+    rw [← other i b x j]
+    exact f _ t (by rw [Fin.insertNth_apply_succAbove,h])
+  intro j h
+  exact g (i.succAbove j) (by rw [Fin.insertNth_apply_succAbove,h])
+
+def past {n : ℕ} (O : AUSO (n+1)) (i : Fin (n+1)) (b : Bool) (x : Cube n) :=
+  univ.filter fun y : Cube n => O.rank (ins i b y) < O.rank (ins i b x)
+
+def facet {n : ℕ} (O : AUSO (n+1)) (i : Fin (n+1)) (b : Bool) : AUSO n where
+  orient := faceDir O i b
+  consistent x j := by unfold faceDir; rw [move,O.consistent]
+  rank x := (past O i b x).card
+  rank_lt x := by
+    rw [← card_cube,← card_univ]
+    apply card_lt_card
+    refine ⟨subset_univ _,fun e => ?_⟩
+    exact (lt_irrefl _) (mem_filter.mp (e (mem_univ x))).2
+  rank_mono x j hj := by
+    have a := O.rank_mono (ins i b x) (i.succAbove j) hj
+    rw [← move] at a
+    apply card_lt_card
+    refine ⟨fun y hy => mem_filter.mpr ⟨mem_univ _,((mem_filter.mp hy).2).trans a⟩,?_⟩
+    intro e
+    have t := e (mem_filter.mpr ⟨mem_univ x,a⟩)
+    exact (lt_irrefl _) (mem_filter.mp t).2
+  face_unique_sink p := by
+    obtain ⟨v,h,unique⟩ := O.face_unique_sink (Fin.insertNth i (some b) p)
+    have ve : ins i b (v ∘ i.succAbove) = v := by
+      have g := h.1 i b (Fin.insertNth_apply_same _ _ _)
+      rw [← g,write]
+    refine ⟨v ∘ i.succAbove,(lift_sink O i b p _).mpr (by rw [ve]; exact h),?_⟩
+    intro x hx
+    have e := unique _ ((lift_sink O i b p _).mp hx)
+    funext j
+    rw [Function.comp_apply,← e,other]
+
+theorem mask {n : ℕ} (O : AUSO (n+1)) (i : Fin (n+1)) (b : Bool) (x : Cube n) (h : i ∉ outIdx O (ins i b x)) :
+    outIdx O (ins i b x) = (outIdx (facet O i b) x).image i.succAbove := by
+  ext j
+  rcases i.eq_self_or_eq_succAbove j with rfl|⟨k,rfl⟩
+  · exact iff_of_false h (by rintro g; obtain ⟨l,_,he⟩ := mem_image.mp g; exact Fin.succAbove_ne _ _ he)
+  have e : i.succAbove k ∈ image i.succAbove (outIdx (facet O i b) x) ↔ k ∈ outIdx (facet O i b) x := by
+    constructor
+    · intro he
+      obtain ⟨l,hl,eh⟩ := mem_image.mp he
+      rwa [← Fin.succAbove_right_injective eh]
+    exact fun h => mem_image_of_mem _ h
+  rw [e,mem_outIdx_iff,mem_outIdx_iff]
+  rfl
+
+/- A suffix lying in the displayed facet has the same Bellman solution there. -/
+theorem tail {n : ℕ} (O : AUSO (n+1)) (i : Fin (n+1)) (b : Bool) (r : ℕ) (hr : ∀ y, r ≤ idx O y → y i = b) (x : Cube n)
+    (h : r ≤ idx O (ins i b x)) :
+    expSteps O (ins i b x) = expSteps (facet O i b) x := by
+  suffices ∀ m : ℕ, ∀ z : Cube n, r ≤ idx O (ins i b z) →
+      O.rank (ins i b z) + m ≥ 2^(n+1) →
+      expSteps O (ins i b z) = expSteps (facet O i b) z from
+    this (2^(n+1)) x h (by omega)
+  intro m
+  induction m with
+  | zero =>
+    intro z _ e
+    have := O.rank_lt (ins i b z)
+    omega
+  | succ m ih =>
+    intro z hz he
+    have inside : i ∉ outIdx O (ins i b z) := by
+      intro e
+      have step := Nat.succ_lt_succ (topoRank_lt_of_orient O ((mem_outIdx_iff _ _ _).mp e))
+      have bad := hr _ (le_trans hz step.le)
+      rw [cross,same] at bad
+      cases b <;> contradiction
+    have ho := mask O i b z inside
+    have hc := congrArg Finset.card ho
+    rw [card_image_of_injective _ (show Function.Injective i.succAbove from Fin.succAbove_right_injective)] at hc
+    by_cases hzero : (outIdx (facet O i b) z).card = 0
+    · rw [expSteps_eq_zero_of_card_zero O (hc.trans hzero),
+        expSteps_eq_zero_of_card_zero _ hzero]
+    rw [expSteps_bellman O (hc.trans_ne hzero), expSteps_bellman _ hzero, hc, ho,
+      sum_image (show Function.Injective i.succAbove from Fin.succAbove_right_injective).injOn]
+    congr 2
+    apply sum_congr rfl
+    intro j hj
+    have hj' : O.orient (ins i b z) (i.succAbove j) = true :=
+      (mem_outIdx_iff (facet O i b) z j).mp hj
+    have a := O.rank_mono _ _ hj'
+    have c := Nat.succ_lt_succ (topoRank_lt_of_orient O hj')
+    rw [← move] at a c ⊢
+    exact ih _ (le_trans hz c.le) (by omega)
+
+theorem reduce {n : ℕ} (O : AUSO (n+1)) (v : Cube (n+1)) (hv : (outIdx O v).card = 1) :
+    ∃ (P : AUSO n) (x : Cube n), expSteps O v = 1 + expSteps P x := by
+  obtain ⟨j,hj⟩ := card_eq_one.mp hv
+  have step := Nat.succ_lt_succ (topoRank_lt_of_orient O
+    ((mem_outIdx_iff O v j).mp (by simp [hj])))
+  have cut (y : Cube (n+1)) (hy : idx O (flipAt v j) ≤ idx O y) : y j = !(v j) := by
+    by_contra hn
+    have he : y j = v j := by
+      cases h : y j <;> cases g : v j <;> simp [h,g] at hn ⊢
+    have e : idx O y ≤ idx O v := by
+      refine extreme O v y (univ.erase j) ?_ false ?_
+      · intro a ha
+        have : a = j := by simpa using ha
+        rwa [this]
+      intro a ha
+      apply Bool.eq_false_iff.mpr
+      intro ht
+      have e := (mem_outIdx_iff O v a).mpr ht
+      rw [hj,mem_singleton] at e
+      exact (mem_erase.mp ha).1 e
+    exact (not_lt_of_ge (hy.trans e)) step
+  let x := v ∘ j.succAbove
+  have hflip : ins j (!(v j)) x = flipAt v j := by
+    rw [← cross]
+    unfold x
+    rw [write]
+  refine ⟨facet O j (!(v j)), x, ?_⟩
+  rw [expSteps_bellman _ (by omega : (outIdx O v).card ≠ 0), hj,
+    sum_singleton, card_singleton, Nat.cast_one, div_one]
+  rw [← tail O j (!(v j)) _ cut x (by rw [hflip]),hflip]
+
+end
+end FacetWalk
+
+#print axioms FacetWalk.reduce
+```
+
+### Stack21.lean
+
+```lean
+import Forced21
+
+/- Every expectation in dimension n is attained, plus one, by a
+degree-one vertex one dimension higher. The construction also embeds
+the original walk without change for every starting vertex of its
+upper facet. -/
+namespace FacetWalk
+open Finset Bio.RandomEdgeAUSO SuffixAUSO
+noncomputable section
+variable {n : ℕ}
+
+/-- Flat orientation towards a prescribed corner a. -/
+def flat (a : Cube n) : AUSO n where
+  orient u j := !(u j == a j)
+  consistent u j := by
+    rw [flipAt_self]
+    cases u j <;> cases a j <;> rfl
+  rank u := (univ.filter (fun j => u j = a j)).card
+  rank_lt u := by
+    have h := (card_le_univ (univ.filter (fun j => u j = a j))).trans_eq (Fintype.card_fin n)
+    exact h.trans_lt (Nat.lt_two_pow_self)
+  rank_mono u i hi := by
+    have ne : u i ≠ a i := by simpa using hi
+    apply card_lt_card
+    constructor
+    · intro j hj
+      obtain ⟨hu,e⟩ := mem_filter.mp hj
+      exact mem_filter.mpr ⟨hu,(flipAt_ne_coord _ (show j ≠ i by rintro rfl; exact ne e)).trans e⟩
+    intro h
+    have e : flipAt u i i = a i := by
+      rw [flipAt_self]
+      cases x : u i <;> cases y : a i <;> simp [x,y] at ne ⊢
+    exact ne (mem_filter.mp (h (mem_filter.mpr ⟨mem_univ _,e⟩))).2
+  face_unique_sink p := by
+    refine ⟨fun j => (p j).getD (a j),⟨?_,?_⟩,?_⟩
+    · intro j b h
+      simp [h]
+    · intro j h
+      simp [h]
+    intro y hy
+    funext j
+    cases e : p j with
+    | some b => simpa only [Option.getD_some] using hy.1 j b e
+    | none => simpa using hy.2 j e
+
+def lower (x : Cube (n+1)) : Cube n := fun j => x j.succ
+def put (b : Bool) (x : Cube n) : Cube (n+1) := Fin.cons b x
+
+@[simp] theorem head (b : Bool) (x : Cube n) : put b x 0 = b := by simp [put]
+@[simp] theorem tail_put (b : Bool) (x : Cube n) : lower (put b x) = x := by
+  funext j
+  simp [lower,put]
+@[simp] theorem put_tail (x : Cube (n+1)) : put (x 0) (lower x) = x := by
+  funext j
+  cases j using Fin.cases <;> simp [put,lower]
+
+theorem vertical (x : Cube (n+1)) : flipAt x 0 = put (!(x 0)) (lower x) := by
+  funext j
+  cases j using Fin.cases
+  · rw [flipAt_self,head]
+  · simp [flipAt,put,lower]
+
+theorem horizontal (x : Cube (n+1)) (j : Fin n) :
+    flipAt x j.succ = put (x 0) (flipAt (lower x) j) := by
+  funext k
+  cases k using Fin.cases with
+  | zero => rw [flipAt_ne_coord _ (Fin.succ_ne_zero j).symm,head]
+  | succ i =>
+    have h (a : Bool) (u : Cube n) : put a u i.succ = u i := by simp [put]
+    rw [h]
+    by_cases e : i = j
+    · subst j
+      rw [flipAt_self,flipAt_self]
+      rfl
+    rw [flipAt_ne_coord _ (show i.succ ≠ j.succ from fun c => e (Fin.succ_inj.mp c)),
+        flipAt_ne_coord _ e]
+    rfl
+
+def lamina (P Q : AUSO n) (b : Bool) := if b then Q else P
+def stair (P Q : AUSO n) (x : Cube (n+1)) : Fin (n+1) → Bool :=
+  Fin.cons (!(x 0)) ((lamina P Q (x 0)).orient (lower x))
+@[simp] theorem stair_head (P Q : AUSO n) (x : Cube (n+1)) :
+    stair P Q x 0 = !(x 0) := by simp [stair]
+@[simp] theorem stair_tail (P Q : AUSO n) (x : Cube (n+1)) (j : Fin n) :
+    stair P Q x j.succ = (lamina P Q (x 0)).orient (lower x) j := by simp [stair]
+
+def stack (P Q : AUSO n) : AUSO (n+1) where
+  orient := stair P Q
+  consistent x j := by
+    cases j using Fin.cases with
+    | zero => rw [stair_head,stair_head,flipAt_self]
+    | succ j => rw [stair_tail,horizontal,head,tail_put,stair_tail,AUSO.consistent]
+  rank x := (if x 0 then 2^n else 0) + (lamina P Q (x 0)).rank (lower x)
+  rank_lt x := by
+    have h := (lamina P Q (x 0)).rank_lt (lower x)
+    rw [pow_succ]
+    split <;> omega
+  rank_mono x j hj := by
+    cases j using Fin.cases with
+    | zero =>
+      have he : x 0 = false := by simpa using hj
+      rw [vertical,he,head,tail_put]
+      simp only [Bool.not_false, Bool.false_eq_true, if_false, if_true]
+      have := (lamina P Q false).rank_lt (lower x)
+      omega
+    | succ j =>
+      rw [stair_tail] at hj
+      rw [horizontal,head,tail_put]
+      exact Nat.add_lt_add_left ((lamina P Q (x 0)).rank_mono _ _ hj) _
+  face_unique_sink p := by
+    let b := (p 0).getD true
+    let q : Fin n → Option Bool := fun j => p j.succ
+    obtain ⟨y,hy,uniq⟩ := (lamina P Q b).face_unique_sink q
+    refine ⟨put b y,⟨?_,?_⟩,?_⟩
+    · intro i t h
+      cases i using Fin.cases with
+      | zero => simp [b,h]
+      | succ j => simpa [put] using hy.1 j t h
+    · intro i h
+      cases i using Fin.cases with
+      | zero => simp [b,h]
+      | succ j => rw [stair_tail,head,tail_put]; exact hy.2 _ h
+    intro z hz
+    have e : z 0 = b := by
+      unfold b
+      cases h : p 0 with
+      | none => simpa using hz.2 _ h
+      | some t => exact hz.1 _ t h
+    have f : lower z = y := by
+      apply uniq
+      refine ⟨fun j t h => hz.1 j.succ t h, ?_⟩
+      intro j h
+      have a := hz.2 j.succ h
+      rw [stair_tail,e] at a
+      exact a
+    rw [← e,← f,put_tail]
+
+theorem above (P Q : AUSO n) (x : Cube n) :
+    outIdx (stack P Q) (put true x) = (outIdx Q x).image Fin.succ := by
+  ext j
+  cases j using Fin.cases with
+  | zero =>
+    rw [mem_outIdx_iff]
+    change stair P Q (put true x) 0 = true ↔ _
+    simp
+  | succ i =>
+    rw [mem_outIdx_iff,mem_image]
+    change stair P Q (put true x) i.succ = true ↔ _
+    simp [lamina,mem_outIdx_iff]
+
+theorem preserve (P Q : AUSO n) (x : Cube n) :
+    expSteps (stack P Q) (put true x) = expSteps Q x := by
+  have run (m : ℕ) (u : Cube n) :
+      expAux (stack P Q) m (put true u) = expAux Q m u := by
+    induction m generalizing u with
+    | zero => rfl
+    | succ m ih =>
+      simp only [expAux]
+      rw [above,card_image_of_injective _ (Fin.succ_injective _),
+        sum_image (Fin.succ_injective _).injOn]
+      simp only [horizontal,head,tail_put,ih]
+  unfold expSteps
+  rw [run]
+  exact expAux_eq_expSteps Q (by rw [pow_succ]; omega)
+
+/-- Every initial value lifts to a degree-one initial value plus one.
+All starts in the opposite facet continue to have their old values. -/
+theorem realize (Q : AUSO n) (a : Cube n) :
+    ∃ (O : AUSO (n+1)) (x : Cube (n+1)), (outIdx O x).card = 1 ∧
+      expSteps O x = 1 + expSteps Q a := by
+  let O := stack (flat a) Q
+  have h : outIdx O (put false a) = {0} := by
+    ext j
+    rw [mem_outIdx_iff,mem_singleton]
+    change stair (flat a) Q (put false a) j = true ↔ _
+    cases j using Fin.cases <;> simp [lamina,flat]
+  have hc := congrArg Finset.card h
+  rw [card_singleton] at hc
+  refine ⟨O,put false a,hc,?_⟩
+  rw [expSteps_bellman O (by omega : (outIdx O (put false a)).card ≠ 0),h,
+    card_singleton,sum_singleton,Nat.cast_one,div_one,vertical,head,tail_put]
+  exact congrArg (1 + ·) (preserve (flat a) Q a)
+
+/-- Exact equality of attainable value sets. -/
+theorem spectrum (n : ℕ) (r : ℝ) :
+    (∃ (O : AUSO (n+1)) (x : Cube (n+1)), (outIdx O x).card = 1 ∧ expSteps O x = r) ↔
+      ∃ (Q : AUSO n) (a : Cube n), 1 + expSteps Q a = r := by
+  constructor
+  · rintro ⟨O,x,h,e⟩
+    obtain ⟨Q,a,t⟩ := reduce O x h
+    exact ⟨Q,a,t.symm.trans e⟩
+  rintro ⟨Q,a,rfl⟩
+  exact realize Q a
+
+end
+end FacetWalk
+
+#print axioms FacetWalk.spectrum
+#print axioms FacetWalk.preserve
+```
+
+### Bridge21.lean
+
+```lean
+import Stack21
+import Facet21End
+
+namespace FacetWalk
+open Bio.RandomEdgeAUSO
+
+/-- Transfer the four-dimensional theorem to every degree-one five-cube start. -/
+theorem first_five (O : AUSO 5) (x : Cube 5) (h : (outIdx O x).card = 1) :
+    expSteps O x ≤ 7381/1000 := by
+  obtain ⟨Q,a,e⟩ := reduce (n := 4) O x h
+  rw [e]
+  linarith only [Facet21.four_sharp Q a]
+
+end FacetWalk
+
+#print axioms FacetWalk.first_five
 ```
