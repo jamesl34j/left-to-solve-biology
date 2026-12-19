@@ -1,5 +1,7 @@
 # Random-Edge upper bounds from overlapping suffixes
 
+**Dimension four is now proved in Lean.** [Ordering the even vertices](#dimension-four-by-ordering-the-even-vertices) gives 6381/1000, below (8/5)^4. With the proofs through dimension three and from dimension nine on, only dimensions 5 through 8 still need independent computational coverage for the (8/5)^n bound.
+
 **Current bounds.** The [terminal entropy calculation](#computer-assisted-bound-with-terminal-entropy) gives (8/5)^n for every start by a computer-assisted argument. The [Lean proof #696](https://github.com/lefttosolve-bio/left-to-solve-biology/pull/696/commits/407184858a5a6ec48b40e3ae84d0f7021e6677ca) at 4071848 gives (5/3)^n and an outdegree-dependent asymptotic bound conditional on statement #12.
 
 The [calibrated fees and terminal block](#calibrated-fees-and-a-terminal-block) section derives the terminal inequality used in the new calculation. The [Lean bridge](#a-lean-bridge-from-the-cube-to-terminal-entropy) now proves the reduction on the cube, including flow conservation, scale selection and the terminal calculation. The [degree budget and dimension nine](#degree-budget-and-dimension-nine) section proves (8/5)^n in Lean for every n >= 9. The [small-cube proof](#small-cubes-without-enumeration) handles n <= 3 in Lean. The [remaining finite checks](#remaining-finite-checks) section verifies all price tables in Lean and states a precise coverage hypothesis for n = 4 through 8. A second implementation matches the first at each depth. The [reverse order proof](#reverse-order-and-pruning) verifies existence of a single consistent order and the mathematical pruning rules in Lean. The older [two-ended search](#a-two-ended-search-and-variable-suffix-weights) gives (41/25)^n with a different finite computation.
@@ -8964,4 +8966,1519 @@ end SinkPrices
 #print axioms SinkPrices.no_search
 #print axioms SinkPrices.eight
 #print axioms SinkPrices.sharp7
+```
+
+## Dimension four by ordering the even vertices
+
+For every starting vertex in a four-dimensional AUSO, `Facet21.four_sharp` proves an upper bound of 6381/1000 on the expected number of moves. This implies (8/5)^4 = 6.5536. The bound has slack. For example, the much longer exact search in #1067 gives a maximum of 1207/216. The proof here needs no external enumeration.
+
+* Translate the sink to 0 and number the vertices in binary. Choose a coordinate permutation maximizing the topological ranks of 3 and then 5, lexicographically. This puts 3 before the other weight-two vertices in reverse order and 5 before 6, 9 and 10. The antipode 15 is free. The checker can now work through just 210 orders of the seven remaining even vertices. The proof that an order exists uses the rank of the given orientation.
+* At the next even vertex v, write k(w) for the number of even neighbors of odd vertex w already processed. If S is the set of outward neighbors of v and d is its size, then twice the sum of k over S is the sum of k over **all** neighbors of v plus d(d−1). In a square through v, a processed opposite corner contributes to the counts of both adjacent neighbors. Two outward edges force the opposite corner to be processed, and two inward edges force it to be unprocessed. A mixed pair cancels from the difference. This proves the test in `split_sum`.
+* Keep a rounded upper bound m(w) in thousandths for each odd vertex. Either its expectation is already bounded or all its processed neighbors are successors with total cost at most k(w)m(w). For each outward subset passing the square test, average the m values and add one step. To update a neighbor w that might point into v, bound v again with w excluded. The conditional bound avoids allowing the same edge in both directions. Every integer division rounds conservatively.
+* `Geom21` proves the reduction from a cube to these hypotheses. `Facet21End` proves preservation of the bounds, checks the finite tree with Lean's kernel via `decide +kernel`, then applies the result to every vertex.
+
+Rebuild this section as a separate collection of modules with Lean 4.33.1 and the matching Mathlib. Save each block under the indicated filename. With the module directory on LEAN_PATH, compile in the order shown using `lean -j2 -o Name.olean Name.lean`. The final axiom checks report only propext, Classical.choice and Quot.sound.
+
+The small Core21 module reproduces the definitions from @ChaloupeMusic's proposed statement #12 at 60baa70 and just the required lemmas from #696 at 5fafb64, including the AUSO core adapted from @DataCraftsmanAU (#441, #447). Keeping it separate avoids importing the full entropy and price calculations. Do not also import EdgeDegree or the statement in this separate build. The dimension-four argument is by @jamesl34j.
+
+### Core21.lean
+
+```lean
+import Mathlib.Data.Fintype.BigOperators
+import Mathlib.Algebra.BigOperators.Fin
+import Mathlib.Data.Real.Basic
+import Mathlib.Algebra.BigOperators.Group.Finset.Piecewise
+import Mathlib.Algebra.BigOperators.Group.Finset.Sigma
+import Mathlib.Algebra.BigOperators.Ring.Finset
+import Mathlib.Tactic.Linarith
+import Mathlib.Tactic.NormNum
+import Mathlib.Tactic.Ring
+import Mathlib.Tactic.Positivity
+import Mathlib.Tactic.IntervalCases
+import Mathlib.Data.Finset.Sort
+import Mathlib.Data.Finset.Max
+import Mathlib.Data.Fintype.Perm
+import Mathlib.Data.Fintype.Pi
+import Mathlib.Data.Fin.Tuple.Basic
+import Mathlib.Tactic.FinCases
+import Mathlib.Tactic.GCongr
+import Mathlib.Tactic.Convert
+import Mathlib.Data.Fintype.Card
+import Mathlib.Data.Finset.Card
+import Mathlib.Tactic.FieldSimp
+namespace Bio
+
+namespace RandomEdgeAUSO
+
+/-- A vertex of the `n`-cube `{0,1}^n`. -/
+abbrev Cube (n : ℕ) := Fin n → Bool
+
+/-- Flip coordinate `i` of a vertex (api: PR #91's `flipv`, renamed per PR #12). -/
+def flipAt {n : ℕ} (v : Cube n) (i : Fin n) : Cube n :=
+  Function.update v i (!(v i))
+
+/-- `v` is a sink of the face given by the partial assignment `p`
+(`none` = free, `some b` = fixed to `b`): it agrees with every fixed
+coordinate and has no out-edge at any free coordinate. -/
+def IsSinkIn {n : ℕ} (orient : Cube n → Fin n → Bool) (p : Fin n → Option Bool) (v : Cube n) : Prop :=
+  (∀ i b, p i = some b → v i = b) ∧ (∀ i, p i = none → orient v i = false)
+
+/-- An acyclic unique sink orientation of the `n`-cube, bundled:
+antisymmetry on every edge, a rank strictly increasing along out-edges and
+bounded by `2^n` (no loss of generality on the finite cube: any acyclic
+orientation admits such a rank, e.g. longest directed path ending at `v`),
+and a unique sink in every face. -/
+structure AUSO (n : ℕ) where
+  orient : Cube n → Fin n → Bool
+  consistent : ∀ v i, orient (flipAt v i) i = !(orient v i)
+  rank : Cube n → ℕ
+  rank_lt : ∀ v, rank v < 2 ^ n
+  rank_mono : ∀ v i, orient v i = true → rank v < rank (flipAt v i)
+  face_unique_sink : ∀ p : Fin n → Option Bool, ∃! v, IsSinkIn orient p v
+
+/-- Out-neighbour coordinates of `v`: the indices `i` with an out-edge
+`v → flipAt v i`. Distinct indices give distinct neighbours, so averaging
+over this finset is the uniform Random-Edge choice. -/
+def outIdx {n : ℕ} (O : AUSO n) (v : Cube n) : Finset (Fin n) :=
+  Finset.univ.filter (fun i => O.orient v i = true)
+
+/-- Fuel recursion for the expected hitting time: `0` at fuel `0` or at a
+sink (no out-neighbours), else `1 +` the average over out-neighbours. -/
+noncomputable def expAux {n : ℕ} (O : AUSO n) : ℕ → Cube n → ℝ
+  | 0, _ => 0
+  | k + 1, v =>
+      if (outIdx O v).card = 0 then 0
+      else 1 + (∑ i ∈ outIdx O v, expAux O k (flipAt v i)) / ((outIdx O v).card : ℝ)
+
+/-- Expected Random-Edge steps from `v` to the sink of `O`, with fuel `2^n`;
+adequate by `rank_lt` + `rank_mono` (see module doc). -/
+noncomputable def expSteps {n : ℕ} (O : AUSO n) (v : Cube n) : ℝ :=
+  expAux O (2 ^ n) v
+
+end RandomEdgeAUSO
+end Bio
+namespace SuffixAUSO
+
+open Bio.RandomEdgeAUSO
+
+/-! ## Section 1: AUSO Core, Bellman Recursion, Outmap Bijection, Rank, Parity -/
+
+lemma flipAt_self {n : ℕ} (v : Cube n) (i : Fin n) :
+    flipAt v i i = !(v i) := by
+  simp [flipAt]
+
+lemma flipAt_ne_coord {n : ℕ} (v : Cube n) {i j : Fin n} (h : j ≠ i) :
+    flipAt v i j = v j := by
+  simp [flipAt, h]
+
+lemma flipAt_involutive {n : ℕ} (v : Cube n) (i : Fin n) :
+    flipAt (flipAt v i) i = v := by
+  funext j
+  by_cases h : j = i
+  · subst h; simp [flipAt]
+  · simp [flipAt, h]
+
+lemma flipAt_ne {n : ℕ} (v : Cube n) (i : Fin n) :
+    flipAt v i ≠ v := by
+  intro h
+  have := congrFun h i
+  simp [flipAt] at this
+
+lemma flipAt_inj {n : ℕ} (v : Cube n) {i j : Fin n}
+    (h : flipAt v i = flipAt v j) : i = j := by
+  by_contra hne
+  have hi := congrFun h i
+  simp [flipAt, hne] at hi
+
+lemma flipAt_comm {n : ℕ} (v : Cube n) (i j : Fin n) :
+    flipAt (flipAt v i) j = flipAt (flipAt v j) i := by
+  funext k
+  by_cases h1 : k = i <;> by_cases h2 : k = j
+  · subst h1; subst h2; simp [flipAt]
+  · subst h1; simp [flipAt, h2]
+  · subst h2; simp [flipAt, h1]
+  · simp [flipAt, h1, h2]
+
+lemma mem_outIdx_iff {n : ℕ} (O : AUSO n) (v : Cube n) (i : Fin n) :
+    i ∈ outIdx O v ↔ O.orient v i = true := by
+  simp [outIdx]
+
+lemma expAux_nonneg {n : ℕ} (O : AUSO n) :
+    ∀ k v, (0 : ℝ) ≤ expAux O k v
+  | 0, _ => le_rfl
+  | k + 1, v => by
+      simp only [expAux]
+      split_ifs
+      · exact le_rfl
+      · have hsum : (0 : ℝ) ≤ ∑ i ∈ outIdx O v, expAux O k (flipAt v i) :=
+          Finset.sum_nonneg (fun i _ => expAux_nonneg O k (flipAt v i))
+        positivity
+
+lemma expAux_stable_aux {n : ℕ} (O : AUSO n) :
+    ∀ m k v, 2 ^ n - 1 - O.rank v ≤ m → m ≤ k →
+      expAux O k v = expAux O m v
+  | 0, k, v, hm, _ => by
+      have hcard : (outIdx O v).card = 0 := by
+        rw [Finset.card_eq_zero, Finset.eq_empty_iff_forall_notMem]
+        intro i hi
+        have hlt := O.rank_mono v i ((mem_outIdx_iff O v i).mp hi)
+        have hlt2 := O.rank_lt (flipAt v i)
+        omega
+      cases k with
+      | zero => rfl
+      | succ k' => simp [expAux, hcard]
+  | m + 1, k, v, hm, hmk => by
+      obtain ⟨k', rfl⟩ : ∃ k', k = k' + 1 := ⟨k - 1, by omega⟩
+      simp only [expAux]
+      split_ifs with h0
+      · rfl
+      · congr 1
+        congr 1
+        apply Finset.sum_congr rfl
+        intro i hi
+        have hlt := O.rank_mono v i ((mem_outIdx_iff O v i).mp hi)
+        have hlt2 := O.rank_lt (flipAt v i)
+        exact expAux_stable_aux O m k' (flipAt v i) (by omega) (by omega)
+
+lemma expAux_eq_expSteps {n : ℕ} (O : AUSO n) {k : ℕ} {v : Cube n}
+    (hk : 2 ^ n - 1 - O.rank v ≤ k) :
+    expAux O k v = expSteps O v := by
+  unfold expSteps
+  have h1 : 2 ^ n - 1 - O.rank v ≤ 2 ^ n := (Nat.sub_le _ _).trans (Nat.sub_le _ _)
+  have hle : k ≤ 2 ^ n ∨ 2 ^ n ≤ k := le_total k (2 ^ n)
+  rcases hle with h | h
+  · exact (expAux_stable_aux O k (2 ^ n) v hk h).symm
+  · exact expAux_stable_aux O (2 ^ n) k v h1 h
+
+lemma expSteps_nonneg {n : ℕ} (O : AUSO n) (v : Cube n) :
+    (0 : ℝ) ≤ expSteps O v :=
+  expAux_nonneg O (2 ^ n) v
+
+lemma expSteps_eq_zero_of_card_zero {n : ℕ} (O : AUSO n) {v : Cube n}
+    (h0 : (outIdx O v).card = 0) :
+    expSteps O v = 0 := by
+  unfold expSteps
+  have hpos : 0 < 2 ^ n := by positivity
+  obtain ⟨m, hm⟩ : ∃ m, 2 ^ n = m + 1 := ⟨2 ^ n - 1, by omega⟩
+  rw [hm, expAux, if_pos h0]
+
+lemma expSteps_bellman {n : ℕ} (O : AUSO n) {v : Cube n}
+    (hne : (outIdx O v).card ≠ 0) :
+    expSteps O v =
+      1 + (∑ i ∈ outIdx O v, expSteps O (flipAt v i)) / ((outIdx O v).card : ℝ) := by
+  have hpos : 0 < 2 ^ n := by positivity
+  obtain ⟨m, hm⟩ : ∃ m, 2 ^ n = m + 1 := ⟨2 ^ n - 1, by omega⟩
+  change expAux O (2 ^ n) v = _
+  rw [hm, expAux, if_neg hne]
+  congr 1
+  congr 1
+  apply Finset.sum_congr rfl
+  intro i hi
+  have hlt := O.rank_mono v i ((mem_outIdx_iff O v i).mp hi)
+  have hlt2 := O.rank_lt (flipAt v i)
+  have hlt3 := O.rank_lt v
+  exact expAux_eq_expSteps O (k := m) (v := flipAt v i) (by omega)
+
+lemma expSteps_le_rank_gap {n : ℕ} (O : AUSO n) :
+    ∀ m v, 2 ^ n - 1 - O.rank v ≤ m → expSteps O v ≤ (m : ℝ)
+  | 0, v, hm => by
+      have h0 : (outIdx O v).card = 0 := by
+        rw [Finset.card_eq_zero, Finset.eq_empty_iff_forall_notMem]
+        intro i hi
+        have hlt := O.rank_mono v i ((mem_outIdx_iff O v i).mp hi)
+        have hlt2 := O.rank_lt (flipAt v i)
+        omega
+      rw [expSteps_eq_zero_of_card_zero O h0]
+      simp
+  | m + 1, v, hm => by
+      by_cases h0 : (outIdx O v).card = 0
+      · rw [expSteps_eq_zero_of_card_zero O h0]
+        positivity
+      · rw [expSteps_bellman O h0]
+        have hpos : (0 : ℝ) < ((outIdx O v).card : ℝ) := Nat.cast_pos.mpr (Nat.pos_of_ne_zero h0)
+        have hsum : ∑ i ∈ outIdx O v, expSteps O (flipAt v i) ≤
+            ∑ _i ∈ outIdx O v, (m : ℝ) := by
+          apply Finset.sum_le_sum
+          intro i hi
+          have hlt := O.rank_mono v i ((mem_outIdx_iff O v i).mp hi)
+          have hlt2 := O.rank_lt (flipAt v i)
+          exact expSteps_le_rank_gap O m (flipAt v i) (by omega)
+        rw [Finset.sum_const, nsmul_eq_mul] at hsum
+        have hdiv : (∑ i ∈ outIdx O v, expSteps O (flipAt v i)) / ((outIdx O v).card : ℝ) ≤ m := by
+          rw [div_le_iff₀ hpos]
+          linarith
+        push_cast
+        linarith
+
+lemma expSteps_le_pow_sub_one {n : ℕ} (O : AUSO n) (v : Cube n) :
+    expSteps O v ≤ (2 ^ n - 1 : ℕ) :=
+  expSteps_le_rank_gap O (2 ^ n - 1) v (by omega)
+
+/-! ### Global sink and Szabó–Welzl partial reversal / outmap bijection -/
+
+def IsUSO {n : ℕ} (orient : Cube n → Fin n → Bool) : Prop :=
+  (∀ v i, orient (flipAt v i) i = !(orient v i)) ∧
+  (∀ p : Fin n → Option Bool, ∃! v, IsSinkIn orient p v)
+
+lemma uso_of_auso {n : ℕ} (O : AUSO n) : IsUSO O.orient :=
+  ⟨O.consistent, O.face_unique_sink⟩
+
+def reverseCoord {n : ℕ} (orient : Cube n → Fin n → Bool) (j : Fin n) :
+    Cube n → Fin n → Bool :=
+  fun v i => if i = j then !(orient v i) else orient v i
+
+lemma isUSO_reverseCoord {n : ℕ} {orient : Cube n → Fin n → Bool}
+    (hU : IsUSO orient) (j : Fin n) : IsUSO (reverseCoord orient j) := by
+  refine ⟨?_, ?_⟩
+  · intro v i
+    simp only [reverseCoord]
+    split_ifs with h
+    · rw [hU.1 v i]
+    · exact hU.1 v i
+  · intro p
+    cases hpj : p j with
+    | some b =>
+      obtain ⟨v, hv, huniq⟩ := hU.2 p
+      refine ⟨v, ?_, ?_⟩
+      · refine ⟨hv.1, fun i hi => ?_⟩
+        have hne : i ≠ j := by intro heq; subst heq; rw [hpj] at hi; cases hi
+        simp [reverseCoord, hne, hv.2 i hi]
+      · intro w hw
+        apply huniq w
+        refine ⟨hw.1, fun i hi => ?_⟩
+        have hne : i ≠ j := by intro heq; subst heq; rw [hpj] at hi; cases hi
+        have := hw.2 i hi
+        simp [reverseCoord, hne] at this
+        exact this
+    | none =>
+      let p0 : Fin n → Option Bool := Function.update p j (some false)
+      let p1 : Fin n → Option Bool := Function.update p j (some true)
+      obtain ⟨s0, hs0, hu0⟩ := hU.2 p0
+      obtain ⟨s1, hs1, hu1⟩ := hU.2 p1
+      obtain ⟨s, hs, hus⟩ := hU.2 p
+      have hs0_j : s0 j = false := hs0.1 j false (by simp [p0])
+      have hs1_j : s1 j = true := hs1.1 j true (by simp [p1])
+      have hs0_ne_s1 : s0 ≠ s1 := by
+        intro h; have := congrFun h j; rw [hs0_j, hs1_j] at this; cases this
+      have sub_sink : ∀ w, IsSinkIn (reverseCoord orient j) p w ↔
+          (w = s0 ∨ w = s1) ∧ orient w j = true := by
+        intro w
+        constructor
+        · intro hw
+          have hw_sub : w = s0 ∨ w = s1 := by
+            cases hwb : w j
+            · left
+              apply hu0 w
+              refine ⟨fun i b hib => ?_, fun i hi => ?_⟩
+              · by_cases hij : i = j
+                · subst hij; simp [p0] at hib; subst hib; exact hwb
+                · simp [p0, hij] at hib; exact hw.1 i b hib
+              · have hij : i ≠ j := by intro h; subst h; simp [p0] at hi
+                simp [p0, hij] at hi
+                have := hw.2 i hi
+                simp [reverseCoord, hij] at this
+                exact this
+            · right
+              apply hu1 w
+              refine ⟨fun i b hib => ?_, fun i hi => ?_⟩
+              · by_cases hij : i = j
+                · subst hij; simp [p1] at hib; subst hib; exact hwb
+                · simp [p1, hij] at hib; exact hw.1 i b hib
+              · have hij : i ≠ j := by intro h; subst h; simp [p1] at hi
+                simp [p1, hij] at hi
+                have := hw.2 i hi
+                simp [reverseCoord, hij] at this
+                exact this
+          have hwj := hw.2 j hpj
+          simp [reverseCoord] at hwj
+          exact ⟨hw_sub, hwj⟩
+        · rintro ⟨rfl | rfl, htrue⟩
+          · refine ⟨fun i b hib => ?_, fun i hi => ?_⟩
+            · have hij : i ≠ j := by intro h; subst h; rw [hpj] at hib; cases hib
+              exact hs0.1 i b (by simp [p0, hij, hib])
+            · by_cases hij : i = j
+              · subst hij; simp [reverseCoord, htrue]
+              · simp [reverseCoord, hij, hs0.2 i (by simp [p0, hij, hi])]
+          · refine ⟨fun i b hib => ?_, fun i hi => ?_⟩
+            · have hij : i ≠ j := by intro h; subst h; rw [hpj] at hib; cases hib
+              exact hs1.1 i b (by simp [p1, hij, hib])
+            · by_cases hij : i = j
+              · subst hij; simp [reverseCoord, htrue]
+              · simp [reverseCoord, hij, hs1.2 i (by simp [p1, hij, hi])]
+      -- Show exactly one of s0, s1 has orient _ j = true
+      have hs_eq : s = s0 ∨ s = s1 := by
+        cases hsb : s j
+        · left
+          apply hu0 s
+          refine ⟨fun i b hib => ?_, fun i hi => ?_⟩
+          · by_cases hij : i = j
+            · subst hij; simp [p0] at hib; subst hib; exact hsb
+            · simp [p0, hij] at hib; exact hs.1 i b hib
+          · have hij : i ≠ j := by intro h; subst h; simp [p0] at hi
+            simp [p0, hij] at hi; exact hs.2 i hi
+        · right
+          apply hu1 s
+          refine ⟨fun i b hib => ?_, fun i hi => ?_⟩
+          · by_cases hij : i = j
+            · subst hij; simp [p1] at hib; subst hib; exact hsb
+            · simp [p1, hij] at hib; exact hs.1 i b hib
+          · have hij : i ≠ j := by intro h; subst h; simp [p1] at hi
+            simp [p1, hij] at hi; exact hs.2 i hi
+      have s0_or_s1_sink : ∀ w, (w = s0 ∨ w = s1) → orient w j = false → w = s := by
+        intro w hw hfalse
+        apply hus w
+        rcases hw with rfl | rfl
+        · refine ⟨fun i b hib => ?_, fun i hi => ?_⟩
+          · have hij : i ≠ j := by intro h; subst h; rw [hpj] at hib; cases hib
+            exact hs0.1 i b (by simp [p0, hij, hib])
+          · by_cases hij : i = j
+            · subst hij; exact hfalse
+            · exact hs0.2 i (by simp [p0, hij, hi])
+        · refine ⟨fun i b hib => ?_, fun i hi => ?_⟩
+          · have hij : i ≠ j := by intro h; subst h; rw [hpj] at hib; cases hib
+            exact hs1.1 i b (by simp [p1, hij, hib])
+          · by_cases hij : i = j
+            · subst hij; exact hfalse
+            · exact hs1.2 i (by simp [p1, hij, hi])
+      rcases hs_eq with hss0 | hss1
+      · -- s = s0, so orient s0 j = false, and orient s1 j must be true
+        have h0f : orient s0 j = false := hss0 ▸ hs.2 j hpj
+        have h1t : orient s1 j = true := by
+          cases h1 : orient s1 j with
+          | true => rfl
+          | false =>
+            have h1s := s0_or_s1_sink s1 (Or.inr rfl) h1
+            exact absurd (h1s.trans hss0).symm hs0_ne_s1
+        refine ⟨s1, (sub_sink s1).mpr ⟨Or.inr rfl, h1t⟩, fun w hw => ?_⟩
+        obtain ⟨rfl | rfl, hwt⟩ := (sub_sink w).mp hw
+        · rw [h0f] at hwt; cases hwt
+        · rfl
+      · -- s = s1, so orient s1 j = false, and orient s0 j must be true
+        have h1f : orient s1 j = false := hss1 ▸ hs.2 j hpj
+        have h0t : orient s0 j = true := by
+          cases h0 : orient s0 j with
+          | true => rfl
+          | false =>
+            have h0s := s0_or_s1_sink s0 (Or.inl rfl) h0
+            exact absurd (h0s.trans hss1) hs0_ne_s1
+        refine ⟨s0, (sub_sink s0).mpr ⟨Or.inl rfl, h0t⟩, fun w hw => ?_⟩
+        obtain ⟨rfl | rfl, hwt⟩ := (sub_sink w).mp hw
+        · rfl
+        · rw [h1f] at hwt; cases hwt
+
+def reverseSet {n : ℕ} (orient : Cube n → Fin n → Bool) (S : Finset (Fin n)) :
+    Cube n → Fin n → Bool :=
+  fun v i => if i ∈ S then !(orient v i) else orient v i
+
+lemma isUSO_reverseSet {n : ℕ} {orient : Cube n → Fin n → Bool}
+    (hU : IsUSO orient) (S : Finset (Fin n)) : IsUSO (reverseSet orient S) := by
+  classical
+  induction S using Finset.induction_on with
+  | empty =>
+    convert hU using 1
+    funext v i; simp [reverseSet]
+  | insert j S hj ih =>
+    have hstep := isUSO_reverseCoord ih j
+    convert hstep using 1
+    funext v i
+    by_cases hij : i = j
+    · subst hij; simp [reverseSet, reverseCoord, hj]
+    · simp [reverseSet, reverseCoord, hij]
+
+lemma outIdx_bijective {n : ℕ} (O : AUSO n) :
+    Function.Bijective (outIdx O) := by
+  classical
+  have huniq : ∀ S : Finset (Fin n), ∃! v : Cube n, outIdx O v = S := by
+    intro S
+    obtain ⟨v, hv, hu⟩ := (isUSO_reverseSet (uso_of_auso O) S).2 (fun _ => none)
+    have hiff : ∀ w, IsSinkIn (reverseSet O.orient S) (fun _ => none) w ↔ outIdx O w = S := by
+      intro w
+      constructor
+      · intro hw
+        ext i
+        rw [mem_outIdx_iff]
+        have hi := hw.2 i rfl
+        simp only [reverseSet] at hi
+        by_cases h : i ∈ S
+        · simp [h] at hi
+          exact ⟨fun _ => h, fun _ => hi⟩
+        · simp [h] at hi
+          exact ⟨fun ht => (by rw [hi] at ht; cases ht), fun h' => absurd h' h⟩
+      · intro heq
+        refine ⟨fun i b h => (by cases h), fun i _ => ?_⟩
+        simp only [reverseSet]
+        by_cases h : i ∈ S
+        · have ht : O.orient w i = true := (mem_outIdx_iff O w i).mp (heq.symm ▸ h)
+          simp [h, ht]
+        · have hf : O.orient w i = false := by
+            cases ho : O.orient w i with
+            | false => rfl
+            | true => exact absurd (heq ▸ (mem_outIdx_iff O w i).mpr ho) h
+          simp [h, hf]
+    exact ⟨v, (hiff v).mp hv, fun w hw => hu w ((hiff w).mpr hw)⟩
+  refine ⟨?_, ?_⟩
+  · intro u v huv
+    obtain ⟨w, _, hu⟩ := huniq (outIdx O v)
+    exact (hu u huv).trans (hu v rfl).symm
+  · intro S
+    obtain ⟨v, hv, _⟩ := huniq S
+    exact ⟨v, hv⟩
+
+noncomputable def globalSink {n : ℕ} (O : AUSO n) : Cube n :=
+  Classical.choose ((outIdx_bijective O).2 ∅)
+
+lemma outIdx_globalSink {n : ℕ} (O : AUSO n) :
+    outIdx O (globalSink O) = ∅ :=
+  Classical.choose_spec ((outIdx_bijective O).2 ∅)
+
+lemma outIdx_eq_empty_iff {n : ℕ} (O : AUSO n) (v : Cube n) :
+    outIdx O v = ∅ ↔ v = globalSink O := by
+  constructor
+  · intro h
+    exact (outIdx_bijective O).1 (h.trans (outIdx_globalSink O).symm)
+  · rintro rfl; exact outIdx_globalSink O
+
+lemma card_outIdx_eq_zero_iff {n : ℕ} (O : AUSO n) (v : Cube n) :
+    (outIdx O v).card = 0 ↔ v = globalSink O := by
+  rw [Finset.card_eq_zero, outIdx_eq_empty_iff]
+
+/-! ### Hypercube parity and bijective topological rank -/
+
+lemma card_cube (n : ℕ) : Fintype.card (Cube n) = 2 ^ n := by
+  simp [Cube]
+
+/-- A bijective topological ordering `topoEquiv O : Fin (2 ^ n) ≃ Cube n`
+sorted by increasing `O.rank`. -/
+noncomputable def topoEquiv {n : ℕ} (O : AUSO n) : Fin (2 ^ n) ≃ Cube n := by
+  classical
+  let e0 : Cube n ≃ Fin (2 ^ n) := Fintype.equivFinOfCardEq (card_cube n)
+  let key : Cube n → ℕ := fun v => O.rank v * 2 ^ n + (e0 v).val
+  have hkey_inj : Function.Injective key := by
+    intro u v huv
+    have hmod : (e0 u).val = (e0 v).val := by
+      have := congrArg (· % 2 ^ n) huv
+      simp only [key, Nat.mul_add_mod_self_right] at this
+      rwa [Nat.mod_eq_of_lt (e0 u).isLt, Nat.mod_eq_of_lt (e0 v).isLt] at this
+    exact e0.injective (Fin.ext hmod)
+  let S : Finset ℕ := Finset.univ.image key
+  have hScard : S.card = 2 ^ n := by
+    rw [Finset.card_image_of_injective _ hkey_inj, Finset.card_univ, card_cube]
+  let iso := S.orderIsoOfFin hScard
+  refine Equiv.ofBijective (fun k : Fin (2 ^ n) =>
+    Classical.choose (Finset.mem_image.mp (iso k).2)) ?_
+  have hspec : ∀ k, key (Classical.choose (Finset.mem_image.mp (iso k).2)) = (iso k).1 :=
+    fun k => (Classical.choose_spec (Finset.mem_image.mp (iso k).2)).2
+  constructor
+  · intro a b hab
+    dsimp only at hab
+    have h1 : (iso a).1 = (iso b).1 := by rw [← hspec a, ← hspec b, hab]
+    exact iso.injective (Subtype.ext h1)
+  · intro v
+    have hvS : key v ∈ S := Finset.mem_image_of_mem key (Finset.mem_univ v)
+    refine ⟨iso.symm ⟨key v, hvS⟩, ?_⟩
+    apply hkey_inj
+    rw [hspec]
+    simp
+
+noncomputable def topoRank {n : ℕ} (O : AUSO n) (v : Cube n) : Fin (2 ^ n) :=
+  (topoEquiv O).symm v
+
+lemma topoRank_lt_of_orient {n : ℕ} (O : AUSO n) {v : Cube n} {i : Fin n}
+    (h : O.orient v i = true) :
+    (topoRank O v : ℕ) < (topoRank O (flipAt v i) : ℕ) := by
+  classical
+  -- Unpack the key monotonicity of topoEquiv
+  let e0 : Cube n ≃ Fin (2 ^ n) := Fintype.equivFinOfCardEq (card_cube n)
+  let key : Cube n → ℕ := fun u => O.rank u * 2 ^ n + (e0 u).val
+  have hkey_inj : Function.Injective key := by
+    intro u w huw
+    have hmod : (e0 u).val = (e0 w).val := by
+      have := congrArg (· % 2 ^ n) huw
+      simp only [key, Nat.mul_add_mod_self_right] at this
+      rwa [Nat.mod_eq_of_lt (e0 u).isLt, Nat.mod_eq_of_lt (e0 w).isLt] at this
+    exact e0.injective (Fin.ext hmod)
+  let S : Finset ℕ := Finset.univ.image key
+  have hScard : S.card = 2 ^ n := by
+    rw [Finset.card_image_of_injective _ hkey_inj, Finset.card_univ, card_cube]
+  let iso := S.orderIsoOfFin hScard
+  have hkey_eq : ∀ k : Fin (2 ^ n), key (topoEquiv O k) = (iso k).1 := by
+    intro k
+    exact (Classical.choose_spec (Finset.mem_image.mp (iso k).2)).2
+  have hlt_key : key v < key (flipAt v i) := by
+    have hr := O.rank_mono v i h
+    have h1 := (e0 v).isLt
+    have h2 := (e0 (flipAt v i)).isLt
+    dsimp only [key]
+    have hmul : O.rank v * 2 ^ n + 2 ^ n ≤ O.rank (flipAt v i) * 2 ^ n := by
+      have := Nat.mul_le_mul_right (2 ^ n) hr
+      rwa [Nat.succ_mul] at this
+    omega
+  have h1 : (iso (topoRank O v)).1 < (iso (topoRank O (flipAt v i))).1 := by
+    rw [← hkey_eq, ← hkey_eq]
+    simp only [topoRank, Equiv.apply_symm_apply]
+    exact hlt_key
+  exact Fin.lt_def.mp ((iso.lt_iff_lt).mp (Subtype.mk_lt_mk.mpr h1))
+
+lemma topoRank_globalSink {n : ℕ} (O : AUSO n) :
+    (topoRank O (globalSink O) : ℕ) = 2 ^ n - 1 := by
+  -- Every vertex v != globalSink has an out-neighbor of strictly larger topoRank,
+  -- so the vertex of maximum topoRank must be globalSink.
+  have hpos : 0 < 2 ^ n := by positivity
+  let vmax := topoEquiv O ⟨2 ^ n - 1, by omega⟩
+  have hvmax_rank : (topoRank O vmax : ℕ) = 2 ^ n - 1 := by
+    simp [topoRank, vmax]
+  have hvmax_sink : vmax = globalSink O := by
+    rw [← card_outIdx_eq_zero_iff, Finset.card_eq_zero, Finset.eq_empty_iff_forall_notMem]
+    intro i hi
+    have hlt := topoRank_lt_of_orient O ((mem_outIdx_iff O vmax i).mp hi)
+    have hbound := (topoRank O (flipAt vmax i)).isLt
+    omega
+  rw [← hvmax_sink, hvmax_rank]
+
+
+noncomputable section
+def idx {n : ℕ} (O : AUSO n) (v : Cube n) := (topoRank O v).val+1
+
+theorem idx_inj {n : ℕ} (O : AUSO n) : Function.Injective (idx O) := by
+  intro u v h
+  apply (topoEquiv O).symm.injective
+  exact Fin.ext (Nat.succ.inj h)
+
+theorem idx_last {n : ℕ} (O : AUSO n) : idx O (globalSink O) = 2^n := by
+  unfold idx
+  rw [topoRank_globalSink]
+  have : 0 < 2^n := by positivity
+  omega
+
+end
+end SuffixAUSO
+namespace SiblingWalk
+open Finset Bio.RandomEdgeAUSO SuffixAUSO
+theorem separate {n : ℕ} (O : AUSO n) (v w : Cube n) (S : Finset (Fin n))
+    (hfix : ∀ i ∉ S, w i = v i) (hori : ∀ i ∈ S, O.orient w i = O.orient v i) :
+    w = v := by
+  let p : Fin n → Option Bool := fun i => if i ∈ S then none else some (v i)
+  obtain ⟨u,_,uniq⟩ := (isUSO_reverseSet (uso_of_auso O) (outIdx O v)).2 p
+  have claim (a : Cube n) (ha : ∀ i ∉ S, a i = v i)
+      (ho : ∀ i ∈ S, O.orient a i = O.orient v i) : a = u := by
+    apply uniq
+    constructor
+    · intro i b hb
+      by_cases hi : i ∈ S
+      · simp [p,hi] at hb
+      simp [p,hi] at hb
+      exact (ha i hi).trans hb
+    intro i hi
+    have he : i ∈ S := by simpa [p] using hi
+    simp only [reverseSet,mem_outIdx_iff,ho i he]
+    cases O.orient v i <;> simp
+  exact (claim w hfix hori).trans (claim v (fun _ _ => rfl) (fun _ _ => rfl)).symm
+
+theorem back {n : ℕ} (O : AUSO n) {v : Cube n} {i : Fin n} (hi : O.orient v i = false) :
+    (topoRank O (flipAt v i)).val < (topoRank O v).val := by
+  have h := topoRank_lt_of_orient O (show O.orient (flipAt v i) i = true by
+    rw [O.consistent,hi]; rfl)
+  rwa [flipAt_involutive] at h
+
+end SiblingWalk
+namespace OrderFilter
+open Finset Bio.RandomEdgeAUSO SuffixAUSO SiblingWalk
+noncomputable section
+
+/-- A vertex pointing outward along a whole face precedes every
+vertex of that face. A vertex pointing inward comes after them. -/
+theorem extreme {n : ℕ} (O : AUSO n) (v w : Cube n) (S : Finset (Fin n))
+    (hfix : ∀ i ∉ S, w i = v i) (b : Bool) (hb : ∀ i ∈ S, O.orient v i = b) :
+    if b then idx O v ≤ idx O w else idx O w ≤ idx O v := by
+  classical
+  let T := univ.filter fun y : Cube n => ∀ i ∉ S, y i = v i
+  have hw : w ∈ T := mem_filter.mpr ⟨Finset.mem_univ _, hfix⟩
+  have stays (u : Cube n) (hu : u ∈ T) (j : Fin n) (hj : j ∈ S) : flipAt u j ∈ T := by
+    refine mem_filter.mpr ⟨Finset.mem_univ _,fun i hi => ?_⟩
+    rw [flipAt_ne_coord _ (show i ≠ j by rintro rfl; contradiction)]
+    exact (mem_filter.mp hu).2 i hi
+  cases b
+  · obtain ⟨u,hu,he⟩ := exists_max_image T (idx O) ⟨w,hw⟩
+    have e : u = v := by
+      apply separate O v u S (mem_filter.mp hu).2
+      intro i hi
+      rw [hb i hi]
+      apply Bool.eq_false_iff.mpr
+      intro h
+      exact (not_lt_of_ge (he _ (stays u hu i hi)))
+        (Nat.succ_lt_succ (topoRank_lt_of_orient O h))
+    subst u
+    exact he w hw
+  obtain ⟨u,hu,he⟩ := exists_min_image T (idx O) ⟨w,hw⟩
+  have e : u = v := by
+    apply separate O v u S (mem_filter.mp hu).2
+    intro i hi
+    rw [hb i hi]
+    by_contra h
+    exact (not_lt_of_ge (he _ (stays u hu i hi)))
+      (Nat.succ_lt_succ (back O (Bool.eq_false_iff.mpr h)))
+  subst u
+  exact he w hw
+
+end
+end OrderFilter
+```
+
+### Facet21Base.lean
+
+```lean
+import Mathlib.Data.Real.Basic
+import Mathlib.Algebra.BigOperators.Group.Finset.Piecewise
+import Mathlib.Algebra.BigOperators.Group.Finset.Sigma
+import Mathlib.Algebra.BigOperators.Ring.Finset
+import Mathlib.Tactic.Linarith
+import Mathlib.Tactic.NormNum
+import Mathlib.Tactic.Ring
+import Mathlib.Tactic.Positivity
+import Mathlib.Tactic.IntervalCases
+
+namespace Facet21
+noncomputable section
+structure Pt where
+  r : ℕ
+  e : ℝ
+
+def nbr (v : ℕ) := [v ^^^ 1, v ^^^ 2, v ^^^ 4, v ^^^ 8]
+def ev := [0,3,5,6,9,10,12,15]
+def od := [1,2,4,7,8,11,13,14]
+def dest (x : ℕ → Pt) (v : ℕ) := (nbr v).filter fun w => decide ((x v).r < (x w).r)
+def cost (x : ℕ → Pt) (s : List ℕ) := (s.map fun w => 1 + (x w).e).sum
+
+structure Basic (x : ℕ → Pt) : Prop where
+  inj : ∀ v < 16, ∀ w < 16, (x v).r = (x w).r → v = w
+  stop : (x 0).e = 0
+  live : ∀ v < 16, v ≠ 0 → dest x v ≠ []
+  bell : ∀ v < 16, ((dest x v).length : ℝ) * (x v).e = cost x (dest x v)
+  rect : ∀ v ∈ ev, ∀ a ∈ nbr v, ∀ b ∈ nbr v, a ≠ b →
+    (a ∈ dest x v → b ∈ dest x v → (x v).r < (x (v ^^^ a ^^^ b)).r) ∧
+    (a ∉ dest x v → b ∉ dest x v → (x (v ^^^ a ^^^ b)).r < (x v).r)
+  high : ∀ v ∈ [3,5,6,9,10,12,15], (x v).r < (x 0).r
+  mid : ∀ v ∈ [5,6,9,10,12], (x v).r < (x 3).r
+  low : ∀ v ∈ [6,9,10], (x v).r < (x 5).r
+
+end
+end Facet21
+```
+
+### Facet21Sum.lean
+
+```lean
+import Facet21Base
+
+/- Count the processed diagonals of squares twice. At a vertex v, every
+square with two outward edges contributes one extra count to the outward
+side. Squares with two inward edges contribute none. -/
+namespace Facet21
+open Finset
+
+private theorem nb_facts : ∀ v ∈ ev, (nbr v).Nodup ∧
+    ∀ a ∈ nbr v, (nbr a).Nodup ∧
+      (nbr a).toFinset = (nbr v).toFinset.image (fun b => v ^^^ a ^^^ b) ∧
+      ∀ b ∈ nbr v, v ^^^ a ^^^ b = v ^^^ b ^^^ a ∧ (a = b → v ^^^ a ^^^ b = v) := by
+  decide +kernel
+
+private theorem count_sum (l : List ℕ) (hl : l.Nodup) (p : ℕ → Bool) :
+    (l.filter p).length = ∑ i ∈ l.toFinset, if p i then 1 else 0 := by
+  rw [List.sum_toFinset _ hl]
+  clear hl
+  induction l with
+  | nil => simp
+  | cons a l ih => cases h : p a <;> simp [h, ih, Nat.add_comm]
+
+theorem split_sum {x : ℕ → Pt} (hx : Basic x) {v : ℕ} (hv : v ∈ ev) {k : ℕ → ℕ}
+    (hk : ∀ w ∈ nbr v, k w = ((nbr w).filter fun u => decide ((x v).r < (x u).r)).length) :
+    2 * ((dest x v).map k).sum = ((nbr v).map k).sum +
+      (dest x v).length * ((dest x v).length - 1) := by
+  let T := (nbr v).toFinset
+  let D := (dest x v).toFinset
+  let C (a b : ℕ) : ℕ := if (x v).r < (x (v ^^^ a ^^^ b)).r then 1 else 0
+  let J (a : ℕ) : ℕ := if a ∈ D then 1 else 0
+  obtain ⟨nt,n⟩ := nb_facts v hv
+  have nd : (dest x v).Nodup := nt.filter _
+  have sub : D ⊆ T := fun _ ha =>
+    List.mem_toFinset.mpr (List.mem_filter.mp (List.mem_toFinset.mp ha)).1
+  have row (a : ℕ) (ha : a ∈ T) : k a = ∑ b ∈ T, C a b := by
+    have ha' := List.mem_toFinset.mp ha
+    rw [hk a ha',count_sum _ (n a ha').1,(n a ha').2.1,sum_image]
+    · simp [T,C]
+    intro b _ c _ h
+    have e := congrArg (fun z => (v ^^^ a) ^^^ z) h
+    simpa [← Nat.xor_assoc] using e
+  have pair (a : ℕ) (ha : a ∈ T) (b : ℕ) (hb : b ∈ T) :
+      J a * C a b + J b * C b a + (if a = b then J a else 0) =
+        C a b + J a * J b := by
+    have ha' := List.mem_toFinset.mp ha
+    have hb' := List.mem_toFinset.mp hb
+    obtain ⟨symm,diag⟩ := (n a ha').2.2 b hb'
+    unfold C J D
+    rw [← symm]
+    simp only [List.mem_toFinset]
+    by_cases he : a = b
+    · subst b
+      rw [diag rfl]
+      by_cases e : a ∈ dest x v <;> simp [e]
+    obtain ⟨hin,hout⟩ := hx.rect v hv a ha' b hb' he
+    by_cases a' : a ∈ dest x v <;> by_cases b' : b ∈ dest x v
+    · simp [he, a', b', hin a' b']
+    · simp [he, a', b']
+    · simp [he, a', b']
+    · simp [he, a', b', (hout a' b').not_gt]
+  have j : ∑ a ∈ T, J a = D.card := by
+    simp only [J,← sum_filter,filter_mem_eq_inter,inter_eq_right.mpr sub,sum_const,
+      smul_eq_mul,mul_one]
+  have t : (∑ a ∈ T, ∑ b ∈ T, C a b) = ∑ a ∈ T, k a :=
+    (sum_congr rfl row).symm
+  have d : (∑ a ∈ T, ∑ b ∈ T, J a * C a b) = ∑ a ∈ D, k a := by
+    simp only [← mul_sum]
+    rw [sum_congr (s₂ := T) (g := fun a => J a * k a) rfl
+      (fun a ha => congrArg (J a * ·) (row a ha).symm)]
+    simp [J, inter_eq_right.mpr sub]
+  have e := sum_congr (s₁ := T) rfl (fun a ha =>
+    sum_congr (s₁ := T) rfl (fun b hb => pair a ha b hb))
+  simp only [sum_add_distrib,sum_ite_eq] at e
+  rw [sum_comm (f := fun a b => J b * C b a),d,t] at e
+  have diag : (∑ a ∈ T, if a ∈ T then J a else 0) = D.card :=
+    (sum_congr rfl (fun a ha => if_pos ha)).trans j
+  rw [diag] at e
+  have jj : (∑ a ∈ T, ∑ b ∈ T, J a * J b) = D.card * D.card := by
+    simp only [← mul_sum, ← sum_mul, j]
+  rw [jj] at e
+  rw [← List.sum_toFinset _ nd,← List.sum_toFinset _ nt,← List.toFinset_card_of_nodup nd]
+  change 2 * ∑ a ∈ D, k a = (∑ a ∈ T, k a) + D.card * (D.card - 1)
+  rw [Nat.mul_sub, mul_one]
+  have : D.card ≤ D.card * D.card := Nat.le_mul_self _
+  omega
+
+#print axioms split_sum
+end Facet21
+```
+
+### Geom21.lean
+
+```lean
+import Core21
+import Facet21Base
+import Mathlib.Algebra.BigOperators.Fin
+import Mathlib.Data.Fintype.Perm
+import Mathlib.Data.List.Nodup
+import Mathlib.Tactic.FinCases
+
+namespace Facet21
+open Finset Bio.RandomEdgeAUSO SuffixAUSO
+noncomputable section
+
+namespace Geometry
+
+abbrev Perm := Equiv.Perm (Fin 4)
+
+variable (O : AUSO 4) (p : Perm)
+
+/-- Relabel the sink as zero and assign bit i to the ambient direction p i. -/
+def vertex (v : ℕ) : Cube 4 := fun j =>
+  if v.testBit (p.symm j).val then !(globalSink O j) else globalSink O j
+
+def points (v : ℕ) : Pt := ⟨idx O (vertex O p v),expSteps O (vertex O p v)⟩
+
+theorem vertex_zero : vertex O p 0 = globalSink O := by
+  funext j
+  simp [vertex]
+
+theorem vertex_inj {v w : ℕ} (hv : v < 16) (hw : w < 16)
+    (h : vertex O p v = vertex O p w) : v = w := by
+  apply Nat.eq_of_testBit_eq
+  intro i
+  by_cases hi : i < 4
+  · have e := congrFun h (p ⟨i,hi⟩)
+    simp only [vertex, Equiv.symm_apply_apply] at e
+    cases hv' : v.testBit i <;> cases hw' : w.testBit i <;> simp_all
+  have hpow : 16 ≤ 2^i := Nat.pow_le_pow_right (by decide : 0 < 2) (show 4 ≤ i by omega)
+  rw [Nat.testBit_lt_two_pow (hv.trans_le hpow),Nat.testBit_lt_two_pow (hw.trans_le hpow)]
+
+theorem rank_inj (v : ℕ) (hv : v < 16) (w : ℕ) (hw : w < 16)
+    (h : (points O p v).r = (points O p w).r) : v = w :=
+  vertex_inj O p hv hw (idx_inj O h)
+
+theorem covers (u : Cube 4) : ∃ i < 16, expSteps O u = (points O p i).e := by
+  let f : Fin 16 → Cube 4 := fun i => vertex O p i.val
+  have inj : Function.Injective f :=
+    fun i j h => Fin.ext (vertex_inj O p i.isLt j.isLt h)
+  have bij := (Fintype.bijective_iff_injective_and_card f).mpr
+    ⟨inj,by rw [Fintype.card_fin,card_cube]; decide⟩
+  obtain ⟨i,rfl⟩ := bij.surjective u
+  exact ⟨i.val,i.isLt,rfl⟩
+
+def toggle (v : ℕ) (i : Fin 4) := v ^^^ (2 ^ i.val)
+
+theorem flip (v : ℕ) (i : Fin 4) :
+    vertex O p (toggle v i) = flipAt (vertex O p v) (p i) := by
+  funext j
+  obtain ⟨k,rfl⟩ := p.surjective j
+  by_cases hk : k = i
+  · subst k
+    rw [flipAt_self]
+    cases h : v.testBit i.val <;> simp [vertex,toggle,h]
+  rw [flipAt_ne_coord _ (fun h => hk (p.injective h))]
+  have ne : i.val ≠ k.val := fun h => hk (Fin.ext h.symm)
+  simp [vertex,toggle,ne]
+
+theorem neighbor (v a : ℕ) : a ∈ nbr v ↔ ∃ i, a = toggle v i := by
+  simp only [nbr,List.mem_cons,List.not_mem_nil,or_false]
+  constructor
+  · rintro (rfl|rfl|rfl|rfl)
+    · exact ⟨0,rfl⟩
+    · exact ⟨1,rfl⟩
+    · exact ⟨2,rfl⟩
+    exact ⟨3,rfl⟩
+  rintro ⟨i,rfl⟩
+  fin_cases i
+  · exact Or.inl rfl
+  · exact Or.inr (Or.inl rfl)
+  · exact Or.inr (Or.inr (Or.inl rfl))
+  exact Or.inr (Or.inr (Or.inr rfl))
+
+theorem ahead (v : ℕ) (i : Fin 4) :
+    (points O p v).r < (points O p (toggle v i)).r ↔ O.orient (vertex O p v) (p i) = true := by
+  change idx O (vertex O p v) < idx O (vertex O p (toggle v i)) ↔ _
+  rw [flip]
+  constructor
+  · intro lt
+    by_contra h
+    have b := SiblingWalk.back O (Bool.eq_false_iff.mpr h)
+    exact (not_lt_of_gt b) (Nat.lt_of_succ_lt_succ lt)
+  intro h
+  exact Nat.succ_lt_succ (topoRank_lt_of_orient O h)
+
+theorem arc (v : ℕ) (i : Fin 4) :
+    toggle v i ∈ dest (points O p) v ↔ O.orient (vertex O p v) (p i) = true := by
+  rw [dest,List.mem_filter,decide_eq_true_eq,ahead,
+    and_iff_right ((neighbor v (toggle v i)).mpr ⟨i,rfl⟩)]
+
+theorem live (v : ℕ) (hv : v < 16) (hne : v ≠ 0) : dest (points O p) v ≠ [] := by
+  have ne : vertex O p v ≠ globalSink O := by
+    rw [← vertex_zero O p]
+    exact fun h => hne (vertex_inj O p hv (by decide) h)
+  have hd := mt (card_outIdx_eq_zero_iff O _).mp ne
+  obtain ⟨j,hj⟩ := card_pos.mp (Nat.pos_of_ne_zero hd)
+  obtain ⟨i,rfl⟩ := p.surjective j
+  have h := (arc O p v i).mpr ((mem_outIdx_iff O _ _).mp hj)
+  intro e
+  rw [e] at h
+  contradiction
+
+theorem filter_step (b : ℕ → Bool) (f : ℕ → ℝ) (a : ℕ) (s : List ℕ) :
+    (((a :: s).filter b).map f).sum =
+      (if b a then f a else 0) + ((s.filter b).map f).sum := by
+  cases h : b a <;> simp [h]
+
+theorem sum_dest (v : ℕ) (f : Cube 4 → ℝ) :
+    ((dest (points O p) v).map fun w => f (vertex O p w)).sum =
+      ∑ j ∈ outIdx O (vertex O p v), f (flipAt (vertex O p v) j) := by
+  rw [outIdx,sum_filter,← Equiv.sum_comp p,Fin.sum_univ_four]
+  change ((([toggle v 0,toggle v 1,toggle v 2,toggle v 3]).filter
+    fun w => decide ((points O p v).r < (points O p w).r)).map
+    fun w => f (vertex O p w)).sum = _
+  simp only [filter_step,decide_eq_true_eq,ahead,flip,List.filter_nil,List.map_nil,
+    List.sum_nil,add_zero,add_assoc]
+
+theorem bell (v : ℕ) :
+    ((dest (points O p) v).length : ℝ) * (points O p v).e =
+      cost (points O p) (dest (points O p) v) := by
+  have len := sum_dest O p v (fun _ => 1)
+  simp [List.map_const',List.sum_replicate] at len
+  change ((dest (points O p) v).length : ℝ) * expSteps O (vertex O p v) =
+    ((dest (points O p) v).map fun w => 1 + expSteps O (vertex O p w)).sum
+  rw [sum_dest O p v (fun u => 1 + expSteps O u),sum_add_distrib,sum_const,nsmul_eq_mul,mul_one]
+  have eq : ((dest (points O p) v).length : ℝ) = (outIdx O (vertex O p v)).card := by
+    exact_mod_cast len
+  rw [eq]
+  by_cases hd : (outIdx O (vertex O p v)).card = 0
+  · rw [card_eq_zero.mp hd]
+    simp
+  have hp : ((outIdx O (vertex O p v)).card:ℝ) ≠ 0 := by exact_mod_cast hd
+  rw [expSteps_bellman O hd,mul_add,mul_one,mul_div_cancel₀ _ hp]
+
+/-- Opposite vertices of a square have a strict order whenever both edges
+at the first vertex point the same way. -/
+theorem compare_corner (u : Cube 4) (i j : Fin 4) (ne : i ≠ j)
+    (b : Bool) (hi : O.orient u i = b) (hj : O.orient u j = b) :
+    if b then idx O u < idx O (flipAt (flipAt u i) j)
+    else idx O (flipAt (flipAt u i) j) < idx O u := by
+  have neq : idx O (flipAt (flipAt u i) j) ≠ idx O u := by
+    intro e
+    have h := congrArg (fun w => flipAt w j) (idx_inj O e)
+    simp only [flipAt_involutive] at h
+    exact ne (flipAt_inj u h)
+  have hfix (k : Fin 4) (hk : k ∉ ({i,j} : Finset (Fin 4))) :
+      flipAt (flipAt u i) j k = u k := by
+    simp at hk
+    rw [flipAt_ne_coord _ hk.2,flipAt_ne_coord _ hk.1]
+  have hb (k : Fin 4) (hk : k ∈ ({i,j} : Finset (Fin 4))) : O.orient u k = b := by
+    simp only [mem_insert,mem_singleton] at hk
+    rcases hk with rfl|rfl
+    · exact hi
+    exact hj
+  have e := OrderFilter.extreme O u (flipAt (flipAt u i) j) {i,j} hfix b hb
+  cases b
+  · exact lt_of_le_of_ne e neq
+  exact lt_of_le_of_ne e neq.symm
+
+theorem rect (v a : ℕ) (ha : a ∈ nbr v) (b : ℕ) (hb : b ∈ nbr v) (ne : a ≠ b) :
+    (a ∈ dest (points O p) v → b ∈ dest (points O p) v →
+      (points O p v).r < (points O p (v ^^^ a ^^^ b)).r) ∧
+    (a ∉ dest (points O p) v → b ∉ dest (points O p) v →
+      (points O p (v ^^^ a ^^^ b)).r < (points O p v).r) := by
+  obtain ⟨i,rfl⟩ := (neighbor _ _).mp ha
+  obtain ⟨j,rfl⟩ := (neighbor _ _).mp hb
+  have hij : p i ≠ p j := fun h => ne (congrArg (toggle v) (p.injective h))
+  have eq : v ^^^ toggle v i ^^^ toggle v j = toggle (toggle v i) j := by
+    unfold toggle
+    rw [← Nat.xor_assoc v v,Nat.xor_self,Nat.zero_xor,
+      ← Nat.xor_assoc,Nat.xor_comm _ v]
+  rw [arc,arc,eq]
+  simp only [points,flip]
+  constructor
+  · exact fun hi hj => compare_corner O _ _ _ hij true hi hj
+  exact fun hi hj => compare_corner O _ _ _ hij false
+    (Bool.eq_false_iff.mpr hi) (Bool.eq_false_iff.mpr hj)
+
+theorem high (v : ℕ) (hv : v ∈ [3,5,6,9,10,12,15]) :
+    (points O p v).r < (points O p 0).r := by
+  have h : v < 16 ∧ v ≠ 0 := by simp at hv; omega
+  refine lt_of_le_of_ne ?_ (fun e => h.2 (rank_inj O p _ h.1 _ (by decide) e))
+  change idx O (vertex O p v) ≤ idx O (vertex O p 0)
+  rw [vertex_zero,idx_last]
+  exact (topoRank O _).isLt
+
+/-- The normalized coordinates maximize the rank of 3 and, among ties,
+the rank of 5. There are 16 distinct positive ranks. -/
+def score := 16 * (points O p 3).r + (points O p 5).r
+
+def Moves (q : Perm) (a b : ℕ) := ∀ i : Fin 4, a.testBit i.val = b.testBit (q i).val
+
+instance (q : Perm) (a b : ℕ) : Decidable (Moves q a b) := by
+  unfold Moves
+  infer_instance
+
+theorem permute (q : Perm) (a b : ℕ) (h : Moves q a b) :
+    (points O (q.trans p) a).r = (points O p b).r := by
+  unfold Moves at h
+  change idx O (vertex O (q.trans p) a) = idx O (vertex O p b)
+  apply congrArg (idx O)
+  funext j
+  simp only [vertex,Equiv.symm_trans_apply,h,Equiv.apply_symm_apply]
+
+theorem first_move (v : ℕ) (hv : v ∈ [5,6,9,10,12]) :
+    v < 16 ∧ v ≠ 3 ∧ ∃ q : Perm, Moves q 3 v := by
+  simp only [List.mem_cons,List.not_mem_nil,or_false] at hv
+  refine ⟨by omega,by omega,?_⟩
+  rcases hv with rfl|rfl|rfl|rfl|rfl
+  · exact ⟨Equiv.swap 1 2,by decide⟩
+  · exact ⟨Equiv.swap 0 2,by decide⟩
+  · exact ⟨Equiv.swap 1 3,by decide⟩
+  · exact ⟨Equiv.swap 0 3,by decide⟩
+  exact ⟨(Equiv.swap 0 2).trans (Equiv.swap 1 3),by decide⟩
+
+theorem second_move (v : ℕ) (hv : v ∈ [6,9,10]) :
+    v < 16 ∧ v ≠ 5 ∧ ∃ q : Perm, Moves q 3 3 ∧ Moves q 5 v := by
+  simp only [List.mem_cons,List.not_mem_nil,or_false] at hv
+  refine ⟨by omega,by omega,?_⟩
+  rcases hv with rfl|rfl|rfl
+  · exact ⟨Equiv.swap 0 1,by decide⟩
+  · exact ⟨Equiv.swap 2 3,by decide⟩
+  exact ⟨(Equiv.swap 0 1).trans (Equiv.swap 2 3),by decide⟩
+
+theorem mid (best : ∀ q, score O q ≤ score O p)
+    (v : ℕ) (hv : v ∈ [5,6,9,10,12]) : (points O p v).r < (points O p 3).r := by
+  obtain ⟨lt,ne,q,hq⟩ := first_move v hv
+  have h := best (q.trans p)
+  unfold score at h
+  rw [permute O p q _ _ hq] at h
+  have b : (points O p 5).r ≤ 16 := (topoRank O _).isLt
+  have a : 1 ≤ (points O (q.trans p) 5).r := Nat.succ_pos _
+  exact lt_of_le_of_ne (by omega) (fun e => ne (rank_inj O p _ lt _ (by decide) e))
+
+theorem low (best : ∀ q, score O q ≤ score O p)
+    (v : ℕ) (hv : v ∈ [6,9,10]) : (points O p v).r < (points O p 5).r := by
+  obtain ⟨lt,ne,q,h3,h5⟩ := second_move v hv
+  have h := best (q.trans p)
+  unfold score at h
+  rw [permute O p q _ _ h3,permute O p q _ _ h5] at h
+  exact lt_of_le_of_ne (by omega) (fun e => ne (rank_inj O p _ lt _ (by decide) e))
+
+end Geometry
+
+open Geometry
+
+theorem realize (O : AUSO 4) : ∃ x : ℕ → Pt, Basic x ∧
+    ∀ v : Cube 4, ∃ i < 16, expSteps O v = (x i).e := by
+  classical
+  obtain ⟨p,_,hp⟩ := exists_max_image univ (score O) ⟨Equiv.refl _,mem_univ _⟩
+  have best (q) := hp q (mem_univ _)
+  refine ⟨points O p,⟨rank_inj O p,?_,live O p,fun v _ => bell O p v,
+    fun v _ => rect O p v,high O p,mid O p best,low O p best⟩,covers O p⟩
+  change expSteps O (vertex O p 0) = 0
+  rw [vertex_zero]
+  exact expSteps_eq_zero_of_card_zero O ((card_outIdx_eq_zero_iff O _).mpr rfl)
+
+end
+end Facet21
+
+#print axioms Facet21.realize
+
+namespace Facet21
+
+/-- The previously sorted vertices include the two required predecessors
+whenever the next vertex depends on them. -/
+def Allowed : List ℕ → List ℕ → Prop
+  | _, [] => True
+  | p, v :: t => ((v ∈ [5,6,9,10,12] → 3 ∈ p) ∧ (v ∈ [6,9,10] → 5 ∈ p)) ∧ Allowed (v::p) t
+
+theorem allowed_of_order {x : ℕ → Pt} (hx : Basic x) (p t : List ℕ)
+    (hc : ∀ a ∈ ev, a ∈ p ∨ a ∈ t)
+    (hp : t.Pairwise (fun v w => (x w).r < (x v).r)) : Allowed p t := by
+  induction t generalizing p with
+  | nil => exact True.intro
+  | cons v t ih =>
+    obtain ⟨first,rest⟩ := List.pairwise_cons.mp hp
+    have prev (a : ℕ) (ha : a ∈ ev) (lt : (x v).r < (x a).r) : a ∈ p := by
+      rcases hc a ha with h|h
+      · exact h
+      rcases List.mem_cons.mp h with rfl|h
+      · exact (lt_irrefl _ lt).elim
+      exact (not_lt_of_gt (first a h) lt).elim
+    refine ⟨⟨fun h => prev 3 (by decide) (hx.mid v h),
+      fun h => prev 5 (by decide) (hx.low v h)⟩,ih (v::p) ?_ rest⟩
+    intro a ha
+    rcases hc a ha with h|h
+    · exact Or.inl (List.mem_cons_of_mem _ h)
+    rcases List.mem_cons.mp h with rfl|h
+    · exact Or.inl (List.mem_cons_self ..)
+    exact Or.inr h
+
+theorem ordered {x : ℕ → Pt} (hx : Basic x) : ∃ t : List ℕ,
+    (0::t).Perm ev ∧ (0::t).Pairwise (fun v w => (x w).r < (x v).r) ∧ Allowed [0] t := by
+  let s : List ℕ := [3,5,6,9,10,12,15]
+  let cmp := fun v w => decide ((x w).r ≤ (x v).r)
+  let t := s.mergeSort cmp
+  have ht : t.Perm s := List.mergeSort_perm s cmp
+  have tr (a b c : ℕ) : cmp a b → cmp b c → cmp a c := by
+    simp only [cmp,decide_eq_true_eq]
+    exact fun h k => k.trans h
+  have tot (a b : ℕ) : cmp a b || cmp b a := by
+    simp only [cmp,Bool.or_eq_true,decide_eq_true_eq]
+    exact le_total _ _
+  have weak : t.Pairwise (fun v w => (x w).r ≤ (x v).r) := by
+    simpa only [cmp,decide_eq_true_eq] using List.pairwise_mergeSort (le := cmp) tr tot s
+  have diff : t.Pairwise (· ≠ ·) := ht.nodup_iff.mpr (by unfold s; decide)
+  have small (a : ℕ) (ha : a ∈ t) : a < 16 := by
+    have h := ht.mem_iff.mp ha
+    simp [s] at h
+    omega
+  have strict : t.Pairwise (fun v w => (x w).r < (x v).r) := by
+    refine (weak.and diff).imp_of_mem ?_
+    intro a b ha hb h
+    exact lt_of_le_of_ne h.1 fun e => h.2 (hx.inj a (small _ ha) b (small _ hb) e.symm)
+  have all : (0::t).Perm ev := ht.cons 0
+  refine ⟨t,all,List.pairwise_cons.mpr ⟨fun v hv => hx.high v (ht.mem_iff.mp hv),strict⟩,
+    allowed_of_order hx _ _ ?_ strict⟩
+  intro a ha
+  rcases List.mem_cons.mp (all.mem_iff.mpr ha) with rfl|h
+  · exact Or.inl (List.mem_cons_self ..)
+  exact Or.inr h
+
+end Facet21
+
+#print axioms Facet21.ordered
+```
+
+### Facet21End.lean
+
+```lean
+import Facet21Sum
+import Geom21
+
+namespace Facet21
+
+/-!
+Process even vertices from largest to smallest topological index. For an odd vertex
+w, k w counts processed neighbors and m w records an upper estimate in thousandths.
+Either m w already bounds the expectation at w in those units, or the processed
+neighbors are all successors and their total cost in thousandths (one step plus
+the expectation at each destination) is at most k w * m w. See Good and finished.
+-/
+def subs : List ℕ → List (List ℕ)
+  | [] => [[]]
+  | w::t => let l := subs t; l ++ l.map (w :: ·)
+
+structure Reg where
+  k : ℕ → ℕ
+  m : ℕ → ℕ
+
+def initial : Reg :=
+  ⟨fun w => if 0 ∈ nbr w then 1 else 0,fun w => if 0 ∈ nbr w then 1000 else 0⟩
+
+def estimate (s : Reg) (g : List ℕ) :=
+  1000 + ((g.map s.m).sum / g.length + 1)
+
+/-- The argument i specifies a neighbor known to point into v. The sentinel
+16 gives an unconditional bound. For each possible outgoing subset g we test
+the exact count identity from split_sum, then round the mean upwards. -/
+def ceilEven (s : Reg) (v : ℕ) (i : ℕ) :=
+  let total := ((nbr v).map s.k).sum
+  ((subs (nbr v)).map (fun g =>
+    if 2 * (g.map s.k).sum = total + g.length * (g.length - 1) ∧ i ∉ g
+    then estimate s g else 0)).foldr max 0
+
+/-- In the partial sum case a newly added neighbor v of w contributes one
+step plus the conditional bound with w excluded. Taking the maximum preserves
+the old estimate if all of w's successors have already been processed. -/
+def advance (s : Reg) (v : ℕ) : Reg :=
+  ⟨fun w => if w ∈ nbr v then s.k w + 1 else s.k w,
+   fun w => if w ∈ nbr v then max (s.m w)
+      ((s.k w * s.m w + 1000 + ceilEven s v w) / (s.k w + 1) + 1) else s.m w⟩
+
+def test (s : Reg) (v : ℕ) :=
+  decide (ceilEven s v 16 ≤ 6381) && (nbr v).all (fun w => decide ((advance s v).m w ≤ 6381))
+
+/-- The symmetry conditions in Basic leave 210 possible orders. -/
+def gate (p : List ℕ) (v : ℕ) :=
+  decide ((v ∈ [5,6,9,10,12] → 3 ∈ p) ∧ (v ∈ [6,9,10] → 5 ∈ p))
+
+def verify : ℕ → Reg → List ℕ → List ℕ → Bool
+ | 0,_,_,_ => true
+ | n+1,s,p,t => t.all fun v => !(gate p v) || (test s v && verify n (advance s v) (v::p) (t.erase v))
+
+def check := verify 7 initial [0] [3,5,6,9,10,12,15]
+
+end Facet21
+
+namespace Facet21
+noncomputable section
+
+variable {x : ℕ → Pt} {v w : ℕ} {p : List ℕ} {s : Reg}
+
+theorem ev_lt : ∀ v ∈ ev, v < 16 := by decide
+theorem od_lt : ∀ v ∈ od, v < 16 := by decide
+theorem od_ne : ∀ v ∈ od, v ≠ 0 := by decide
+theorem ev_adj : ∀ v ∈ ev, ∀ w ∈ nbr v, w ∈ od ∧ v ∈ nbr w := by decide
+theorem od_adj : ∀ w ∈ od, ∀ v ∈ nbr w, v ∈ ev ∧ w ∈ nbr v := by decide
+theorem disj : ∀ v ∈ ev, ∀ w ∈ od, v ≠ w := by decide
+theorem odd_nd : ∀ w ∈ od, (nbr w).Nodup := by decide
+
+theorem rounded {d : ℕ} (n : ℕ) (hd : 0 < d) :
+    (n : ℝ) ≤ (d : ℝ) * ((n / d + 1 : ℕ) : ℝ) := by
+  have h : n < (n / d + 1) * d := (Nat.div_lt_iff_lt_mul hd).mp (Nat.lt_succ_self _)
+  rw [mul_comm]
+  exact_mod_cast h.le
+
+theorem summed (s : Reg) (g : List ℕ) (h : ∀ a ∈ g, 1000 * (x a).e ≤ s.m a) :
+    1000 * cost x g ≤ (g.length : ℝ) * 1000 + ((g.map s.m).sum : ℝ) := by
+  induction g with
+  | nil => simp [cost]
+  | cons a g ih =>
+    have z := ih (fun i hi => h i (List.mem_cons_of_mem _ hi))
+    have y := h a (List.mem_cons_self ..)
+    simp only [cost,List.map_cons,List.sum_cons,List.length_cons,Nat.cast_add,Nat.cast_one] at z ⊢
+    linarith only [y,z]
+
+theorem submem (f : ℕ → Bool) (g : List ℕ) : g.filter f ∈ subs g := by
+  induction g with
+  | nil => simp [subs]
+  | cons a g ih =>
+    rw [subs,List.filter_cons]
+    split
+    · exact List.mem_append_right _ (List.mem_map.mpr ⟨_,ih,rfl⟩)
+    exact List.mem_append_left _ ih
+
+theorem maxmem {i : ℕ} {g : List ℕ} (h : i ∈ g) : i ≤ g.foldr max 0 := by
+  induction g with
+  | nil => simp at h
+  | cons a g ih =>
+    rw [List.foldr_cons]
+    rcases List.mem_cons.mp h with rfl|h
+    · exact le_max_left _ _
+    exact (ih h).trans (le_max_right _ _)
+
+theorem evenBound (hx : Basic x) (hv : v ∈ ev)
+    (hk : ∀ w ∈ nbr v, s.k w = ((nbr w).filter fun u => decide ((x v).r < (x u).r)).length)
+    (hm : ∀ a ∈ dest x v, 1000 * (x a).e ≤ s.m a) {i : ℕ} (hi : i ∉ dest x v) :
+    1000 * (x v).e ≤ ceilEven s v i := by
+  by_cases h : v = 0
+  · rw [h,hx.stop,mul_zero]
+    positivity
+  have e : estimate s (dest x v) ≤ ceilEven s v i := by
+    apply maxmem
+    refine List.mem_map.mpr ⟨_,submem (fun w => decide ((x v).r < (x w).r)) (nbr v),?_⟩
+    exact if_pos ⟨split_sum hx hv hk, hi⟩
+  apply le_trans _ (Nat.cast_le.mpr e)
+  have pos := List.length_pos_iff.mpr (hx.live _ (ev_lt _ hv) h)
+  have q := rounded (((dest x v).map s.m).sum) pos
+  have z := summed s (dest x v) hm
+  rw [← hx.bell v (ev_lt _ hv)] at z
+  apply le_of_mul_le_mul_left _ (show (0:ℝ) < (dest x v).length by exact_mod_cast pos)
+  unfold estimate
+  simp only [Nat.cast_add,Nat.cast_one,Nat.cast_ofNat] at q ⊢
+  linarith only [z, q]
+
+def seen (p : List ℕ) (w : ℕ) := p.filter fun u => decide (w ∈ nbr u)
+
+structure Good (x : ℕ → Pt) (p : List ℕ) (s : Reg) : Prop where
+  bounded : ∀ w ∈ od, s.m w ≤ 6381
+  count : ∀ w ∈ od, s.k w = (seen p w).length
+  mass : ∀ w ∈ od, 1000 * (x w).e ≤ s.m w ∨
+    (seen p w ⊆ dest x w ∧ 1000 * cost x (seen p w) ≤ (s.k w : ℝ) * s.m w)
+
+theorem finished (hx : Basic x) (hp : p.Nodup) (hs : Good x p s)
+    (hw : w ∈ od) (all : dest x w ⊆ p) : 1000 * (x w).e ≤ s.m w := by
+  rcases hs.mass w hw with z|⟨sub,h⟩
+  · exact z
+  have perm : (seen p w).Perm (dest x w) := by
+    apply (List.perm_ext_iff_of_nodup (hp.filter _) ((odd_nd w hw).filter _)).mpr
+    intro v
+    exact ⟨fun hv => sub hv,fun hv => List.mem_filter.mpr
+      ⟨all hv,decide_eq_true (od_adj w hw v (List.mem_filter.mp hv).1).2⟩⟩
+  have c : cost x (seen p w) = cost x (dest x w) := (perm.map _).sum_eq
+  rw [hs.count w hw,perm.length_eq,c,← hx.bell w (od_lt w hw)] at h
+  have pos := List.length_pos_iff.mpr (hx.live w (od_lt w hw) (od_ne w hw))
+  apply le_of_mul_le_mul_left _ (show (0:ℝ) < (dest x w).length by exact_mod_cast pos)
+  linarith only [h]
+
+theorem initialGood (hx : Basic x) : Good x [0] initial := by
+  constructor
+  · intro w _
+    simp only [initial]
+    split <;> decide
+  · intro w hw
+    have c : w ∈ nbr 0 ↔ 0 ∈ nbr w :=
+      ⟨fun h => (ev_adj _ (by decide : 0 ∈ ev) _ h).2,fun h => (od_adj _ hw _ h).2⟩
+    by_cases h : 0 ∈ nbr w <;> simp [initial,seen,c,h]
+  intro w hw
+  right
+  by_cases h : w ∈ nbr 0
+  · have i := (ev_adj _ (by decide : 0 ∈ ev) _ h).2
+    have f : 0 ∈ dest x w := by
+      obtain ⟨a,ha⟩ := List.length_pos_iff_exists_mem.mp
+        (List.length_pos_iff.mpr (hx.live w (od_lt _ hw) (od_ne _ hw)))
+      obtain ⟨ha',r⟩ := List.mem_filter.mp ha
+      have t : (x w).r < (x a).r := of_decide_eq_true r
+      refine List.mem_filter.mpr ⟨i,decide_eq_true ?_⟩
+      rcases List.mem_cons.mp (show a ∈ 0::[3,5,6,9,10,12,15] from (od_adj _ hw _ ha').1) with rfl|ha
+      · exact t
+      exact t.trans (hx.high a ha)
+    simp [seen,h,initial,i,cost,hx.stop,f]
+  simp [seen,h,cost]; positivity
+
+theorem advanceMass (s : Reg) (v w : ℕ) (hw : w ∈ nbr v) :
+    (s.k w : ℝ) * s.m w + 1000 + ceilEven s v w ≤
+      ((advance s v).k w : ℝ) * (advance s v).m w := by
+  let a := s.k w * s.m w + 1000 + ceilEven s v w
+  have r := rounded a (show 0 < s.k w + 1 by omega)
+  have m : a / (s.k w + 1) + 1 ≤ (advance s v).m w := by
+    simp only [advance,if_pos hw]
+    exact le_max_right _ _
+  have l := r.trans (mul_le_mul_of_nonneg_left (Nat.cast_le.mpr m) (by positivity))
+  simpa only [a,Nat.cast_add,Nat.cast_mul,Nat.cast_ofNat,advance,if_pos hw] using l
+
+end
+end Facet21
+
+namespace Facet21
+noncomputable section
+
+variable {x : ℕ → Pt} {v w : ℕ} {p : List ℕ} {s : Reg}
+
+/-- Once all later even vertices are processed, each odd successor has its
+whole set of successors accounted for. Propagate the bound to one even
+vertex, then update all four incident odd registers. -/
+theorem step (hx : Basic x) (hv : v ∈ ev) (hp : p.Nodup)
+    (sub : p ⊆ ev) (order : ∀ u ∈ ev, u ∈ p ↔ (x v).r < (x u).r)
+    (hs : Good x p s) (ht : test s v = true) :
+    1000 * (x v).e ≤ 6381 ∧ Good x (v::p) (advance s v) := by
+  have count (w : ℕ) (hw : w ∈ nbr v) :
+      s.k w = ((nbr w).filter fun u => decide ((x v).r < (x u).r)).length := by
+    have odd := (ev_adj _ hv _ hw).1
+    rw [hs.count w odd]
+    apply List.Perm.length_eq
+    apply (List.perm_ext_iff_of_nodup (hp.filter _) ((odd_nd w odd).filter _)).mpr
+    intro u
+    simp only [List.mem_filter,decide_eq_true_eq]
+    constructor
+    · rintro ⟨hu,h⟩
+      exact ⟨(ev_adj u (sub hu) w h).2,(order u (sub hu)).mp hu⟩
+    rintro ⟨hu,h⟩
+    have e := od_adj w odd u hu
+    exact ⟨(order u e.1).mpr h,e.2⟩
+  have doneW (w : ℕ) (hw : w ∈ dest x v) : 1000 * (x w).e ≤ s.m w := by
+    have odd := (ev_adj _ hv _ (List.mem_filter.mp hw).1).1
+    apply finished hx hp hs odd
+    intro u hu
+    apply (order u (od_adj _ odd _ (List.mem_filter.mp hu).1).1).mpr
+    exact lt_trans (of_decide_eq_true (List.mem_filter.mp hw).2)
+      (of_decide_eq_true (List.mem_filter.mp hu).2)
+  have h := Bool.and_eq_true_iff.mp ht
+  constructor
+  · have hn : 16 ∉ dest x v := fun a =>
+      lt_irrefl _ (od_lt 16 (ev_adj _ hv _ (List.mem_filter.mp a).1).1)
+    have e : (ceilEven s v 16 : ℝ) ≤ 6381 := by
+      exact_mod_cast (of_decide_eq_true h.1 : ceilEven s v 16 ≤ 6381)
+    exact (evenBound hx hv count doneW hn).trans e
+  constructor
+  · intro w hw
+    by_cases i : w ∈ nbr v
+    · exact of_decide_eq_true (List.all_eq_true.mp h.2 w i)
+    simpa only [advance,if_neg i] using hs.bounded w hw
+  · intro w hw
+    by_cases i : w ∈ nbr v <;> simp [seen,advance,i,hs.count w hw]
+  intro w hw
+  by_cases i : w ∈ nbr v
+  · have mono : s.m w ≤ (advance s v).m w := by
+      simp only [advance,if_pos i]
+      exact le_max_left _ _
+    by_cases d : w ∈ dest x v
+    · exact Or.inl ((doneW w d).trans (Nat.cast_le.mpr mono))
+    rcases hs.mass w hw with e|⟨sub',bound⟩
+    · exact Or.inl (e.trans (Nat.cast_le.mpr mono))
+    have vw : v ∈ dest x w := by
+      have nr : (x v).r ≠ (x w).r := fun e =>
+        disj _ hv _ hw (hx.inj _ (ev_lt _ hv) _ (od_lt _ hw) e)
+      have le : ¬ (x v).r < (x w).r := fun e =>
+        d (List.mem_filter.mpr ⟨i, decide_eq_true e⟩)
+      exact List.mem_filter.mpr ⟨(ev_adj _ hv _ i).2,decide_eq_true (by omega)⟩
+    have c : seen (v::p) w = v :: seen p w := by simp [seen,i]
+    rw [c]
+    refine Or.inr ⟨?_,?_⟩
+    · intro u hu
+      rcases List.mem_cons.mp hu with rfl|hu
+      · exact vw
+      exact sub' hu
+    have e := evenBound hx hv count doneW d
+    have z : cost x (v::seen p w) = 1 + (x v).e + cost x (seen p w) := by simp [cost]
+    rw [z]
+    linarith only [e, bound, advanceMass s v w i]
+  simpa [seen,advance,i] using hs.mass w hw
+
+end
+end Facet21
+
+
+
+namespace Facet21
+noncomputable section
+
+variable {x : ℕ → Pt}
+
+theorem sweep (hx : Basic x) (l : List ℕ) {n : ℕ} {s : Reg} {p t : List ℕ}
+    (hs : Good x p s)
+    (cover : (p ++ l).Perm ev)
+    (cross : ∀ a ∈ l, ∀ b ∈ p, (x a).r < (x b).r)
+    (sorted : l.Pairwise fun a b => (x b).r < (x a).r)
+    (valid : Allowed p l)
+    (perm : l.Perm t)
+    (len : n = l.length)
+    (run : verify n s p t = true) :
+    (∀ v ∈ l, 1000 * (x v).e ≤ 6381) ∧ (∀ w ∈ od, 1000 * (x w).e ≤ 6381) := by
+  induction l generalizing n s p t with
+  | nil =>
+    rw [List.append_nil] at cover
+    have np := (show ev.Nodup by decide).perm cover.symm
+    refine ⟨by simp, ?_⟩
+    intro w hw
+    have sub : dest x w ⊆ p := by
+      intro v hv
+      exact cover.mem_iff.mpr (od_adj _ hw _ (List.mem_filter.mp hv).1).1
+    exact (finished hx np hs hw sub).trans (by exact_mod_cast hs.bounded _ hw)
+  | cons v l ih =>
+    obtain ⟨hv,rest⟩ := List.cons_perm_iff_perm_erase.mp perm
+    obtain ⟨first,later⟩ := List.pairwise_cons.mp sorted
+    have vp : v ∈ ev := cover.mem_iff.mp (List.mem_append_right _ (List.mem_cons_self ..))
+    have sub : p ⊆ ev := fun _ h => cover.mem_iff.mp (List.mem_append_left _ h)
+    have nd : p.Nodup := (List.nodup_append.mp
+      ((show ev.Nodup by decide).perm cover.symm)).1
+    have after : ∀ u ∈ ev, u ∈ p ↔ (x v).r < (x u).r := by
+      intro u hu
+      refine ⟨cross v (by simp) u,fun high => ?_⟩
+      rcases List.mem_append.mp (cover.mem_iff.mpr hu) with h|h
+      · exact h
+      rcases List.mem_cons.mp h with rfl|h
+      · exact False.elim ((lt_irrefl _) high)
+      exact False.elim ((first u h).not_gt high)
+    rw [Allowed] at valid
+    have yes : gate p v = true := decide_eq_true valid.1
+    rw [len,List.length_cons,verify] at run
+    have r := List.all_eq_true.mp run v hv
+    simp [yes] at r
+    obtain ⟨one,hs'⟩ := step hx vp nd sub after hs r.1
+    have cross' : ∀ a ∈ l, ∀ b ∈ v::p, (x a).r < (x b).r := by
+      intro a ha b hb
+      rcases List.mem_cons.mp hb with rfl|hb
+      · exact first a ha
+      exact cross a (List.mem_cons_of_mem _ ha) b hb
+    obtain ⟨even,odd⟩ := ih hs' (List.perm_middle.symm.trans cover) cross' later valid.2 rest rfl r.2
+    refine ⟨?_,odd⟩
+    intro u hu
+    rcases List.mem_cons.mp hu with rfl|hu
+    · exact one
+    exact even u hu
+
+theorem sharp_four (cert : check = true) (hx : Basic x) (i : ℕ) (hi : i < 16) :
+    (x i).e ≤ (6381/1000:ℝ) := by
+  obtain ⟨l,all,sort,ok⟩ := ordered hx
+  obtain ⟨a,b⟩ := List.pairwise_cons.mp sort
+  have cross : ∀ u ∈ l, ∀ v ∈ [0], (x u).r < (x v).r := by
+    intro u hu v hv
+    rw [List.mem_singleton.mp hv]
+    exact a u hu
+  have perm : l.Perm [3,5,6,9,10,12,15] := (List.perm_cons 0).mp all
+  have len : 7 = l.length := perm.length_eq.symm
+  obtain ⟨e,o⟩ := sweep hx l (initialGood hx) all cross b ok perm len cert
+  have ho : i ∈ ev ∨ i ∈ od := by
+    interval_cases i <;> decide
+  have h : 1000 * (x i).e ≤ 6381 := by
+    rcases ho with h|h
+    · rcases List.mem_cons.mp (all.mem_iff.mpr h) with rfl|h
+      · rw [hx.stop]
+        norm_num
+      exact e _ h
+    exact o _ h
+  linarith only [h]
+
+theorem valid_four (cert : check = true) (hx : Basic x) (i : ℕ) (hi : i < 16) :
+    (x i).e ≤ (8/5:ℝ)^4 := (sharp_four cert hx i hi).trans (by norm_num)
+
+
+end
+end Facet21
+
+namespace Facet21
+
+set_option maxHeartbeats 100000000 in
+set_option maxRecDepth 8000 in
+theorem passed : check = true := by decide +kernel
+
+theorem all_points {x : ℕ → Pt} (hx : Basic x) (i : ℕ) (hi : i < 16) :
+    (x i).e ≤ (8/5:ℝ)^4 := valid_four passed hx i hi
+
+#print axioms all_points
+end Facet21
+
+namespace Facet21
+open Bio.RandomEdgeAUSO
+
+theorem four_sharp (O : AUSO 4) (v : Cube 4) : expSteps O v ≤ 6381/1000 := by
+  obtain ⟨x,hx,labels⟩ := realize O
+  obtain ⟨i,hi,e⟩ := labels v
+  rw [e]
+  exact sharp_four passed hx i hi
+
+theorem four (O : AUSO 4) (v : Cube 4) : expSteps O v ≤ (8/5:ℝ)^4 :=
+  (four_sharp O v).trans (by norm_num)
+
+#print axioms four_sharp
+#print axioms four
+end Facet21
 ```
