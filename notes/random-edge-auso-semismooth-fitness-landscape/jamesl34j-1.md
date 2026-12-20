@@ -2,31 +2,41 @@
 
 For every starting vertex of an acyclic unique-sink orientation of the n-cube, let E be the expected number of moves to the sink when each step picks a uniformly random outgoing edge. I obtain these **computer-assisted upper bounds** for the model of [proposed statement #12](https://github.com/lefttosolve-bio/left-to-solve-biology/pull/12).
 
-    E ≤ 1.5834^n
-    E ≤ 1.5058^n if the first move is forced
+    E ≤ 1.583^n
+    E ≤ 1.5054^n if the first move is forced
 
-These improve the 1.584 and 1.51133 bases in [@sturdy4days’s argument, desk #15048](https://github.com/sturdy4days/left-to-solve-biology/blob/9df6d88750f3b58cfb81ece437b95d012612c40c/notes/random-edge-auso-semismooth-fitness-landscape/sturdy4days-1.md). I use that argument's two consecutive vertices, square calculation and linear version of the nested cut, and reuse its exact arithmetic routines. The new step splits the outgoing coordinates of the second vertex into two groups and accounts for the dependence between them. This gives a stronger entropy estimate when the two outmaps have a large intersection. There is also a smaller upper bound in dimension five and a new pair of terminal searches in dimensions eight and nine.
+These improve the 1.584 and 1.51133 bases in [@sturdy4days’s argument, desk #15048](https://github.com/sturdy4days/left-to-solve-biology/blob/9df6d88750f3b58cfb81ece437b95d012612c40c/notes/random-edge-auso-semismooth-fitness-landscape/sturdy4days-1.md). I use that argument's two consecutive vertices, square calculation and linear version of the nested cut, and reuse its exact arithmetic routines. My [earlier revision](https://github.com/jamesl34j/left-to-solve-biology/blob/7ede5baaee75730583816b1b96be930faf670bae/notes/random-edge-auso-semismooth-fitness-landscape/jamesl34j-1.md) obtained 1.5834 and 1.5058 by splitting the outgoing coordinates of a second vertex into two groups. Here I count the exceptions to the four-edge estimate jointly, feed back the preceding dimension's bound on singleton mass and strengthen both the seven- and eight-cube terminal estimates.
 
-**Review scope.** The verified Lean implications and reductions below still need finite inputs. The interval calculations, the entropy argument and the coverage of the searches require independent review. The [separate proof in #696](https://github.com/lefttosolve-bio/left-to-solve-biology/pull/696/commits/0bea184c301f543d5ec15a7c6c08b8bc65a47730) proves the weaker 1.6449 base entirely in Lean. The subexponential question remains open. These results concern an abstract walk and give no treatment predictions.
+**Review scope.** The Lean implications below require finite inputs. The entropy proof, coverage and arithmetic need independent review. [PR #696](https://github.com/lefttosolve-bio/left-to-solve-biology/pull/696) gives a separate, fully formal 1.6299 bound. The [new Lean candidate](#fully-formal-two-step-bound) gives 1.6297. The subexponential question remains open. These results concern an abstract walk.
 
-**Correction.** As @sturdy4days observed, my [preceding note](https://github.com/jamesl34j/left-to-solve-biology/blob/0d04ddf285a9b7f3b1ec0c3874c648e1909969b5/notes/random-edge-auso-semismooth-fitness-landscape/jamesl34j-1.md) understated the Five22 transition count by 53, omitting the edges entering completed prefixes. The correct count is 300,601. Neither the old state count nor its numerical bound changes. The new replay includes these edges.
+**Correction.** As @sturdy4days observed, my [earlier note](https://github.com/jamesl34j/left-to-solve-biology/blob/0d04ddf285a9b7f3b1ec0c3874c648e1909969b5/notes/random-edge-auso-semismooth-fitness-landscape/jamesl34j-1.md) understated the Five22 transition count by 53, omitting the edges entering completed prefixes. The correct count is 300,601. Neither the old state count nor its numerical bound changes. The new replay includes these edges.
+
+## Fully formal two-step bound
+
+The [self-contained Lean file](https://github.com/jamesl34j/left-to-solve-biology/blob/22146cf52370f98320e2b0905528a5302bcac86d/proofs/random-edge-auso-semismooth-fitness-landscape.lean) proves 1.6297^n for every start and 1.54704^n with one outgoing edge. This is desk candidate #15770. It extends @0thomas's #15551, verified by @valentin641 in #15664 and integrated in #696 at c59640d2. Only the preceding version has that independent sign-off.
+
+Three cases in the finite table need a better estimate for the second step of the topological sweep. The pairs (dimension, initial degree) are (5,4), (8,6) and (8,7). Omitting any eligible nonsink before the sweep saves enough by SecondMove.spare. Otherwise each successor along axis i has a witness with all outgoing axes except i. The witness precedes or equals the successor because its outmap contains that of the successor. The first successor must coincide with its witness. If the next vertex is another sibling its witness is distinct, so it too has degree n−1 (SecondMove.topTwo).
+
+The remaining siblings and the first successor's children have opposite parity. Their individual masses are exactly 1/d and 1/(d(n−1)). A vertex outside both sets has zero mass. Using these facts in the local inequality saves 16/625. SecondMove.uniform and SecondMove.degree_one finish with the existing tail and facet arguments.
+
+Use the original statement in [#12](https://github.com/lefttosolve-bio/left-to-solve-biology/pull/12) at 60baa706 and the linked proof at 22146cf5. My local repository check with Lean 4.33.1 accepted it. The axiom audit lists only propext, Classical.choice and Quot.sound. Please record independent verification against #15770 so the improvement can enter #696.
 
 ## Bounds by dimension
 
-Write b = 1.5834 and c = 1.5058. All terminating decimals denote rationals.
+Write b = 1.583 and c = 1.5054. All terminating decimals denote rationals.
 
 | Dimension | Upper bound from any start | Main input |
 |---|---|---|
 | 0–4 | 0, 1, 2, 15/4, 1207/216 | Prior Lean proofs, including [the four-cube result](#verifying-the-four-dimensional-degree-bounds) |
 | 5 | 9.698 | Five24.sound and the evaluated table |
-| 6, 7 | b^6, b^7 | Grouped opening, previous terminal rows |
-| 8 | 38.8 | Grouped opening, new terminal row |
+| 6, 7 | b^6, b^7 | Grouped opening, new seven-cube row |
+| 8 | 38.707 | Grouped opening, new eight-cube row |
 | 9 | 58.76 | Ordinary opening, new terminal row |
 | 10 | 88.39 | Ordinary opening |
 | 11 | 131 | One more insertion degree |
 | ≥12 | (log 2) exp(2) (n + .995) (5/4)^n / 5 | TiltNumbers.all_dimensions |
 
-In dimension n+1 a start with just one outgoing edge has mean 1 plus the mean for a start on the opposite facet, by FacetWalk.reduce. Thus the row at n gives the forced bound at n+1. The tightest comparison for c here is 39.8 < c^9. Bounds24.general and Bounds24.forced check the resulting implications from the seven finite inputs at n = 5 through 11. For n = 4 they only need the weaker bound 6.029. Bounds24.outside proves the b estimate unconditionally for n ≤ 4 and n ≥ 11.
+In dimension n+1 a start with just one outgoing edge has mean 1 plus the mean for a start on the opposite facet, by FacetWalk.reduce. Thus the row at n gives the forced bound at n+1. The tightest comparison for c here is 39.707 < c^9. Bounds26.general and Bounds26.forced check the resulting implications from the seven finite inputs at n = 5 through 11. For n = 4 they only need the weaker bound 6.029. Bounds26.outside proves the b estimate unconditionally for n ≤ 4 and n ≥ 11.
 
 ## The new five-cube table
 
@@ -51,20 +61,20 @@ This is the total fee of all supersets of a fixed s-set. All fees through degree
 | n | N | Q | Q′ | Visits per program | Last depth |
 |---|---|---|---|---:|---:|
 | 6 | 31 | −1.59 | −1.535 | 1,467,797,461 | 28 |
-| 7 | 35 | −1.67 | −1.67 | 5,145,111,840 | 29 |
-| 8 | 51 | −1.49 | −1.49 | 1,378,915,234 | 26 |
+| 7 | 35 | −1.702 | −1.702 | 6,791,011,334 | 30 |
+| 8 | 51 | −1.558 | −1.558 | 2,481,367,295 | 27 |
 | 9 | 51 | −1.36 | −1.36 | 493,247,259 | 25 |
 
-The first two rows are prior runs. The new rows agree on both visits and stops at each depth, counting repetitions on different paths. The two programs share the mathematical coverage argument. In dimension nine the vertex arrays now have 512 entries, bit sets use eight words, and the ordering still sorts by degree, Hamming weight and label. The visited suffixes have at most 25 vertices, so each of their means is at most 24 by acyclicity. The extra numerical peak assertions in the C code are unnecessary for the conclusion.
+The rows for n = 7 and n = 8 have changed. Both programs agree at each depth, counting repeated visits along distinct paths. They share the mathematical coverage argument. In dimension nine the vertex arrays now have 512 entries, bit sets use eight words, and the ordering still sorts by degree, Hamming weight and label. The visited suffixes have at most 25 vertices, so each of their means is at most 24 by acyclicity. The extra numerical peak assertions in the C code are unnecessary for the conclusion.
 
-For n = 6, 7, 8 extend to H with all singleton outmaps and W_H ≥ 100 exactly as before. The caps on log W_H remain 10.15, 13.65, 22. Decreasing Q at n = 8 only strengthens the initial estimates. Let the corresponding time origins be 7.4, 13.65, 22. On any suffix A built from H short of the source we have
+For n = 6, 7, 8 extend to H with all singleton outmaps and W_H ≥ 100 exactly as before. The caps on log W_H remain 10.15, 13.65, 22. Decreasing Q at n = 7 and 8 only strengthens the initial estimates. Let the corresponding time origins be 7.4, 13.65, 22. On any suffix A built from H short of the source we have
 
     log W_A + P(D_A) + J(D_A, log W_A − time origin)
        ≤ Q′ + Σ_{u ∈ A} F_deg(u).                                      (I)
 
 This drops the positive 1.1/W term. Only n = 6 uses the .055 initial allowance. Write G = P+J₄ for the late row, valid at time ≥ 4. The functions P and G are nondecreasing. The basic bound without J applies at every time.
 
-Suppose E(v) exceeds the table target T. Then (T−1)L exceeds the cap on log W_H. In particular v and at least one successor lie outside H. Work by increasing dimension. The weight of a degree-one vertex is at most 2^11, 2^17, 2^26 respectively by the previous dimension and the facet reduction. The sink has weight one.
+Suppose E(v) exceeds the table target T. Then (T−1)L exceeds the cap on log W_H. In particular v and at least one successor lie outside H. Work by increasing dimension. For n = 6, 7, 8 respectively take v₀ = 1+9.698, 1+b^6, 1+b^7. By the opposite facet reduction each vertex of outdegree one has weight at most 2^v₀. In these cases T−1−v₀ is at least r = 4, 7, 11 respectively. The sink has weight one.
 
 ## The grouped opening
 
@@ -84,7 +94,7 @@ Write Y for the geometric mean of the other k sibling weights divided by W_B, Z 
 
 ### Accounting for repeated recipients
 
-For this paragraph use probabilities in A. By AM–GM, W_A ≥ s·2^(E(v)−1), so all degree-one vertices have mass at most δ = 1/40, 1/320, 1/2048 respectively, and the sink has mass at most δ/2. Every outgoing edge of a sibling goes to distance two from v. A recipient occurs at most twice. If twice, it is on the outgoing s-face and both edges back towards v are incoming.
+For this paragraph use probabilities in A. By AM–GM, W_A ≥ s·2^(E(v)−1), so all degree-one vertices have mass at most δ = 1/48, 1/384, 1/4096 respectively since s ≥ 3 and 3δ·2^r ≥ 1, and the sink has mass at most δ/2. Every outgoing edge of a sibling goes to distance two from v. A recipient occurs at most twice. If twice, it is on the outgoing s-face and both edges back towards v are incoming.
 
 First use desk #15048's mass bound. Charge 2/3 per occurrence on the s-face and one elsewhere. The only overcharge is 1/3 at double recipients. The successors of a double recipient are all at distance three and each can be counted at most three times. If the double recipient has degree at least two, its successors' mass sums to at least its own by AM–GM. The total overcharge is therefore covered by the mass at distance three plus binom(s,2)δ/3. The jth sibling in forward order has degree at least s−j by the argument with the two differing axes. At most two siblings have degree below two. At each of those we lose at most δ/3 when crediting 2/3 times its own mass to its charged successors.
 
@@ -98,10 +108,10 @@ Here F is a scalar, distinct from the indexed fees. We get s R (d F^k)^(1/s) ≤
 
 For s = 4 use the following refinement of (IV) as well. Let j count the double recipients adjacent to y. Give single recipients coefficient one. At each double involving y assign α to y's occurrence and 4/3−α to its partner, with 1/3 ≤ α ≤ 1. Use 2/3 on both sides of each other double. Then (IV) holds with
 
-    V = 1 + 3δ,    d = 1 + (t/2) α^(j/t) − V,
+    V = 1 + 2δ,    d = 1 + (t/2) α^(j/t) − V,
     F = 1 + [(4/3−α)^j (2/3)^(6−2j)]^(1/6).
 
-To see this, give a sibling of degree r among the last three the successor multiplier r′/2 times the r′th root of the product of its outgoing coefficients, where r′ = max(2,r). For degree one the deficit for coefficient a is at most (√a−a/2)δ ≤ δ/2, and for a sink it is at most δ/2. Together with the six possible double recipients this gives V.
+To see this, give a sibling of degree r among the last three the successor multiplier r′/2 times the r′th root of the product of its outgoing coefficients, where r′ = max(2,r). For degree one the deficit for coefficient a is at most (√a−a/2)δ ≤ δ/2, and for a sink it is at most δ/2. Write a₀ for the number of these three siblings with degree at most one and D₀ for the number of double recipients. There are exactly 6+D₀ internal outgoing edges from the four siblings. Three come from y, and the other three siblings supply at most 9−2a₀. Thus D₀ ≤ 6−2a₀. A double costs at most δ/3 beyond the charge to distance three, so the combined loss is at most (D₀/3+a₀/2)δ ≤ 2δ.
 
 Suppose p of these three siblings have degree at most two, and there are D₀ doubles in total. Each pair of siblings contributes at least one edge to the intervening distance-two corner, by the earlier-sibling argument. There are 6+D₀ internal outgoing edges and at most 12−p. Since all coefficients are at most one, the product of the three successor multipliers is at least
 
@@ -146,13 +156,13 @@ Cut24.support proves the step of adding the mass constraint after the entropy te
 
 ### Checking the opening comparisons
 
-For each profile, Groups24.py certifies
+For each profile, Groups26.py certifies
 
     log R − G(D_B) ≤ (T−1)L − Q′ − C_n(0) + C_n(s) + C_{n−1}(t).        (VIII)
 
 This contradicts E(v) > T by (I), (II) and the definition of R. Pair24.from_pair proves that implication given the potential and opening estimates. For each rectangle the script uses the maximum of zero and any certified lines (VII) at its left R endpoint, and an upper bound on log R at its right endpoint. Since G is nondecreasing, this covers the entire rectangle. Floating point is used only to propose parameters. The code recomputes each selected line with the integer log and root enclosures of twoopen.py at scale 10^19. Slopes round down and subtracted costs round up. In particular q may be replaced by a lower bound in λ(q) while using the exact z for the cost. Failure to certify a rectangle triggers subdivision or an assertion failure.
 
-For other degrees use A immediately after v, R = w(v)/(2W_A), and drop the last fee term in (VIII). At s = 1 or 8 the ordinary B_s suffices. For s = 5, 6, 7 outside the grouped cases, (A) in the earlier proof gives R ≤ .132, .103, .084 respectively. Thus G applies and (V) with d = s, a = R, M = 1 gives the lines. At s = 2 use P alone and R ≤ 1/2. Since W_A ≥ w(v), every degree-one probability is at most η = 1/25 in dimension six or 1/128 in dimensions seven and eight, with sink probability at most η/2. The square argument from desk #15048 gives M ≤ 2.1(1+3η/2)/3.1. In detail, for the three remaining square vertices let a be one plus incoming coefficients, charge external successors 2.1 and send a²/2.1 to the internal successor if present. The two possible sink locations give a ≤ 2.1 by the two inequalities checked in the script. AM–GM covers a times each mass for degrees at least two. Otherwise the loss is at most 2.1η/2 per vertex. Internal transfers cancel and outside recipients are distinct. This proves the stated M bound. Use the conditional version of (V) on this square.
+For other degrees use A immediately after v, R = w(v)/(2W_A), and drop the last fee term in (VIII). At s = 1 or 8 the ordinary B_s suffices. For s = 5, 6, 7 outside the grouped cases, (A) in the earlier proof gives R ≤ .132, .103, .084 respectively. Thus G applies and (V) with d = s, a = R, M = 1 gives the lines. At s = 2 use P alone and R ≤ 1/2. Since W_A ≥ w(v), every degree-one probability is at most η = 1/32, 1/256, 1/2048 respectively by the same r bounds, with sink probability at most η/2. The square argument from desk #15048 gives M ≤ 2.1(1+3η/2)/3.1. In detail, for the three remaining square vertices let a be one plus incoming coefficients, charge external successors 2.1 and send a²/2.1 to the internal successor if present. The two possible sink locations give a ≤ 2.1 by the two inequalities checked in the script. AM–GM covers a times each mass for degrees at least two. Otherwise the loss is at most 2.1η/2 per vertex. Internal transfers cancel and outside recipients are distinct. This proves the stated M bound. Use the conditional version of (V) on this square.
 
 ## Dimensions nine to eleven
 
@@ -175,8 +185,31 @@ For r ≥ .01, h(1,r)/r is decreasing and at .01 is below 5.7 < 10a. Thus P cann
 Build with Lean 4.33.1 and the pinned dependencies. The two build trees use the same walk definitions. Keep them separate.
 
 * In the standalone tree follow the [four-cube build](#how-to-build-the-new-lean-statements) through Four23Forced. Include Forced21, Stack21 and Bridge21. Build Five24 and run EvalFive24 with the same options. Expect (129444, true). This last evaluation is outside the kernel.
-* In the integrated tree follow that section through Stage23. Build Pair24, Cut24 and Bounds24 independently after Stage23, for example with `lean -j1 -DautoImplicit=false -o Pair24.olean Pair24.lean`. The new axiom reports list only propext, Classical.choice and Quot.sound.
-* Use Python 3.10 or newer with assertions enabled. Save [twoopen.py from desk #15048](https://github.com/sturdy4days/left-to-solve-biology/blob/9df6d88750f3b58cfb81ece437b95d012612c40c/notes/random-edge-auso-semismooth-fitness-landscape/sturdy4days-1.md#twoopenpy) beside Groups24.py as UTF-8 with LF and one final newline. The script checks its SHA-256. Run `python -IB Five24.py` and `python -IB Groups24.py`. My run certified 77 profiles, 162 intervals of m and 3,783 leaves in R including direct comparisons. Parameter selection need not give identical subdivision counts.
+* In the integrated tree follow that section through Stage23. Build Pair24, Cut24 and Bounds26 independently after Stage23, for example with `lean -j1 -DautoImplicit=false -o Pair24.olean Pair24.lean`. The new axiom reports list only propext, Classical.choice and Quot.sound.
+* Use Python 3.10 or newer with assertions enabled. Save [twoopen.py from desk #15048](https://github.com/sturdy4days/left-to-solve-biology/blob/9df6d88750f3b58cfb81ece437b95d012612c40c/notes/random-edge-auso-semismooth-fitness-landscape/sturdy4days-1.md#twoopenpy) beside Groups26.py as UTF-8 with LF and one final newline. The script checks its SHA-256. Run `python -IB Five24.py` and `python -IB Groups26.py`. My run certified 77 profiles, 159 intervals of m and 3,306 leaves in R including direct comparisons. Parameter selection need not give identical subdivision counts.
+
+Run `python -IB Peaks26.py` beside Tail23check.py and its imports to verify the three initial allowances and peak bounds with these Q values.
+
+### Seven- and eight-cube replay
+
+First run `python -IB Reproduce23.py --generate` using Suffix21.c and Replay21.c below. Then run `python -IB MakeSeven26.py`. It sets the parameters for both dimensions and partitions each traversal. Each process enumerates the same prefix to depth ten. At that depth it increments a zero-based visit counter before any stopping test, retaining a visit exactly when its index modulo the part count equals its part number. Every subtree appears once, including the case of a terminal root. Nodes above the cut are counted once by checking agreement across parts. The order of the counters in the replay has no effect on the tests.
+
+```sh
+set -e
+for name in Seven26 Eight26; do
+  clang -O3 -std=c11 -Wall -Wextra "${name}Suffix.c" -lm -o "${name}Suffix"
+  clang -O3 -std=c11 -Wall -Wextra -ftrapv "${name}Replay.c" -lm -o "${name}Replay"
+  for i in 0 1 2 3 4; do "./${name}Suffix" "$i" 5 > "${name}Suffix-$i.log"; done
+  for i in 0 1 2 3 4 5; do "./${name}Replay" "$i" 6 > "${name}Replay-$i.log"; done
+done
+python -IB JoinSeven26.py
+```
+
+You can distribute these commands or rerun just one part. Keep one complete set of logs per program in a clean directory. The join checks that the per-depth totals and stops agree. It does not prove coverage of the orientations. See [the original traversal argument](#replaying-the-arithmetic). My local builds also used `-march=native` for speed. Avoid fast-math.
+
+### Nine-cube replay and previous eight-cube benchmark
+
+The older eight-cube calculation here is a cross-check only. The new Q for n = 8 requires Eight26 above.
 * Replay the [earlier checks](#independent-replay-of-the-terminal-searches) including Entropy21unified.py, Tail23check.py and the first two terminal rows. For the two new rows save Suffix21.c, Replay21.c and ReproduceBoth24.py together, and use Clang with 128-bit integer support and ordinary floating-point semantics. Exponentials only suggest weights that are then checked with integers.
 
 ```sh
@@ -565,16 +598,16 @@ end Cut24
 #print axioms Cut24.support
 ```
 
-### Bounds24.lean
+### Bounds26.lean
 
 ```lean
 import Stage23
 
-namespace Bounds24
+namespace Bounds26
 open Finset Real SuffixAUSO Bio.RandomEdgeAUSO
 
 theorem growth (n : ℕ) (hn : 11 ≤ n) :
-    log 2 * exp 2 / 5 * ((n:ℝ)+199/200) * (5/4:ℝ)^n ≤ (15834/10000:ℝ)^n := by
+    log 2 * exp 2 / 5 * ((n:ℝ)+199/200) * (5/4:ℝ)^n ≤ (1583/1000:ℝ)^n := by
   induction n,hn using Nat.le_induction with
   | base =>
     have h2 : log 2 ≤ 694/1000 := by linarith only [log_two_lt_d9]
@@ -592,14 +625,14 @@ theorem growth (n : ℕ) (hn : 11 ≤ n) :
     rw [pow_succ,pow_succ]
     refine le_trans ?_ (mul_le_mul_of_nonneg_right ih (by norm_num))
     push_cast
-    have a : ((n:ℝ)+1+199/200)*(5/4) ≤ ((n:ℝ)+199/200)*(15834/10000) := by
+    have a : ((n:ℝ)+1+199/200)*(5/4) ≤ ((n:ℝ)+199/200)*(1583/1000) := by
       linarith only [nh]
     linarith only [mul_le_mul_of_nonneg_left a
       (show (0:ℝ) ≤ log 2 * exp 2 / 5 * (5/4:ℝ)^n by positivity)]
 
 
 theorem outside {n : ℕ} (O : AUSO n) (x : Cube n) (r : n ≤ 4 ∨ 11 ≤ n) :
-    expSteps O x ≤ (15834/10000:ℝ)^n := by
+    expSteps O x ≤ (1583/1000:ℝ)^n := by
   rcases r with h|h
   · interval_cases n
     · exact (expSteps_le_pow_sub_one O x).trans (by norm_num)
@@ -611,7 +644,7 @@ theorem outside {n : ℕ} (O : AUSO n) (x : Cube n) (r : n ≤ 4 ∨ 11 ≤ n) :
 
 
 theorem after_twelve (n : ℕ) (hn : 12 ≤ n) :
-    1 + log 2 * exp 2 / 5 * ((n:ℝ)+199/200) * (5/4:ℝ)^n ≤ (15058/10000:ℝ)^(n+1) := by
+    1 + log 2 * exp 2 / 5 * ((n:ℝ)+199/200) * (5/4:ℝ)^n ≤ (15054/10000:ℝ)^(n+1) := by
   have hl : 0 < log 2 := log_pos (by norm_num)
   induction n,hn using Nat.le_induction with
   | base =>
@@ -626,10 +659,10 @@ theorem after_twelve (n : ℕ) (hn : 12 ≤ n) :
     norm_num
   | succ n hn ih =>
     have en : (12:ℝ) ≤ n := by exact_mod_cast hn
-    rw [pow_succ (5/4:ℝ),pow_succ (15058/10000:ℝ) (n+1)]
+    rw [pow_succ (5/4:ℝ),pow_succ (15054/10000:ℝ) (n+1)]
     refine le_trans ?_ (mul_le_mul_of_nonneg_right ih (by norm_num))
     push_cast
-    have a : ((n:ℝ)+1+199/200)*(5/4) ≤ ((n:ℝ)+199/200)*(15058/10000) := by
+    have a : ((n:ℝ)+1+199/200)*(5/4) ≤ ((n:ℝ)+199/200)*(15054/10000) := by
       linarith only [en]
     linarith only [mul_le_mul_of_nonneg_left a
       (show (0:ℝ) ≤ log 2 * exp 2 / 5 * (5/4:ℝ)^n by positivity)]
@@ -637,9 +670,9 @@ theorem after_twelve (n : ℕ) (hn : 12 ≤ n) :
 
 noncomputable def limits : ℕ → ℝ
   | 5 => 9698/1000
-  | 6 => (15834/10000:ℝ)^6
-  | 7 => (15834/10000:ℝ)^7
-  | 8 => 388/10
+  | 6 => (1583/1000:ℝ)^6
+  | 7 => (1583/1000:ℝ)^7
+  | 8 => 38707/1000
   | 9 => 5876/100
   | 10 => 8839/100
   | 11 => 131
@@ -649,7 +682,7 @@ def Checked : Prop :=
   ∀ m, 5 ≤ m → m ≤ 11 → ∀ (P : AUSO m) (v : Cube m), expSteps P v ≤ limits m
 
 theorem general (h : Checked) {n : ℕ} (O : AUSO n) (x : Cube n) :
-    expSteps O x ≤ (15834/10000:ℝ)^n := by
+    expSteps O x ≤ (1583/1000:ℝ)^n := by
   by_cases hs : n ≤ 4 ∨ 11 ≤ n
   · exact outside O x hs
   refine (h n (by omega) (by omega) O x).trans ?_
@@ -658,7 +691,7 @@ theorem general (h : Checked) {n : ℕ} (O : AUSO n) (x : Cube n) :
   interval_cases n <;> norm_num [limits]
 
 theorem forced (z : Checked) {n : ℕ} (O : AUSO n) (x : Cube n)
-    (h : (outIdx O x).card = 1) : expSteps O x ≤ (15058/10000:ℝ)^n := by
+    (h : (outIdx O x).card = 1) : expSteps O x ≤ (15054/10000:ℝ)^n := by
   cases n with
   | zero =>
     have hu := (Finset.card_le_univ (outIdx O x)).trans_eq (Fintype.card_fin 0)
@@ -679,17 +712,17 @@ theorem forced (z : Checked) {n : ℕ} (O : AUSO n) (x : Cube n)
       interval_cases n <;> norm_num [limits]
     exact (add_le_add (le_refl (1:ℝ)) (TiltNumbers.all_dimensions P v)).trans
       (after_twelve n (by omega))
-end Bounds24
+end Bounds26
 
-#print axioms Bounds24.outside
-#print axioms Bounds24.general
-#print axioms Bounds24.forced
+#print axioms Bounds26.outside
+#print axioms Bounds26.general
+#print axioms Bounds26.forced
 ```
 
-### Groups24.py
+### Groups26.py
 
 ```python
-"""New two-group opening checks. Python 3.10+, python -IB Groups24.py.
+"""Two-group openings with a sharper count. Python 3.10+, python -IB Groups26.py.
 Keep the pinned twoopen.py from sturdy4days next to this file (LF).
 Only hints() uses floats. Every selected line is recomputed with bounds.
 """
@@ -700,13 +733,15 @@ assert hashlib.sha256((here/'twoopen.py').read_bytes()).hexdigest()=='0c5eb030ec
 sys.path.insert(0,str(here))
 import twoopen as a
 from twoopen import F,comb,prod,charge,lo,hi,root,rootlo,Q,L,potential,fees,B
-b=F(15834,10000)
+b=F(1583,1000)
 
 from math import log1p,log
-a.bud[8]=F(-149,100)
-target={6:b**6,7:b**7,8:F(388,10)}
-def delta(n):return F(1,{6:40,7:320,8:2048}[n])
-assert __debug__ and a.bud[6]==F(-1535,1000) and a.bud[7]==F(-167,100)
+a.bud[8]=F(-1558,1000)
+assert a.bud[7]==F(-167,100)
+a.bud[7]=F(-1702,1000)
+target={6:b**6,7:b**7,8:F(38707,1000)}
+def delta(n):return F(1,{6:48,7:384,8:4096}[n])
+assert __debug__ and a.bud[6]==F(-1535,1000) and a.bud[7]==F(-1702,1000)
 def lam(p,upper=False):
  assert 0<=p<1
  return (hi if upper else lo)(p.denominator,p.denominator-p.numerator)
@@ -724,7 +759,7 @@ def mass(n,s,t,j,alpha):
  eps=delta(n)
  if s==4:
   assert 0<=j<=3 and F(1,3)<=alpha<=1
-  U=1+3*eps
+  U=1+2*eps
   H=1+rootlo((F(4,3)-alpha)**j*F(2,3)**(6-2*j),6)
  else:
   assert s in (3,5) and j==k and alpha==F(2,3)
@@ -823,11 +858,11 @@ def grouped(n,s,t,j,cap):
  return count,leaves
 
 def starts():
- assert F(63,4)<b**6<16 and F(249,10)<b**7<26
- assert 1+F(9698,1000)<11
- assert (40*2**11)**4<=3**4*2**59
- assert (320*2**17)**10<=3**10*2**239
- assert target[8]>38 and 2048*2**26<=3*2**37
+ # For each n the weight of a singleton is at most 2^v.
+ # v <= target[n]-1-r, so delta=1/(3*2^r) works for s>=3.
+ for n,v,r in [(6,1+F(9698,1000),4),(7,1+target[6],7),(8,1+target[7],11)]:
+  assert target[n]-1-r>=v
+  assert delta(n)*3*2**r>=1
  T=F(21,10)
  assert 1+2/T<=T and 1+(1+1/T)**2/T<=T
  profiles=leaves=boxes=0
@@ -848,8 +883,8 @@ def starts():
       profiles+=1
     continue
    if s==2:
-    eta=F(1,25 if n==6 else 128)
-    assert (25*2**11)**4<=2**63 and (128*2**17)**10<=2**249
+    eta=F(1,{6:32,7:256,8:2048}[n])
+    assert eta>=F(1,2**{6:5,7:8,8:12}[n])
     M=T*(1+3*eta/2)/(1+T)
     top=F(1,2)
    else:
@@ -863,7 +898,7 @@ def starts():
  print('profiles, m boxes, R leaves:',profiles,boxes,leaves)
 
 def finish():
- assert a.bud[8]==F(-149,100)
+ assert a.bud[8]==F(-1558,1000)
  assert all(x>=0 for x in fees)
  assert L>0 and 10*hi(2,1)<=F(694,100)*Q
  slopes=[F(y-x,1000*(v-u)) for x,y,u,v in zip(a.P,a.P[1:],a.grid,a.grid[1:])]
@@ -883,7 +918,7 @@ def finish():
   assert u<t and len(fees)==12
   print(n,s,'maximum less than or equal to', (u*10**6).__ceil__(),'/ 1000000')
  target.update({0:0,1:1,2:2,3:F(15,4),4:F(6029,1000),5:F(9698,1000)})
- c=F(15058,10000)
+ c=F(15054,10000)
  for n in range(12):
   assert target[n]<=b**n and target[n]+1<=c**(n+1)
  tail=F(694,1000)*F(37,5)/5*(12+F(199,200))*F(5,4)**12
@@ -893,6 +928,116 @@ def finish():
 if __name__=='__main__':
  starts()
  finish()
+```
+
+### MakeSeven26.py
+
+```python
+"""Derive both independently written C traversals from Reproduce23.py's n=7 outputs."""
+from pathlib import Path
+import hashlib
+for kind,pre,sha in [
+ ('Suffix','calls[h]++;total++;','5710ebeab605ea5bb9ec6a49791364ca59a58f3abfd71c355eed15c9613da930'),
+ ('Replay','total++;visited[h]++;','b691a1719fa77872f4e883458eec8497ee1c9fc96b0b1c6918fb8bf6b182b81c')]:
+    src=Path('Pair167000'+kind+'23.c').read_text('utf-8')
+    assert src.count(pre)==src.count('int main(void){')==src.count('-167000')==1
+    src='''static long long cursor;
+static int part,parts;
+extern int atoi(const char *);
+'''+src.replace('-167000','-170200').replace('int main(void){',r'''int main(int argc,char **argv){
+    if(argc!=3)return 2;
+    part=atoi(argv[1]);parts=atoi(argv[2]);
+    if(part<0||part>=parts||parts>256)return 2;
+    printf("shard=%d of=%d cut=10\n",part,parts);''')
+    src=src.replace(pre,'if(h==10 && (cursor++ % parts)!=part)return;\n    '+(pre if kind=='Suffix' else 'visited[h]++;total++;'))
+    data=(src.rstrip()+'\n').encode()
+    assert hashlib.sha256(data).hexdigest()==sha
+    Path('Seven26'+kind+'.c').write_bytes(data)
+    assert data.count(b'7,-170200,25240000000')==1
+    Path('Eight26'+kind+'.c').write_bytes(data.replace(b'7,-170200,25240000000',b'8,-155800,39900000000'))
+```
+
+### JoinSeven26.py
+
+```python
+"""Check that the two pairs of traversals describe one identical search.
+Usage: python -IB JoinSeven26.py [directory containing the logs]
+"""
+from pathlib import Path
+import sys,re,hashlib
+root=Path(sys.argv[1] if len(sys.argv)>1 else '.')
+if not __debug__: raise RuntimeError('Do not disable Python assertions')
+def join(kind):
+    logs=sorted(root.glob(prefix+kind+'-*.log'))
+    assert logs,kind
+    tables={}
+    for name in logs:
+        rows=name.read_text('utf-8-sig').splitlines()
+        head=re.fullmatch(r'shard=(\d+) of=(\d+) cut=10',rows[0])
+        i,m=map(int,head.groups())
+        assert i not in tables and m==len(logs) and 0<=i<m<=256
+        assert name.name==f'{prefix}{kind}-{i}.log'
+        assert rows[1]==(check if kind=='Suffix' else f'begin n={n}')
+        data={}
+        for row in rows[2:-1]:
+            if re.fullmatch(rf'(?:progress n={n} calls|audit n={n} visited)=\d+',row):continue
+            hit=re.fullmatch(r'size=(\d+) (?:visits|calls)=(\d+) stop=(\d+)',row)
+            assert hit,row
+            h,v,z=map(int,hit.groups())
+            assert h==1+len(data) and 0<=z<=v and v>0
+            data[h]=(v,z)
+        assert data[1]==(1,0)
+        stop=re.fullmatch(rf'(?:PASS|REPLAY) n={n} total=(\d+)(?: least_margin=[.eE+0-9-]+)?',rows[-1])
+        assert stop and int(stop.group(1))==sum(p for p,q in data.values()),name
+        assert max(data)<=limit
+        tables[i]=data
+    tab={}
+    for h in range(1,1+max(map(max,tables.values()))):
+        vs=[t.get(h,(0,0)) for t in tables.values()]
+        if h<10:
+            assert len(set(vs))==1
+            tab[h]=vs[0]
+        else:
+            if h==10:
+                assert max(v[0] for v in vs)-min(v[0] for v in vs)<=1
+            tab[h]=tuple(map(sum,zip(*vs)))
+    assert tab[max(tab)][0]==tab[max(tab)][1]
+    print(kind,len(logs),'shards',sum(r for r,z in tab.values()),'visits')
+    return tab
+for n,prefix,q,limit,peak in [(7,'Seven26',170200,35,25240000000),(8,'Eight26',155800,51,39900000000)]:
+    check=f'checking n={n} Q=-{q} bound={peak}'
+    a=join('Suffix')
+    b=join('Replay')
+    assert a==b
+    for d,(r,z) in a.items():print(d,r,z)
+    print('Agreement in dimension',n,'visits',sum(r for r,z in a.values()),'depth',max(a))
+```
+
+### Peaks26.py
+
+```python
+"""Check the changed terminal and initial bounds. Keep Tail23check.py and its imports beside this file."""
+from pathlib import Path
+import sys
+sys.path.insert(0,str(Path(__file__).resolve().parent))
+import Tail23check as a
+from fractions import Fraction as R
+from math import comb
+assert __debug__
+for n,size,q,k,u,t in [
+ (6,31,-1590,1015,740,R(1583,1000)**6),
+ (7,35,-1702,1365,1365,R(1583,1000)**7),
+ (8,51,-1558,2200,2200,R(38707,1000))]:
+    cap=R(k,100)
+    fee=sum(sorted([a.F[d] for d in range(1,n+1) for _ in range(comb(n,d))],reverse=True)[:size-1])
+    assert R(fee,a.S)+R(q,1000)<=cap
+    assert R(a.loghi(201*a.S)+a.P[-1]+a.ceil(a.K,100),a.S)<=cap
+    assert R(a.b22.total(n-1,0)+a.F[1],a.S)+R(q,1000)<=cap
+    assert cap<(t-1)*R(a.L,a.S)
+    i,r=divmod(k-u,100)
+    assert all((100-r)*x+r*y<=(a.S*55//10 if n==6 else 0)
+               for x,y in zip(a.J[i],a.J[i+1]))
+    print(n,'peak and initial allowance verified')
 ```
 
 ### ReproduceBoth24.py
