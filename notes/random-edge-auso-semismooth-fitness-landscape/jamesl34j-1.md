@@ -169,11 +169,54 @@ After the earlier imports are available, the new files can be compiled in this o
 
 ```sh
 set -e
-for name in Follow29 Bounds29 Corner29 Charge29 Gap29 Interval29 Shared29 Layers29 Ratio29
+for name in Follow29 Bounds29 Corner29 Charge29 Gap29 Interval29 Shared29 Layers29 Ratio29 Bonus29 Sharper29 Subsets29 Sequence29
 do
   lean -DautoImplicit=false -o "$name.olean" "$name.lean"
 done
 ```
+
+## Stronger insertion estimates for future checks
+
+The numerical work above uses the earlier inequality (A) and its wider intervals. The first refinement is independent of the numerical searches. It applies to every closed suffix A with total weight W ≥ 100 and every ready vertex v of outdegree d ≥ 3, with r = w(v)/W. It improves the local ratio constraint. The two all-dimension estimates at the start of this note are unchanged.
+
+    (d r)^d (6/5) ∏_{i=0}^{d−1} (4 + max(1,i)) ≤ 8.02^d.
+
+| d | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| Strict upper bound for r | .474 | .337 | .254 | .200 | .162 | .134 | .113 | .097 | .084 |
+
+Call the outgoing neighbors of v siblings. A child is an outgoing neighbor of a sibling. Each child has at most two parents among the siblings. Give a child with one parent multiplier 2 and one with two parents multiplier 1. In either case its total multiplicity, summed over its parents, is exactly two. Write m(z) for this multiplier.
+
+For a sibling u with k > 0 outgoing edges, the product of the k ratios w(z)/w(u) is 2^(−k). Sum log t ≤ t−1 with t = 2 m(z) w(z)/w(u). If ℓ of these children have a single parent, the result is
+
+    (k + ℓ log 2) w(u) ≤ 2 Σ_z m(z) w(z).
+
+Use log 2 ≥ 2/3. Including the same unit allowance for the sink as in (A), the sum of sibling weights multiplied by their new factors 4 + max(1,k) + 2ℓ/3 is at most 4W + 1.
+
+Order siblings by forward topological rank. The old product estimate follows by charging each sibling at least as many outgoing edges as it has later siblings. For the last three siblings x, y, z the old factors were 6, 5, 5. The square for each pair is reached from the earlier sibling. If y or z has at least two outgoing edges, the product is at least 6 × 6 × 5. Otherwise y points to the yz square and cannot point to the xy square, so x has a child with a single parent. If z also points to the yz square, both square children of x have a single parent. This gives (6+4/3) × 5 × 5. If z does not, y also has a child with a single parent. This gives (6+2/3) × (5+2/3) × 5. Each case yields at least 180. The increase from 150 to 180 gives the factor 6/5. The remaining arithmetic follows (A).
+
+
+### Accounting for every pair
+
+There is a stronger product comparison for d ≥ 4. It uses every subset of the siblings. For any m of them, sum their outdegrees k and their counts ℓ of children with a single parent. The totals K and L satisfy
+
+    K ≥ m(m−1)/2,    K + L ≥ m(m−1).
+
+Indeed the square of each pair is reached from at least one of the two siblings. If both point to it, they contribute two to K. Otherwise they contribute one to K and one to L. No other sibling can point to this square. Distinct pairs use distinct outgoing edges. Subsets29.sum_bound therefore bounds the sum of the m new factors below by 4m + 5m(m−1)/6.
+
+Put a₀ = a₁ = 5, a₂ = 7, and aⱼ = 4 + 5j/3 for j ≥ 3. The first m terms have exactly this sum for m ≥ 3. For m = 1,2 use the individual lower bound 5. This gives the product inequality
+
+    ∏ sibling factors ≥ ∏_{j=0}^{d−1} aⱼ.
+
+For a proof, write the factors of a subset in increasing order p₁,…,pₘ. The partial sums of pᵢ − aᵢ₋₁ are nonnegative. Since log pᵢ − log aᵢ₋₁ ≥ (pᵢ − aᵢ₋₁)/pᵢ, summation by parts gives a nonnegative sum of log differences. Equivalently, remove a largest factor pₘ and use pₘ as a common denominator in the induction hypothesis. Sequence29.compareLogs follows the latter proof.
+
+The two-step ratio estimate becomes (d r)^d ∏ aⱼ ≤ 8.02^d. Use the three-sibling estimate for d = 3. Here are the combined limits for W ≥ 100.
+
+| d | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| Strict upper bound for r | .474 | .319 | .230 | .174 | .137 | .111 | .092 | .078 | .066 |
+
+Compile Bonus29, Sharper29, Subsets29 and Sequence29 in this order after Ratio29. Sharper29.checked and Sequence29.checked certify the tables directly from a closed set, a ready vertex, the lower bound on W and the degree range. The numerical work reported earlier in this note uses the old, wider intervals.
 
 ## Reproducing the calculations
 
@@ -3070,4 +3113,598 @@ end Ratio29
 #print axioms Ratio29.product
 #print axioms Ratio29.bound
 #print axioms Ratio29.checked
+```
+
+### Bonus29.lean
+
+```lean
+import Ratio29
+namespace Bonus29
+open Finset Real Bio.RandomEdgeAUSO MetricWalk ReverseOrder Nested159 SuffixAUSO
+open Charge29 Gap29 Shared29 SiblingWalk Layers29 Ratio29
+noncomputable section
+variable {n : ℕ} (O : AUSO n) (v : Cube n)
+
+def singletons (u : Cube n) :=
+  (nextSet O u).filter fun z => (parents O v z).card = 1
+
+def pay (u : Cube n) : ℝ := factor (outIdx O u).card + (2/3)*(singletons O v u).card
+
+theorem base (u : Cube n) : factor (outIdx O u).card ≤ pay O v u :=
+  le_add_of_nonneg_right (by positivity)
+
+theorem five (u : Cube n) : 5 ≤ pay O v u := by
+  apply le_trans _ (base O v u)
+  unfold factor
+  have h : (1:ℝ) ≤ ↑(max 1 (outIdx O u).card) := by exact_mod_cast le_max_left 1 _
+  linarith
+
+theorem paypos (u : Cube n) : 0 < pay O v u := (fp _).trans_le (base O v u)
+
+theorem earned (u : Cube n) (d k : ℕ) (hd : d ≤ (outIdx O u).card)
+    (hk : k ≤ (singletons O v u).card) :
+    4 + (d:ℝ) + 2/3*k ≤ pay O v u := by
+  unfold pay factor
+  exact add_le_add (add_le_add le_rfl (Nat.cast_le.mpr (hd.trans (le_max_right _ _))))
+    (mul_le_mul_of_nonneg_left (Nat.cast_le.mpr hk) (by norm_num))
+
+theorem alone {i j : Fin n} (ne : i ≠ j) (hi : i ∈ outIdx O v)
+    (hj : j ∈ outIdx O (flipAt v i)) (miss : i ∉ outIdx O (flipAt v j)) :
+    flipAt (flipAt v i) j ∈ singletons O v (flipAt v i) := by
+  let x := flipAt v i
+  let y := flipAt v j
+  let z := flipAt x j
+  have hz : z ∈ nextSet O x := mem_image.mpr ⟨j,hj,rfl⟩
+  have alt : z = flipAt y i := flipAt_comm v i j
+  have ax : axes v z = {i,j} := by
+    have a := two_axes x ne
+    rwa [show flipAt x i = v by unfold x; rw [flipAt_involutive]] at a
+  refine mem_filter.mpr ⟨hz,?_⟩
+  have single : parents O v z = {x} := by
+    ext u
+    simp only [mem_singleton]
+    constructor
+    · intro hu
+      have a := (axes_of_parent O hu).2
+      rw [ax,image_insert,image_singleton] at a
+      rcases mem_insert.mp a with h|h
+      · exact h
+      have h' := mem_singleton.mp h
+      subst u
+      obtain ⟨k,hk,ek⟩ := mem_image.mp (mem_filter.mp hu).2
+      exact False.elim (miss ((flipAt_inj y (ek.trans alt)) ▸ hk))
+    · rintro rfl
+      exact mem_filter.mpr ⟨mem_image.mpr ⟨i,hi,rfl⟩,hz⟩
+  change (parents O v z).card = 1
+  rw [single,card_singleton]
+
+theorem excludes {α : Type} [DecidableEq α] {A : Finset α} {i j : α} (le : A.card ≤ 1)
+    (hj : j ∈ A) (ne : i ≠ j) : i ∉ A := by
+  intro hi
+  have h : ({i,j} : Finset α) ⊆ A := insert_subset hi (singleton_subset_iff.mpr hj)
+  have t := (card_le_card h).trans le
+  simp [ne] at t
+
+/-- Three neighbors in order give a product of at least 180 instead of 150. -/
+theorem triple {i j k : Fin n} (ij : i ≠ j) (ik : i ≠ k) (jk : j ≠ k)
+    (hi : i ∈ outIdx O v) (hj : j ∈ outIdx O v) (hk : k ∈ outIdx O v)
+    (p : (topoRank O (flipAt v i)).val ≤ (topoRank O (flipAt v j)).val)
+    (q : (topoRank O (flipAt v j)).val ≤ (topoRank O (flipAt v k)).val) :
+    180 ≤ pay O v (flipAt v i) * pay O v (flipAt v j) * pay O v (flipAt v k) := by
+  let x := flipAt v i
+  let y := flipAt v j
+  let z := flipAt v k
+  have xy : j ∈ outIdx O x := SiblingWalk.first O v ij hi hj p
+  have xz : k ∈ outIdx O x := SiblingWalk.first O v ik hi hk (p.trans q)
+  have yz : k ∈ outIdx O y := SiblingWalk.first O v jk hj hk q
+  have two : 2 ≤ (outIdx O x).card := by
+    by_contra! h
+    exact excludes (show (outIdx O x).card ≤ 1 by omega) xz jk xy
+  have six (w : Cube n) (h : 2 ≤ (outIdx O w).card) : 6 ≤ pay O v w := by
+    linarith only [earned O v w 2 0 h (Nat.zero_le _)]
+  have goal (a b c : ℝ) (_aa : 0 ≤ a) (bb : 0 ≤ b) (cc : 0 ≤ c) (num : 180 ≤ a*b*c)
+      (ax : a ≤ pay O v x) (by' : b ≤ pay O v y) (cz : c ≤ pay O v z) :
+      180 ≤ pay O v x * pay O v y * pay O v z := by
+    exact num.trans (mul_le_mul (mul_le_mul ax by' bb (paypos O v _).le)
+      cz cc (mul_pos (paypos O v _) (paypos O v _)).le)
+  by_cases y2 : 2 ≤ (outIdx O y).card
+  · exact goal 6 6 5 (by norm_num) (by norm_num) (by norm_num) (by norm_num)
+      (six x two) (six y y2) (five _ _ _)
+  by_cases z2 : 2 ≤ (outIdx O z).card
+  · exact goal 6 5 6 (by norm_num) (by norm_num) (by norm_num) (by norm_num)
+      (six x two) (five _ _ _) (six z z2)
+  have a : flipAt x j ∈ singletons O v x :=
+    alone O v ij hi xy (excludes (A := outIdx O y) (by omega) yz ik)
+  by_cases shared : j ∈ outIdx O z
+  · have b : flipAt x k ∈ singletons O v x :=
+      alone O v ik hi xz (excludes (A := outIdx O z) (by omega) shared ij)
+    have t : 2 ≤ (singletons O v x).card := by
+      by_contra! h
+      exact excludes (show (singletons O v x).card ≤ 1 by omega) b
+        (fun e => jk (flipAt_inj x e)) a
+    exact goal (4+2+2/3*2) 5 5 (by norm_num) (by norm_num) (by norm_num) (by norm_num)
+      (by simpa using earned O v x 2 2 two t) (five _ _ _) (five _ _ _)
+  · have b : flipAt y k ∈ singletons O v y := alone O v jk hj yz shared
+    exact goal (4+2+2/3*1) (4+1+2/3*1) 5 (by norm_num) (by norm_num) (by norm_num)
+      (by norm_num) (by simpa using earned O v x 2 1 two (card_pos.mpr ⟨_,a⟩))
+      (by simpa using earned O v y 1 1 (card_pos.mpr ⟨_,yz⟩) (card_pos.mpr ⟨_,b⟩))
+      (five _ _ _)
+
+theorem largest (S : Finset (Cube n)) (sub : S ⊆ nextSet O v) (size : S.card = 3) :
+    180 ≤ ∏ u ∈ S, pay O v u := by
+  obtain ⟨x,hx,least⟩ := exists_min_image S (fun u => (topoRank O u).val)
+    (card_pos.mp (by omega))
+  have subs := (erase_subset x S).trans sub
+  have a : (S.erase x).card = 2 := by rw [card_erase_of_mem hx,size]
+  obtain ⟨y,hy,second⟩ := exists_min_image (S.erase x) (fun u => (topoRank O u).val)
+    (card_pos.mp (by omega))
+  have b : ((S.erase x).erase y).card = 1 := by rw [card_erase_of_mem hy,a]
+  obtain ⟨z,hz⟩ := card_eq_one.mp b
+  have zmem : z ∈ (S.erase x).erase y := by rw [hz];exact mem_singleton_self _
+  have ze := mem_of_mem_erase zmem
+  have zn := (mem_erase.mp ze).1
+  have yn := (mem_erase.mp hy).1
+  have zy := (mem_erase.mp zmem).1
+  obtain ⟨i,hi,ei⟩ := mem_image.mp (sub hx)
+  obtain ⟨j,hj,ej⟩ := mem_image.mp (sub (mem_of_mem_erase hy))
+  obtain ⟨k,hk,ek⟩ := mem_image.mp (sub (mem_of_mem_erase ze))
+  have ij : i ≠ j := fun h => yn (by rw [← ej,← ei,h])
+  have ik : i ≠ k := fun h => zn (by rw [← ek,← ei,h])
+  have jk : j ≠ k := fun h => zy (by rw [← ek,← ej,h])
+  have t := triple O v ij ik jk hi hj hk (by rw [ei,ej]; exact least _ (mem_of_mem_erase hy))
+    (by rw [ej,ek]; exact second z ze)
+  rw [ei,ej,ek] at t
+  rw [← prod_erase_mul _ _ hx,← prod_erase_mul _ _ hy,hz,prod_singleton]
+  linarith only [t]
+
+theorem raised (s : Finset (Cube n)) (hs : s ⊆ nextSet O v) (hd : 3 ≤ s.card) :
+    6/5 * (∏ i ∈ range s.card, factor i) ≤ ∏ u ∈ s, pay O v u := by
+  induction s using Finset.strongInductionOn with
+  | _ s ih =>
+    by_cases e : s.card = 3
+    · apply le_trans _ (largest O v s hs e)
+      rw [e]
+      norm_num [prod_range_succ,factor]
+    obtain ⟨x,hx,least⟩ := exists_min_image s (fun u => (topoRank O u).val)
+      (card_pos.mp (by omega))
+    have lower := spread_rank O hs hx least
+    have mono : factor (s.erase x).card ≤ pay O v x := by
+      apply le_trans _ (base O v x)
+      unfold factor
+      exact add_le_add le_rfl (Nat.cast_le.mpr (max_le_max le_rfl lower))
+    have smaller := ih (s.erase x) (erase_ssubset hx) ((erase_subset _ _).trans hs)
+      (by rw [card_erase_of_mem hx]; omega)
+    rw [← card_erase_add_one hx,prod_range_succ,← mul_assoc,← prod_erase_mul _ _ hx]
+    exact mul_le_mul smaller mono (fp _).le (prod_nonneg fun _ _ => (paypos O v _).le)
+
+end
+end Bonus29
+#print axioms Bonus29.triple
+#print axioms Bonus29.raised
+```
+
+### Sharper29.lean
+
+```lean
+import Bonus29
+namespace Sharper29
+open Finset Real Bio.RandomEdgeAUSO MetricWalk ReverseOrder Nested159 SuffixAUSO
+open Charge29 Gap29 Shared29 SiblingWalk Layers29 Ratio29 Bonus29
+noncomputable section
+variable {n : ℕ} (O : AUSO n) (v : Cube n)
+
+/-- Spend a second copy of a child's weight only if there is exactly one parent. -/
+def mult (z : Cube n) : ℝ := if (parents O v z).card = 1 then 2 else 1
+def bill (u : Cube n) := ∑ z ∈ nextSet O u, mult O v z * mass O z
+
+theorem layer (A : Finset (Cube n)) (c : Closed O A) (r : Ready O A v) :
+    (∑ u ∈ nextSet O v, bill O v u) ≤ 2 * (total O A - total O (nextSet O v)) := by
+  let B := A \ nextSet O v
+  have incl (u : Cube n) (hu : u ∈ nextSet O v) : nextSet O u ⊆ B := by
+    intro z hz
+    obtain ⟨i,hi,e⟩ := mem_image.mp hz
+    refine mem_sdiff.mpr ⟨?_,disjoint_left.mp (apart O u v hu) hz⟩
+    rw [← e]
+    exact c u (contained O A v r hu) i hi
+  have eq (u : Cube n) (hu : u ∈ nextSet O v) :
+      bill O v u = ∑ z ∈ B, if z ∈ nextSet O u then mult O v z * mass O z else 0 := by
+    rw [← sum_filter,filter_mem_eq_inter,inter_eq_right.mpr (incl _ hu)]
+    rfl
+  have rest : total O A - total O (nextSet O v) = total O B := by
+    exact (sum_sdiff_eq_sub (contained O A v r)).symm
+  rw [rest,sum_congr rfl eq,sum_comm]
+  change _ ≤ 2 * ∑ z ∈ B, mass O z
+  rw [mul_sum]
+  refine sum_le_sum fun z _ => ?_
+  rw [← sum_filter,sum_const,nsmul_eq_mul,← mul_assoc]
+  apply mul_le_mul_of_nonneg_right _ (pos O z).le
+  change ((parents O v z).card:ℝ) * mult O v z ≤ 2
+  unfold mult
+  split
+  · rename_i e
+    norm_num [e]
+  · rw [mul_one]
+    exact_mod_cast at_most_two O v z
+
+
+/-- The recurrence pays d, and each single-parent child pays an extra 2/3. -/
+theorem local_charge (u : Cube n) (hd : (outIdx O u).card ≠ 0) :
+    ((outIdx O u).card + (2/3:ℝ)*(singletons O v u).card) * mass O u ≤ 2 * bill O v u := by
+  have gain (z : Cube n) :
+      (if (parents O v z).card = 1 then (2/3:ℝ) else 0) ≤ log (mult O v z) := by
+    unfold mult
+    split
+    · linarith only [Real.log_two_gt_d9]
+    · simp
+  have each (z : Cube n) :
+      log 2 + log (rel O u z) + (if (parents O v z).card = 1 then (2/3:ℝ) else 0) ≤
+      2 * ((mult O v z * mass O z) / mass O u) - 1 := by
+    have mp : 0 < mult O v z := by unfold mult; split <;> norm_num
+    have t := log_le_sub_one_of_pos (mul_pos (mul_pos (by norm_num : (0:ℝ) < 2)
+      (positive O u z)) mp)
+    rw [log_mul (mul_pos (by norm_num : (0:ℝ) < 2) (positive O u z)).ne' mp.ne',
+        log_mul (by norm_num) (positive O u z).ne'] at t
+    have h : 2 * rel O u z * mult O v z = 2 * ((mult O v z * mass O z)/mass O u) := by
+      unfold rel
+      ring
+    rw [h] at t
+    exact le_trans (add_le_add le_rfl (gain z)) t
+  have e := sum_le_sum (s := nextSet O u) (fun z _ => each z)
+  rw [sum_add_distrib,sum_add_distrib,sum_const,nsmul_eq_mul,balance O u hd,
+      ← sum_filter,sum_const,nsmul_eq_mul,sum_sub_distrib,sum_const,nsmul_eq_mul,
+      ← mul_sum,← sum_div] at e
+  change _ + ((singletons O v u).card:ℝ) * (2/3) ≤
+    2 * (bill O v u / mass O u) - (nextSet O u).card * (1:ℝ) at e
+  rw [count_next,← mul_div_assoc (2:ℝ) (bill O v u) (mass O u)] at e
+  rw [← le_div_iff₀ (pos O u)]
+  linarith only [e]
+
+theorem weighted (A : Finset (Cube n)) (c : Closed O A) (r : Ready O A v) :
+    (∑ u ∈ nextSet O v, pay O v u * mass O u) ≤ 4 * total O A + 1 := by
+  have one (u : Cube n) : pay O v u * mass O u ≤
+      4 * mass O u + 2 * bill O v u + (if u = globalSink O then 1 else 0) := by
+    by_cases e : (outIdx O u).card = 0
+    · have k := (outIdx_eq_empty_iff _ _).mp (card_eq_zero.mp e)
+      have t : mass O u = 1 := by rw [mass,expSteps_eq_zero_of_card_zero O e,mul_zero,exp_zero]
+      have g : nextSet O u = ∅ := card_eq_zero.mp ((count_next O u).trans e)
+      rw [if_pos k]
+      norm_num [pay,factor,e,t,singletons,g,bill]
+    have b := local_charge O v u e
+    unfold pay factor
+    rw [max_eq_right (Nat.one_le_iff_ne_zero.mpr e)]
+    split <;> linarith only [b]
+  have le := sum_le_sum (s := nextSet O v) (fun u _ => one u)
+  rw [sum_add_distrib,sum_add_distrib,← mul_sum,← mul_sum,sum_ite_eq'] at le
+  have t := layer O v A c r
+  have eq : (∑ u ∈ nextSet O v, mass O u) = total O (nextSet O v) := rfl
+  rw [eq] at le
+  split at le <;> linarith only [t,le]
+
+theorem bound (A : Finset (Cube n)) (v : Cube n) (c : Closed O A) (r : Ready O A v)
+    (hw : 100 ≤ total O A) (size : 3 ≤ (outIdx O v).card) :
+    let d := (outIdx O v).card
+    (d * rate O A v)^d * (6/5 * ∏ i ∈ range d, factor i) ≤ (802/100:ℝ)^d := by
+  have hd : (outIdx O v).card ≠ 0 := by omega
+  let d := (outIdx O v).card
+  let W := total O A
+  let t := (d:ℝ) / W
+  have wp : 0 < W := by unfold W; linarith
+  have dp : (0:ℝ) < d := by exact_mod_cast Nat.pos_of_ne_zero hd
+  have tp : 0 < t := div_pos dp wp
+  let f := fun u => pay O v u * mass O u
+  have posf (u : Cube n) : 0 < f u := mul_pos (paypos O v u) (pos O u)
+  have B : ∑ u ∈ nextSet O v, f u ≤ (nextSet O v).card * ((401/100)*W/d) := by
+    rw [count_next]
+    change _ ≤ (d:ℝ) * ((401/100)*W/d)
+    rw [mul_div_cancel₀ _ dp.ne']
+    apply (weighted O v A c r).trans
+    unfold W
+    linarith only [hw]
+  have u := amgm (nextSet O v) f (fun i _ => posf i) _ (by positivity) B
+  unfold f at u
+  rw [prod_mul_distrib,product O v hd,count_next] at u
+  have p := raised O v (nextSet O v) Subset.rfl (by rw [count_next]; exact size)
+  rw [count_next] at p
+  have m := mul_le_mul_of_nonneg_right (le_trans
+    (mul_le_mul_of_nonneg_right p (pow_pos (div_pos (pos O v) (by norm_num : (0:ℝ) < 2)) d).le) u)
+    (pow_pos (mul_pos (by norm_num : (0:ℝ) < 2) tp) d).le
+  rw [mul_assoc,← mul_pow,← mul_pow] at m
+  have left : mass O v/2 * (2*t) = d*rate O A v := by
+    change mass O v/2 * (2*((d:ℝ)/W)) = d*(mass O v/W)
+    ring
+  have right : (401/100)*W/d * (2*t) = 802/100 := by
+    unfold t
+    field_simp
+    ring
+  rw [left,right,mul_comm] at m
+  exact m
+
+def cap : ℕ → ℝ
+  | 3 => 474/1000
+  | 4 => 337/1000
+  | 5 => 254/1000
+  | 6 => 200/1000
+  | 7 => 162/1000
+  | 8 => 134/1000
+  | 9 => 113/1000
+  | 10 => 97/1000
+  | 11 => 84/1000
+  | _ => 2
+
+set_option maxHeartbeats 2400000 in
+theorem compare (d : ℕ) (lo : 3 ≤ d) (hi : d ≤ 11) :
+    (802/100:ℝ)^d < (d * cap d)^d * (6/5 * ∏ i ∈ range d, factor i) := by
+  interval_cases d <;> norm_num [cap,prod_range_succ,factor]
+
+theorem checked (A : Finset (Cube n)) (v : Cube n) (c : Closed O A) (r : Ready O A v)
+    (hw : 100 ≤ total O A) (lo : 3 ≤ (outIdx O v).card) (hi : (outIdx O v).card ≤ 11) :
+    rate O A v < cap (outIdx O v).card := by
+  let d := (outIdx O v).card
+  have t := bound O A v c r hw lo
+  have p : 0 ≤ cap d := by
+    have l : 3 ≤ d := lo
+    have u : d ≤ 11 := hi
+    interval_cases d <;> norm_num [cap]
+  by_contra! he
+  apply (not_le.mpr (compare d lo hi))
+  exact le_trans (mul_le_mul_of_nonneg_right (pow_le_pow_left₀ (by positivity)
+    (mul_le_mul_of_nonneg_left he (Nat.cast_nonneg d)) d) (mul_nonneg (by norm_num) (prod_nonneg fun _ _ => (fp _).le))) t
+
+end
+end Sharper29
+#print axioms Sharper29.weighted
+#print axioms Sharper29.bound
+#print axioms Sharper29.checked
+```
+
+### Subsets29.lean
+
+```lean
+import Sharper29
+namespace Subsets29
+open Finset Real Bio.RandomEdgeAUSO MetricWalk ReverseOrder Nested159 SuffixAUSO
+open Charge29 Gap29 Shared29 SiblingWalk Layers29 Ratio29 Bonus29
+noncomputable section
+variable {n : ℕ} (O : AUSO n) (v : Cube n)
+
+def pts (i j : Fin n) : ℝ := if j ∈ outIdx O (flipAt v i) then 1 else 0
+
+/-- For each other outgoing direction j, either the sibling in direction j
+points to the ij square, or the sibling in direction i points there alone. -/
+theorem row (T : Finset (Fin n)) (sub : T ⊆ outIdx O v) (i : Fin n) (hi : i ∈ T) :
+    ((T).card:ℝ)-1 ≤ (∑ j ∈ T, pts O v j i) +
+      (singletons O v (flipAt v i)).card := by
+  let x := flipAt v i
+  let R := (T).erase i
+  let A := R.filter fun j => i ∉ outIdx O (flipAt v j)
+  have incl : A.image (flipAt x) ⊆ singletons O v x := by
+    intro w hw
+    obtain ⟨j,hj,rfl⟩ := mem_image.mp hw
+    obtain ⟨jR,miss⟩ := mem_filter.mp hj
+    obtain ⟨ne,jv⟩ := mem_erase.mp jR
+    have either := square O v ne.symm ((mem_outIdx_iff _ _ _).mp (sub hi)) ((mem_outIdx_iff _ _ _).mp (sub jv))
+    have out := either.resolve_right (mt (mem_outIdx_iff _ _ _).mpr miss)
+    exact alone O v ne.symm (sub hi) ((mem_outIdx_iff _ _ _).mpr out) miss
+  have t := card_le_card incl
+  rw [card_image_of_injective _ (fun _ _ h => flipAt_inj x h)] at t
+  have b : (∑ j ∈ R, pts O v j i) + (A.card:ℝ) = R.card := by
+    unfold pts A
+    rw [← sum_filter,sum_const,nsmul_eq_mul,mul_one,← Nat.cast_add,
+      card_filter_add_card_filter_not]
+  have h : ∑ j ∈ R, pts O v j i ≤ ∑ j ∈ T, pts O v j i :=
+    sum_le_sum_of_subset_of_nonneg (erase_subset _ _) (fun _ _ _ => by unfold pts; split <;> norm_num)
+  have m : ((T).card:ℝ) = (R.card:ℝ)+1 := by exact_mod_cast (card_erase_add_one hi).symm
+  have c : (A.card:ℝ) ≤ (singletons O v x).card := by exact_mod_cast t
+  unfold x at c
+  linarith only [m,h,b,c]
+
+theorem degrees (T : Finset (Fin n)) (sub : T ⊆ outIdx O v) :
+    ((T).card:ℝ)*((T).card-1:ℝ) ≤
+      (∑ u ∈ T.image (flipAt v), ((outIdx O u).card:ℝ)) +
+      (∑ u ∈ T.image (flipAt v), ((singletons O v u).card:ℝ)) := by
+  have r := sum_le_sum (s := T) (row O v T sub)
+  rw [sum_const,nsmul_eq_mul,sum_add_distrib,sum_comm] at r
+  rw [sum_image (fun _ _ _ _ he => flipAt_inj _ he),
+      sum_image (fun _ _ _ _ he => flipAt_inj _ he)]
+  refine r.trans (add_le_add (sum_le_sum ?_) le_rfl)
+  intro i _
+  unfold pts
+  rw [← sum_filter,sum_const,nsmul_eq_mul,mul_one]
+  exact Nat.cast_le.mpr (card_le_card (fun j hj => (mem_filter.mp hj).2))
+
+theorem half (s : Finset (Cube n)) (sub : s ⊆ nextSet O v) :
+    (s.card:ℝ)*(s.card-1:ℝ) ≤ 2*∑ u ∈ s, ((outIdx O u).card:ℝ) := by
+  induction s using Finset.strongInductionOn with
+  | _ s ih =>
+    rcases s.eq_empty_or_nonempty with e|ne
+    · simp [e]
+    obtain ⟨x,hx,least⟩ := exists_min_image s (fun u => (topoRank O u).val) ne
+    have h : ((s.erase x).card:ℝ) ≤ (outIdx O x).card := by exact_mod_cast spread_rank O sub hx least
+    have t := ih (s.erase x) (erase_ssubset hx) ((erase_subset x s).trans sub)
+    rw [← card_erase_add_one hx,← sum_erase_add _ _ hx]
+    push_cast
+    linarith only [h,t]
+
+theorem sum_bound (S : Finset (Cube n)) (hs : S ⊆ nextSet O v) :
+    let d := ((S).card:ℝ)
+    4*d + 5/6*d*(d-1) ≤ ∑ u ∈ S, pay O v u := by
+  have p (u : Cube n) : 4 + ((outIdx O u).card:ℝ) + 2/3 * (singletons O v u).card ≤ pay O v u :=
+    earned O v u _ _ le_rfl le_rfl
+  have h := sum_le_sum (s := S) (fun u _ => p u)
+  rw [sum_add_distrib,sum_add_distrib,sum_const,nsmul_eq_mul,← mul_sum] at h
+  let T := (outIdx O v).filter fun i => flipAt v i ∈ S
+  have eq : T.image (flipAt v) = S := by
+    ext w
+    constructor
+    · intro h
+      obtain ⟨i,hi,rfl⟩ := mem_image.mp h
+      exact (mem_filter.mp hi).2
+    · intro h
+      obtain ⟨i,hi,rfl⟩ := mem_image.mp (hs h)
+      exact mem_image.mpr ⟨i,mem_filter.mpr ⟨hi,h⟩,rfl⟩
+  have sz : T.card = S.card := by
+    rw [← eq,card_image_of_injective _ (fun _ _ he => flipAt_inj _ he)]
+  have t := degrees O v T (filter_subset _ _)
+  rw [eq,sz] at t
+  dsimp only
+  linarith only [h,t,half O v _ hs]
+
+end
+end Subsets29
+#print axioms Subsets29.sum_bound
+```
+
+### Sequence29.lean
+
+```lean
+import Subsets29
+
+/- A product comparison from lower bounds on all subset sums. -/
+namespace Sequence29
+open Finset Real Bio.RandomEdgeAUSO MetricWalk ReverseOrder Nested159 SuffixAUSO
+open Charge29 Gap29 Shared29 SiblingWalk Layers29 Ratio29 Bonus29 Subsets29
+noncomputable section
+variable {n : ℕ} (O : AUSO n) (v : Cube n)
+
+def ref (j : ℕ) : ℝ := if j ≤ 1 then 5 else if j = 2 then 7 else 4+5/3*j
+
+theorem posRef (j : ℕ) : 0 < ref j := by unfold ref; split_ifs <;> positivity
+
+theorem sumRef (m : ℕ) (hm : 3 ≤ m) :
+    ∑ j ∈ range m, ref j = 4*(m:ℝ)+5/6*m*(m-1:ℝ) := by
+  induction m,hm using Nat.le_induction with
+  | base => norm_num [sum_range_succ,ref]
+  | succ m h ih =>
+    rw [sum_range_succ,ih,ref,if_neg (by omega),if_neg (by omega)]
+    push_cast
+    ring
+
+theorem compare (S : Finset (Cube n)) (hs : S ⊆ nextSet O v) :
+    ∑ i ∈ range S.card, ref i ≤ ∑ u ∈ S, pay O v u := by
+  by_cases hp : 3 ≤ S.card
+  · rw [sumRef _ hp]
+    exact sum_bound O v S hs
+  have a := sum_le_sum (s := S) (fun u _ => five O v u)
+  rw [sum_const,nsmul_eq_mul] at a
+  apply le_trans _ a
+  have small : S.card ≤ 2 := by omega
+  generalize S.card = m at small ⊢
+  interval_cases m <;> norm_num [sum_range_succ,ref]
+
+theorem tangent (a p : ℝ) (ha : 0 < a) (hp : 0 < p) :
+    (p-a)/p ≤ log p - log a := by
+  have h := log_le_sub_one_of_pos (div_pos ha hp)
+  rw [log_div ha.ne' hp.ne'] at h
+  rw [sub_div,div_self hp.ne']
+  linarith only [h]
+
+/-- Remove a maximum value. Use that value as the common denominator
+in the induction hypothesis and the supporting line for the last term. -/
+theorem compareLogs (S : Finset (Cube n)) (hs : S ⊆ nextSet O v)
+    (X : ℝ) (hp : 0 < X) (upper : ∀ u ∈ S, pay O v u ≤ X) :
+    ((∑ u ∈ S, pay O v u) - (∑ i ∈ range S.card, ref i))/X ≤
+      (∑ u ∈ S, log (pay O v u)) - ∑ i ∈ range S.card, log (ref i) := by
+  induction S using Finset.strongInductionOn generalizing X with
+  | _ S ih =>
+    rcases S.eq_empty_or_nonempty with e|ne
+    · simp [e]
+    obtain ⟨x,hx,big⟩ := exists_max_image S (pay O v) ne
+    have sub := (erase_subset x S).trans hs
+    have p := paypos O v x
+    have prev := ih (S.erase x) (erase_ssubset hx) sub (pay O v x) p
+      (fun u hu => big u (mem_of_mem_erase hu))
+    have t := tangent _ _ (posRef (S.erase x).card) p
+    refine (div_le_div_of_nonneg_left (sub_nonneg.mpr (compare O v S hs)) p (upper x hx)).trans ?_
+    rw [← card_erase_add_one hx,sum_range_succ,sum_range_succ,
+      ← sum_erase_add _ _ hx,← sum_erase_add _ (fun u => log (pay O v u)) hx]
+    rw [show ∀ a b c d : ℝ, (a+b)-(c+d) = (a-c)+(b-d) by intros; ring,add_div]
+    linarith only [prev,t]
+
+theorem productBound :
+    (∏ i ∈ range (outIdx O v).card, ref i) ≤ ∏ u ∈ nextSet O v, pay O v u := by
+  let S := nextSet O v
+  rw [← count_next]
+  rcases S.eq_empty_or_nonempty with e|ne
+  · change (∏ i ∈ range S.card, ref i) ≤ ∏ u ∈ S, pay O v u
+    simp [e]
+  obtain ⟨x,hx,big⟩ := exists_max_image S (pay O v) ne
+  have t := compareLogs O v S Subset.rfl _ (paypos O v x) big
+  rw [← log_le_log_iff (prod_pos fun i _ => posRef i) (prod_pos fun u _ => paypos O v u),
+      log_prod (fun i _ => (posRef i).ne'),log_prod (fun u _ => (paypos O v u).ne')]
+  exact sub_nonneg.mp (le_trans
+    (div_nonneg (sub_nonneg.mpr (compare O v S Subset.rfl)) (paypos O v x).le) t)
+
+theorem bound (A : Finset (Cube n)) (v : Cube n) (c : Closed O A) (r : Ready O A v)
+    (hw : 100 ≤ total O A) (size : 3 ≤ (outIdx O v).card) :
+    let d := (outIdx O v).card
+    (d * rate O A v)^d * (∏ i ∈ range d, ref i) ≤ (802/100:ℝ)^d := by
+  have hd : (outIdx O v).card ≠ 0 := by omega
+  let d := (outIdx O v).card
+  let W := total O A
+  let t := (d:ℝ) / W
+  have wp : 0 < W := by unfold W; linarith
+  have dp : (0:ℝ) < d := by exact_mod_cast Nat.pos_of_ne_zero hd
+  have tp : 0 < t := div_pos dp wp
+  let f := fun u => pay O v u * mass O u
+  have posf (u : Cube n) : 0 < f u := mul_pos (paypos O v u) (pos O u)
+  have B : ∑ u ∈ nextSet O v, f u ≤ (nextSet O v).card * ((401/100)*W/d) := by
+    rw [count_next]
+    change _ ≤ (d:ℝ) * ((401/100)*W/d)
+    rw [mul_div_cancel₀ _ dp.ne']
+    apply (Sharper29.weighted O v A c r).trans
+    unfold W
+    linarith only [hw]
+  have u := amgm (nextSet O v) f (fun i _ => posf i) _ (by positivity) B
+  unfold f at u
+  rw [prod_mul_distrib,product O v hd,count_next] at u
+  have p := productBound O v
+  have m := mul_le_mul_of_nonneg_right (le_trans
+    (mul_le_mul_of_nonneg_right p (pow_pos (div_pos (pos O v) (by norm_num : (0:ℝ) < 2)) d).le) u)
+    (pow_pos (mul_pos (by norm_num : (0:ℝ) < 2) tp) d).le
+  rw [mul_assoc,← mul_pow,← mul_pow] at m
+  have left : mass O v/2 * (2*t) = d*rate O A v := by
+    change mass O v/2 * (2*((d:ℝ)/W)) = d*(mass O v/W)
+    ring
+  have right : (401/100)*W/d * (2*t) = 802/100 := by
+    unfold t
+    field_simp
+    ring
+  rw [left,right,mul_comm] at m
+  exact m
+
+def cap : ℕ → ℝ
+  | 4 => 319/1000
+  | 5 => 230/1000
+  | 6 => 174/1000
+  | 7 => 137/1000
+  | 8 => 111/1000
+  | 9 => 92/1000
+  | 10 => 78/1000
+  | 11 => 66/1000
+  | _ => 2
+
+set_option maxHeartbeats 2400000 in
+theorem tests (d : ℕ) (lo : 4 ≤ d) (hi : d ≤ 11) :
+    (802/100:ℝ)^d < (d * cap d)^d * (∏ i ∈ range d, ref i) := by
+  interval_cases d <;> norm_num [cap,ref,prod_range_succ]
+
+theorem checked (A : Finset (Cube n)) (v : Cube n) (c : Closed O A) (r : Ready O A v)
+    (hw : 100 ≤ total O A) (lo : 4 ≤ (outIdx O v).card) (hi : (outIdx O v).card ≤ 11) :
+    rate O A v < cap (outIdx O v).card := by
+  let d := (outIdx O v).card
+  have t := bound O A v c r hw (by omega)
+  have p : 0 ≤ cap d := by
+    have l : 4 ≤ d := lo
+    have u : d ≤ 11 := hi
+    interval_cases d <;> norm_num [cap]
+  by_contra! he
+  apply (not_le.mpr (tests d lo hi))
+  exact le_trans (mul_le_mul_of_nonneg_right (pow_le_pow_left₀ (by positivity)
+    (mul_le_mul_of_nonneg_left he (Nat.cast_nonneg d)) d) (prod_nonneg fun _ _ => (posRef _).le)) t
+
+end
+end Sequence29
+#print axioms Sequence29.productBound
+#print axioms Sequence29.bound
+#print axioms Sequence29.checked
 ```
