@@ -2,6 +2,67 @@ import Mathlib
 import Statements.«random-edge-auso-semismooth-fitness-landscape»
 
 /-!
+The bound also applies to the relation-based statement #1166
+(@bigdegenenergy, 4bf920eb). We reuse the coordinate model definitions
+of @ChaloupeMusic's #12 (60baa706), omitting its theorem. RelTransfer
+constructs a bounded rank by counting strict predecessors and proves
+the two expected lengths equal, including both cutoff conventions.
+The proof below is adapted from #15770 at 22146cf5.
+-/
+
+namespace Bio
+
+namespace RandomEdgeAUSO
+
+/-- A vertex of the `n`-cube `{0,1}^n`. -/
+abbrev Cube (n : ℕ) := Fin n → Bool
+
+/-- Flip coordinate `i` of a vertex (api: PR #91's `flipv`, renamed per PR #12). -/
+def flipAt {n : ℕ} (v : Cube n) (i : Fin n) : Cube n :=
+  Function.update v i (!(v i))
+
+/-- `v` is a sink of the face given by the partial assignment `p`
+(`none` = free, `some b` = fixed to `b`): it agrees with every fixed
+coordinate and has no out-edge at any free coordinate. -/
+def IsSinkIn {n : ℕ} (orient : Cube n → Fin n → Bool) (p : Fin n → Option Bool) (v : Cube n) : Prop :=
+  (∀ i b, p i = some b → v i = b) ∧ (∀ i, p i = none → orient v i = false)
+
+/-- An acyclic unique sink orientation of the `n`-cube, bundled:
+antisymmetry on every edge, a rank strictly increasing along out-edges and
+bounded by `2^n` (no loss of generality on the finite cube: any acyclic
+orientation admits such a rank, e.g. longest directed path ending at `v`),
+and a unique sink in every face. -/
+structure AUSO (n : ℕ) where
+  orient : Cube n → Fin n → Bool
+  consistent : ∀ v i, orient (flipAt v i) i = !(orient v i)
+  rank : Cube n → ℕ
+  rank_lt : ∀ v, rank v < 2 ^ n
+  rank_mono : ∀ v i, orient v i = true → rank v < rank (flipAt v i)
+  face_unique_sink : ∀ p : Fin n → Option Bool, ∃! v, IsSinkIn orient p v
+
+/-- Out-neighbour coordinates of `v`: the indices `i` with an out-edge
+`v → flipAt v i`. Distinct indices give distinct neighbours, so averaging
+over this finset is the uniform Random-Edge choice. -/
+def outIdx {n : ℕ} (O : AUSO n) (v : Cube n) : Finset (Fin n) :=
+  Finset.univ.filter (fun i => O.orient v i = true)
+
+/-- Fuel recursion for the expected hitting time: `0` at fuel `0` or at a
+sink (no out-neighbours), else `1 +` the average over out-neighbours. -/
+noncomputable def expAux {n : ℕ} (O : AUSO n) : ℕ → Cube n → ℝ
+  | 0, _ => 0
+  | k + 1, v =>
+      if (outIdx O v).card = 0 then 0
+      else 1 + (∑ i ∈ outIdx O v, expAux O k (flipAt v i)) / ((outIdx O v).card : ℝ)
+
+/-- Expected Random-Edge steps from `v` to the sink of `O`, with fuel `2^n`;
+adequate by `rank_lt` + `rank_mono` (see module doc). -/
+noncomputable def expSteps {n : ℕ} (O : AUSO n) (v : Cube n) : ℝ :=
+  expAux O (2 ^ n) v
+
+end RandomEdgeAUSO
+end Bio
+
+/-!
 ## A two-step bound for Random-Edge on acyclic unique sink orientations
 
 SecondMove.uniform proves the bound (16297/10000)^n for any start.
@@ -5958,6 +6019,145 @@ end SecondMove
 
 end
 
+/- Transfer fromthe relation-based proposal #1166 to the coordinate
+model of #12. A path predecessor count supplies an explicit rank. -/
+namespace RelTransfer
+open Bio.random_edge_auso_semismooth_fitness_landscape
+open Finset Bio.RandomEdgeAUSO MetricWalk SuffixAUSO
+
+theorem adj {n : ℕ} (v : Vertex n) (i : Fin n) : Adjacent v (flipAt v i) := by
+  refine ⟨i,?_,fun j h => ?_⟩
+  · simp [flipAt]
+  simp [flipAt,h]
+
+theorem twice {n : ℕ} (v : Vertex n) (i : Fin n) : flipAt (flipAt v i) i = v := by
+  funext j
+  by_cases h : j = i
+  · subst j; simp [flipAt]
+  simp [flipAt,h]
+
+theorem splitAdj {n : ℕ} {v w : Vertex n} (h : Adjacent v w) :
+    ∃ i, v i ≠ w i ∧ flipAt v i = w := by
+  obtain ⟨i,ne,rest⟩ := h
+  refine ⟨i,ne,?_⟩
+  funext j
+  by_cases h : j = i
+  · subst j
+    simp only [flipAt,Function.update_self]
+    revert ne
+    cases v i <;> cases w i <;> decide
+  simpa only [flipAt,Function.update_of_ne h] using rest j h
+
+open scoped Classical
+
+noncomputable def past {n : ℕ} (O : Orientation n) (v : Vertex n) : Finset (Vertex n) :=
+  univ.filter fun w => Relation.TransGen (fun a b => O a b = true) w v
+
+theorem excludes {n : ℕ} (O : Orientation n) (h : IsAUSO O) (v : Vertex n) : v ∉ past O v :=
+  fun hv => h.2.2.1 v (mem_filter.mp hv).2
+
+noncomputable def asCube {n : ℕ} (O : Orientation n) (h : IsAUSO O) : AUSO n where
+  orient v i := O v (flipAt v i)
+  consistent := by
+    intro v i
+    have e := h.2.1 v (flipAt v i) (adj v i)
+    rw [twice]
+    revert e
+    cases O v (flipAt v i) <;> cases O (flipAt v i) v <;> decide
+  rank v := (past O v).card
+  rank_lt := by
+    intro v
+    rw [← card_cube n,← card_univ]
+    exact card_lt_card ⟨subset_univ _,fun he => excludes O h v (he (mem_univ v))⟩
+  rank_mono := by
+    intro v i hi
+    refine card_lt_card ⟨?_,fun he => excludes O h v (he ?_)⟩
+    · intro w hw
+      exact mem_filter.mpr ⟨mem_univ _,(mem_filter.mp hw).2.tail hi⟩
+    exact mem_filter.mpr ⟨mem_univ _,Relation.TransGen.single hi⟩
+  face_unique_sink := by
+    intro p
+    let free := univ.filter fun i => p i = none
+    let base : Vertex n := fun i => (p i).getD false
+    have eq (v : Vertex n) :
+        IsSinkIn (fun x i => O x (flipAt x i)) p v ↔
+          OnFace free base v ∧ ∀ w, OnFace free base w → O v w = false := by
+      have face : OnFace free base v ↔ ∀ i b, p i = some b → v i = b := by
+        constructor
+        · intro h' i b hb
+          simpa [base,hb] using h' i (by simp [free,hb])
+        intro e i hi
+        cases hp : p i with
+        | none => exact (hi (by simp [free,hp])).elim
+        | some b => simpa [base,hp] using e i b hp
+      constructor
+      · rintro ⟨on,stop⟩
+        refine ⟨face.mpr on,?_⟩
+        intro w hw
+        by_contra hn
+        have htrue : O v w = true := by cases e : O v w <;> simp [e] at hn ⊢
+        obtain ⟨i,diff,hf⟩ := splitAdj (h.1 v w htrue)
+        have fi : i ∈ free := by
+          by_contra out
+          exact diff (((face.mpr on) i out).trans (hw i out).symm)
+        exact hn (hf ▸ stop i (mem_filter.mp fi).2)
+      rintro ⟨on,stop⟩
+      refine ⟨face.mp on,?_⟩
+      intro i hi
+      apply stop
+      intro j hj
+      have ne : j ≠ i := by rintro rfl; exact hj (by simp [free,hi])
+      simpa only [flipAt,Function.update_of_ne ne] using on j hj
+    exact (existsUnique_congr eq).mpr (h.2.2.2 free base)
+
+theorem neighbors {n : ℕ} (O : Orientation n) (h : IsAUSO O) (v : Vertex n) :
+    outNeighbors O v = nextSet (asCube O h) v := by
+  ext w
+  constructor
+  · intro hw
+    have e := (mem_filter.mp hw).2
+    obtain ⟨i,_,hf⟩ := splitAdj (h.1 v w e)
+    exact mem_image.mpr ⟨i, (mem_outIdx_iff _ _ _).mpr
+      (show O v (flipAt v i) = true by rw [hf]; exact e),hf⟩
+  intro hw
+  obtain ⟨i,hi,rfl⟩ := mem_image.mp hw
+  exact mem_filter.mpr ⟨mem_univ _,(mem_outIdx_iff _ _ _).mp hi⟩
+
+theorem sameWalk {n : ℕ} (O : Orientation n) (h : IsAUSO O) (k : ℕ) (v : Vertex n)
+    (enough : 2^n ≤ k + (topoRank (asCube O h) v).val + 1) :
+    expectedWithin O k v = expSteps (asCube O h) v := by
+  induction k generalizing v with
+  | zero =>
+    have none : (outIdx (asCube O h) v).card = 0 := by
+      by_contra ne
+      obtain ⟨w,hw⟩ := card_pos.mp (show 0 < (nextSet (asCube O h) v).card by
+        rw [count_next]; omega)
+      have ha := (ahead hw).1
+      have hb := (topoRank (asCube O h) w).isLt
+      omega
+    rw [expectedWithin,expSteps_eq_zero_of_card_zero _ none]
+  | succ k ih =>
+    rw [expectedWithin,neighbors O h v]
+    by_cases hd : (outIdx (asCube O h) v).card = 0
+    · rw [if_pos (by rw [count_next,hd]),expSteps_eq_zero_of_card_zero _ hd]
+    rw [if_neg (by rw [count_next]; exact hd), next_exp _ _ hd]
+    have e (w : Vertex n) (hw : w ∈ nextSet (asCube O h) v) :
+        expectedWithin O k w = expSteps (asCube O h) w := by
+      have hw' := (ahead hw).1
+      exact ih w (by omega)
+    rw [sum_congr rfl e]
+
+theorem uniform (n : ℕ) : E n ≤ (16297/10000:ℝ)^n := by
+  unfold E
+  apply Real.sSup_le
+  · rintro _ ⟨O,h,v,rfl⟩
+    unfold expectedSteps
+    rw [sameWalk O h _ v (by omega)]
+    exact SecondMove.uniform _ _
+  · positivity
+
+end RelTransfer
+
 theorem Bio.random_edge_auso_semismooth_fitness_landscape.proof :
     type_of% @Bio.random_edge_auso_semismooth_fitness_landscape.statement :=
-  Or.inr ⟨(16297:ℝ)/10000, by norm_num, by norm_num, fun _ O v => SecondMove.uniform O v⟩
+  Or.inr ⟨(16297:ℝ)/10000, by norm_num, by norm_num, Filter.Eventually.of_forall RelTransfer.uniform⟩
