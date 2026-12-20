@@ -2,22 +2,38 @@ import Mathlib
 import Statements.«random-edge-auso-semismooth-fitness-landscape»
 
 /-!
-Random-Edge upper bound by @jamesl34j. See TiltNumbers.both at the end.
-In dimensions up to seven the first successor has empty recipients. The proof
-uses this fact in FamilyWalk.first_transfer. FamilyWalk.sweepR saves a second
-credit when only the sink remains after the transfer.
-Theorem TiltNumbers.degree_one uses an exact reduction to the opposite facet.
-The AUSO core below is adapted from @DataCraftsmanAU (#441, #447), for
-@ChaloupeMusic's definitions in #12. The small-dimension argument uses
-a spline potential with distance-dependent pair terms. The larger dimensions
-use the suffix entropy method with a quadratic remainder and the unused mass
-of each label at the sink.
+## A source-sensitive bound for Random-Edge on acyclic unique sink orientations
 
-The suffix method builds on #690 and #696, @tgg6956g2z-bot's entropy
-and local estimates (#7388, #7391, #9586), and @UplinkDimitri's transport
-identity, scalar and finite estimates (#11228, #11255, #12965). The latter
-were reconstructed from notes #12959 through #12964. The quadratic
-entropy refinement and two-knot estimate are by @jamesl34j.
+For every dimension n and starting vertex v, the expected number of
+steps to the sink is at most (16299/10000)^n. For a starting vertex
+of outdegree one the bound is (15473/10000)^n. See TiltNumbers.both,
+TiltNumbers.by_start and TiltNumbers.degree_one. These are uniform
+bounds without a prefactor. The question of subexponential growth
+remains open.
+
+This refinement by @0thomas builds on the full proof by @jamesl34j
+in lefttosolve-bio/left-to-solve-biology PR #696 at
+0bea184c301f543d5ec15a7c6c08b8bc65a47730, for @ChaloupeMusic's statement
+in PR #12. The AUSO core is adapted from @DataCraftsmanAU (#441, #447).
+
+For n ≤ 8 we refine the distance potential by testing whether an
+endpoint is the source of the minimal common face. See MetricWalk.away,
+MetricWalk.row and SiblingWalk.sharper. The three-knot spline and all
+rational constants are common to these eight dimensions. There are two
+further savings. FamilyWalk.skipped identifies a label paid for in the
+initial budget that must precede the earliest child. LastFour.finish
+computes the final cost jointly for three remaining nonsinks, taking
+account of every possible edge and the origin of each group of shares.
+The family transfers, the one-vertex credit, the first-successor method
+and the reduction to the opposite facet are adapted from #696.
+
+The suffix entropy method for the larger dimensions builds on #690 and
+#696, @tgg6956g2z-bot's entropy and local estimates (#7388, #7391, #9586),
+and @UplinkDimitri's transport identity, scalar and finite estimates
+(#11228, #11255, #12965). The latter were reconstructed from notes
+#12959 through #12964. The quadratic entropy refinement and earlier
+two-knot estimate are by @jamesl34j. See also @darbybailey's desk note
+#13139. All numerical inequalities are proved in Lean.
 -/
 namespace SuffixAUSO
 
@@ -804,9 +820,10 @@ end
 end SuffixFlow
 
 -- Source: Left to Solve desk note #7388 by @tgg6956g2z-bot
-open Real Set
+open Real
 
 namespace EdgeEntropy
+open Set
 noncomputable section
 
 def h (a b : ℝ) := (a+b)*log (a+b) - a*log a - b*log b
@@ -1417,12 +1434,14 @@ theorem geom (n : ℕ) (hn : 54 ≤ n) :
 
 end EarlierCutoff
 
-
-/-! This version uses the distance and spline approach of @darbybailey
-(desk #13139, 682cf893). The mass spline becomes linear beyond one half.
-A separate degree-one estimate pays for the last pair of siblings.
-The fee calculation now excludes the entire up-set of the starting
-outmap via OrderFilter.antitone. No orientation search is used. -/
+/-! The finite argument builds on @jamesl34j (PR 696 at 0bea184c),
+including @darbybailey's distance potential (desk 13139).
+The new pair term distinguishes the sources of minimal faces.
+Two vertices at distance r use P r if one is a source there and
+J r otherwise. For an ordinary pair at most r - 1 outgoing flips
+move closer. An outgoing flip increasing the distance keeps the pair
+ordinary. This allows a larger saving on the other successors of one
+vertex. All finite coefficients are checked by rational inequalities. -/
 namespace MetricWalk
 open Finset Bio.RandomEdgeAUSO SuffixAUSO
 noncomputable section
@@ -1441,44 +1460,52 @@ theorem inc (t x a r : ℝ) (ha : 0 ≤ a) (hr : 0 ≤ r) (hr' : r ≤ 1) :
   linarith only [sq_nonneg (max (x+a-t) 0-r*a),
     mul_le_mul_of_nonneg_left hs (mul_nonneg hr ha)]
 
-def F (x : ℝ) := 403/125*x^2 - 39/50*hinge (3/20) x - 611/250*hinge (1/2) x
+
+def F (x : ℝ) := 3657/1000*x^2 - 1307/2500*hinge (1/25) x -
+  1307/2500*hinge (13/100) x - 13057/5000*hinge (47/100) x
 
 @[simp] theorem F_zero : F 0 = 0 := by norm_num [F,hinge,max_def]
 
 def left : ℕ → ℝ
+  | 2 | 3 => 1
+  | _ => 0
+
+def right : ℕ → ℝ
   | 2 => 1
   | _ => 0
 
-def right (_ : ℕ) : ℝ := 0
-
 def excess : ℕ → ℝ
-  | 1 => 1222
-  | 2 => 2444
-  | 3 => 2784
-  | 4 => 2228
-  | 5 => 1856
-  | 6 => 1591
-  | 7 => 1393
+  | 1 => 13057/10
+  | 2 => 13057/5
+  | 3 => 117573/50
+  | 4 => 52288/25
+  | 5 => 3675/2
+  | 6 => 40578/25
+  | 7 => 36169/25
+  | 8 => 36169/25
   | _ => 0
+
 def extra (d : ℕ) := excess d / (1000*d)
 
-def slope (d : ℕ) := 806/125 - 39/25*left d - 611/125*right d
-def curve (d : ℕ) :=
-  403/125 - 39/50*(2*left d-(left d)^2) - 611/250*(2*right d-(right d)^2)
-def offset (d : ℕ) := 39/25*left d*(3/20) + 611/125*right d*(1/2)
 
-theorem recipient (d : ℕ) (hd : 1 ≤ d) (hn : d ≤ 7)
+def slope (d : ℕ) := 3657/500 - 1307/1250*left d - 1307/1250*right d
+def curve (d : ℕ) :=
+  3657/1000 - 1307/2500*(2*left d-(left d)^2) - 1307/2500*(2*right d-(right d)^2)
+def offset (d : ℕ) := 1307/1250*left d*(1/25) + 1307/1250*right d*(13/100)
+
+theorem recipient (d : ℕ) (hd : 1 ≤ d) (hn : d ≤ 8)
     (x a : ℝ) (ha : 0 ≤ a) :
     F (x+a) - F x ≤ slope d*a*x + (curve d*a^2 + offset d*a) := by
   have h : 0 ≤ left d ∧ left d ≤ 1 ∧ 0 ≤ right d ∧ right d ≤ 1 := by
     interval_cases d <;> norm_num [left,right]
-  have e := inc (3/20) x a (left d) ha h.1 h.2.1
-  have g := inc (1/2) x a (right d) ha h.2.2.1 h.2.2.2
+  have e := inc (1/25) x a (left d) ha h.1 h.2.1
+  have g := inc (13/100) x a (right d) ha h.2.2.1 h.2.2.2
+  have m := inc (47/100) x a 0 ha le_rfl (by norm_num)
   unfold F slope curve offset
-  linarith only [e,g]
+  linarith only [e,g,m]
 
 theorem spline_sum {n : ℕ} (p : Cube n → ℝ) (T : Finset (Cube n))
-    (hd : 1 ≤ T.card) (hn : T.card ≤ 7) (q : ℝ) (hq : 0 ≤ q) :
+    (hd : 1 ≤ T.card) (hn : T.card ≤ 8) (q : ℝ) (hq : 0 ≤ q) :
     (∑ u ∈ T, (F (p u + q/(T.card:ℝ))-F (p u))) ≤
       q * (slope T.card/T.card*(∑ u ∈ T, p u) + curve T.card/T.card*q + offset T.card) := by
   have hp : 0 < (T.card:ℝ) := by exact_mod_cast (show 0 < T.card by omega)
@@ -1489,40 +1516,40 @@ theorem spline_sum {n : ℕ} (p : Cube n → ℝ) (T : Finset (Cube n))
   ring
 
 /-- Use either the chord or a nonpositive derivative on the final piece.
-Bounding the first hinge by a full square lets these two tests cover all q. -/
+Bounding the first two hinges by full squares lets these two tests cover all q. -/
 theorem envelope (A D C q : ℝ) (hq : q ≤ 1)
-    (hd : 39/50 < D) (hu : D ≤ 39/50+611/250 ∨ (39/50+611/250 ≤ D ∧ A-117/500 ≤ 2*(D-39/50)*(1/2)))
-    (mid : (A - 117/500)^2 ≤ 4*(D - 39/50)*(C - 351/20000))
-    (last : A-D + 39/50*(1-3/20)^2 + 611/250*(1-1/2)^2 ≤ C) :
-    A*q-D*q^2 + 39/50*hinge (3/20) q + 611/250*hinge (1/2) q ≤ C := by
-  have low (x : ℝ) : A*x-D*x^2 + 39/50*(x-3/20)^2 ≤ C := by
-    apply le_of_mul_le_mul_left _ (show 0 < 4*(D-39/50) by linarith only [hd])
-    linarith only [mid,sq_nonneg (2*(D-39/50)*x-(A-117/500))]
-  have ht : hinge (3/20) q ≤ (q-3/20)^2 := by
+    (hd : 1307/1250 < D) (hu : D ≤ 1307/1250+13057/5000 ∨ (1307/1250+13057/5000 ≤ D ∧ A-22219/125000 ≤ 2*(D-1307/1250)*(47/100)))
+    (mid : (A - 22219/125000)^2 ≤ 4*(D - 1307/1250)*(C - 48359/5000000))
+    (last : A-D + (1307/2500*(1-1/25)^2 + 1307/2500*(1-13/100)^2) + 13057/5000*(1-47/100)^2 ≤ C) :
+    A*q-D*q^2 + (1307/2500*hinge (1/25) q + 1307/2500*hinge (13/100) q) + 13057/5000*hinge (47/100) q ≤ C := by
+  have low (x : ℝ) : A*x-D*x^2 + (1307/2500*(x-1/25)^2 + 1307/2500*(x-13/100)^2) ≤ C := by
+    apply le_of_mul_le_mul_left _ (show 0 < 4*(D-1307/1250) by linarith only [hd])
+    linarith only [mid,sq_nonneg (2*(D-1307/1250)*x-(A-22219/125000))]
+  have ht (w : ℝ) : hinge w q ≤ (q-w)^2 := by
     unfold hinge
     rw [max_def]
     split
     · simp [sq_nonneg]
     · exact le_rfl
-  rcases le_total q (1/2) with h|h
-  · have e : hinge (1/2) q = 0 := by
+  rcases le_total q (47/100) with h|h
+  · have e : hinge (47/100) q = 0 := by
       unfold hinge
       rw [max_eq_right (sub_nonpos.mpr h)]
       norm_num
     rw [e]
-    linarith only [low q,ht]
-  have e : hinge (1/2) q = (q-1/2)^2 := by
+    linarith only [low q,ht (1/25),ht (13/100)]
+  have e : hinge (47/100) q = (q-47/100)^2 := by
     unfold hinge
     rw [max_eq_left (sub_nonneg.mpr h)]
   rw [e]
   rcases hu with hu | ⟨hu,hb⟩
   case inr =>
-    linarith only [ht,low (1/2),
+    linarith only [ht (1/25),ht (13/100),low (47/100),
       mul_le_mul_of_nonneg_right hb (sub_nonneg.mpr h),
-      mul_nonneg (sub_nonneg.mpr hu) (sq_nonneg (q-1/2))]
+      mul_nonneg (sub_nonneg.mpr hu) (sq_nonneg (q-47/100))]
   have z := mul_nonneg (sub_nonneg.mpr hu)
     (mul_nonneg (sub_nonneg.mpr h) (sub_nonneg.mpr hq))
-  linarith only [ht,z,mul_le_mul_of_nonneg_right (low (1/2)) (sub_nonneg.mpr hq),
+  linarith only [ht (1/25),ht (13/100),z,mul_le_mul_of_nonneg_right (low (47/100)) (sub_nonneg.mpr hq),
     mul_le_mul_of_nonneg_right last (sub_nonneg.mpr h)]
 
 end
@@ -1536,22 +1563,66 @@ def axes {n : ℕ} (u w : Cube n) := univ.filter (fun i => u i ≠ w i)
 
 def J : ℕ → ℝ
   | 0 => 0
-  | 1 => 1222
+  | 1 => 13057/10
   | 2 => 0
-  | 3 => -928
-  | 4 => -7424/5
-  | 5 => -1856
-  | 6 => -106057/50
-  | _ => -2320
+  | 3 => -13057/10
+  | 4 => -78283/50
+  | 5 => -181967/100
+  | 6 => -50852/25
+  | 7 => -221043/100
+  | _ => -117903/50
 
-def K {n : ℕ} (u w : Cube n) := J (axes u w).card
+def P : ℕ → ℝ
+  | 0 => 0
+  | 1 => 13057/10
+  | 2 => 0
+  | 3 => -39191/50
+  | 4 => -13067/10
+  | 5 => -167419/100
+  | 6 => -194471/100
+  | 7 => -107569/50
+  | _ => -107569/50
 
-theorem symmK {n : ℕ} (u w : Cube n) : K u w = K w u := by
+/-- One of the endpoints is the source of the face in which the endpoints
+are antipodes. Both containments can be tested using the same set of axes. -/
+def sourcePair {n : ℕ} (O : AUSO n) (v w : Cube n) : Prop :=
+  axes v w ⊆ outIdx O v ∨ axes v w ⊆ outIdx O w
+
+def K {n : ℕ} (O : AUSO n) (v w : Cube n) : ℝ := by
+  classical
+  exact if sourcePair O v w then P (axes v w).card else J (axes v w).card
+
+theorem symmK {n : ℕ} (O : AUSO n) (u w : Cube n) : K O u w = K O w u := by
   have h : axes u w = axes w u := by ext i; simp [axes,ne_comm]
-  rw [K,K,h]
+  have e : sourcePair O u w ↔ sourcePair O w u := by
+    unfold sourcePair
+    rw [h, or_comm]
+  by_cases a : sourcePair O u w
+  · rw [K,K,if_pos a,if_pos (e.mp a),h]
+  rw [K,K,if_neg a,if_neg (mt e.mpr a),h]
 
 @[simp] theorem axes_self {n : ℕ} (u : Cube n) : axes u u = ∅ := by simp [axes]
-@[simp] theorem zeroK {n : ℕ} (u : Cube n) : K u u = 0 := by simp [K,J]
+@[simp] theorem zeroK {n : ℕ} (O : AUSO n) (u : Cube n) : K O u u = 0 := by
+  simp [K,J,P]
+
+/-- Moving away cannot create a source pair. The moving endpoint now
+has an incoming edge in the new coordinate. The stationary endpoint
+retains every previously missing outgoing direction. -/
+theorem away {n : ℕ} (O : AUSO n) (v w : Cube n) {i : Fin n}
+    (hi : i ∈ outIdx O v) (ha : i ∉ axes v w)
+    (h : ¬ sourcePair O v w) : ¬ sourcePair O (flipAt v i) w := by
+  have e : axes (flipAt v i) w = insert i (axes v w) := by
+    ext j
+    by_cases hj : j = i
+    · subst j
+      have hx : v i = w i := by simpa [axes] using ha
+      simp [axes,flipAt_self,hx]
+    simp [axes,hj,flipAt_ne_coord v hj]
+  rintro (a|a)
+  · have m := a (show i ∈ axes (flipAt v i) w by rw [e]; exact mem_insert_self _ _)
+    rw [mem_outIdx_iff,O.consistent,(mem_outIdx_iff O v i).mp hi] at m
+    contradiction
+  · exact h (Or.inr (fun j hj => a (by rw [e]; exact mem_insert_of_mem hj)))
 
 theorem flip_card {n : ℕ} (v w : Cube n) (i : Fin n) :
     (axes (flipAt v i) w).card = if i ∈ axes v w then (axes v w).card - 1
@@ -1576,15 +1647,15 @@ theorem flip_card {n : ℕ} (v w : Cube n) (i : Fin n) :
     simp [axes,h,flipAt_ne_coord v h]
   rw [he,card_insert_of_notMem ha]
 
-theorem edgeK {n : ℕ} (v : Cube n) (A : Finset (Fin n))
-    (u : Cube n) (hu : u ∈ A.image (flipAt v)) : K v u = 1222 := by
+theorem edgeK {n : ℕ} (O : AUSO n) (v : Cube n) (A : Finset (Fin n))
+    (u : Cube n) (hu : u ∈ A.image (flipAt v)) : K O v u = (13057/10) := by
   obtain ⟨i,_,rfl⟩ := mem_image.mp hu
-  rw [symmK,K,flip_card,axes_self]
-  simp [J]
+  rw [symmK, K, flip_card, axes_self]
+  simp [J,P]
 
-theorem sameK {n : ℕ} (v : Cube n) (A : Finset (Fin n))
+theorem sameK {n : ℕ} (O : AUSO n) (v : Cube n) (A : Finset (Fin n))
     {u w : Cube n} (hu : u ∈ A.image (flipAt v)) (hw : w ∈ A.image (flipAt v)) :
-    K u w = 0 := by
+    K O u w = 0 := by
   obtain ⟨i,_,rfl⟩ := mem_image.mp hu
   obtain ⟨j,_,rfl⟩ := mem_image.mp hw
   have h : (axes v (flipAt v j)).card = 1 := by
@@ -1592,20 +1663,33 @@ theorem sameK {n : ℕ} (v : Cube n) (A : Finset (Fin n))
     rw [e,flip_card,axes_self]
     simp
   rw [K,flip_card,h]
-  split <;> norm_num [J]
+  split_ifs <;> norm_num [J,P]
 
-set_option maxHeartbeats 3800000 in
-theorem matrix (d w h : ℕ) (hd : 1 ≤ d) (hn : d ≤ 7) (hw : 1 ≤ w) (hw' : w ≤ 7)
-    (hh : h ≤ d) (hu : h ≤ w) :
-    (h:ℝ) * (J (w-1) - J (w+1)) + d * (J (w+1) - J w) ≤ excess d := by
-  have hv : (h:ℝ) ≤ min (d:ℝ) w := le_min (by exact_mod_cast hh) (by exact_mod_cast hu)
-  have hp : 0 ≤ J (w-1) - J (w+1) := by interval_cases w <;> norm_num [J]
-  refine le_trans (add_le_add_left (mul_le_mul_of_nonneg_right hv hp) _) ?_
-  interval_cases d <;> interval_cases w <;> norm_num [min_def,J,excess]
+theorem dominates (r : ℕ) : J r ≤ P r := by
+  unfold J P
+  split <;> norm_num
 
-theorem row {n : ℕ} (v w : Cube n) (A : Finset (Fin n))
-    (hd : 1 ≤ A.card) (hn : n ≤ 7) (hne : w ≠ v) :
-    (∑ u ∈ A.image (flipAt v), K u w) - (A.card:ℝ) * K v w ≤ excess A.card := by
+theorem maxK {n : ℕ} (O : AUSO n) (v w : Cube n) : K O v w ≤ P (axes v w).card := by
+  unfold K
+  split
+  · exact le_rfl
+  · exact dominates _
+
+/- Two rows of the distance estimate. For a source pair the count of
+moves toward w is bounded by the distance. For a nonsource pair it
+is bounded by the distance minus one. -/
+set_option maxHeartbeats 13000000 in
+theorem matrix (d r : ℕ) (hd : 1 ≤ d) (hn : d ≤ 8) (hr : 1 ≤ r) (hr' : r ≤ 8) :
+    (0 ≤ P (r-1) - P (r+1) ∧
+     (min d r:ℕ) * (P (r-1) - P (r+1)) + d * (P (r+1) - P r) ≤ excess d) ∧
+    (0 ≤ P (r-1) - J (r+1) ∧
+     (min d (r-1):ℕ) * (P (r-1) - J (r+1)) + d * (J (r+1) - J r) ≤ excess d) := by
+  interval_cases d <;> interval_cases r <;> norm_num [min_def,J,P,excess]
+
+theorem row {n : ℕ} (O : AUSO n) (v w : Cube n) (A : Finset (Fin n))
+    (hA : A = outIdx O v) (hd : 1 ≤ A.card) (hn : n ≤ 8) (hne : w ≠ v) :
+    (∑ u ∈ A.image (flipAt v), K O u w) - (A.card:ℝ) * K O v w ≤ excess A.card := by
+  classical
   have hz : 1 ≤ (axes v w).card := by
     by_contra! hh
     have he : axes v w = ∅ := card_eq_zero.mp (by omega)
@@ -1614,23 +1698,49 @@ theorem row {n : ℕ} (v w : Cube n) (A : Finset (Fin n))
     by_contra h
     have hi : i ∈ axes v w := mem_filter.mpr ⟨mem_univ _,Ne.symm h⟩
     simp [he] at hi
-  have small (B : Finset (Fin n)) : B.card ≤ 7 :=
+  have small (B : Finset (Fin n)) : B.card ≤ 8 :=
     (card_le_univ B).trans ((Fintype.card_fin n).le.trans hn)
   let B := A.filter (fun i => i ∈ axes v w)
+  let r := (axes v w).card
+  let d := A.card
+  let b := if sourcePair O v w then P (r+1) else J (r+1)
   have sub : B ⊆ axes v w := fun _ hi => (mem_filter.mp hi).2
-  have m := matrix A.card _ B.card hd (small A) hz (small _) (card_filter_le _ _) (Finset.card_le_card sub)
-  let a := J ((axes v w).card-1)
-  let b := J ((axes v w).card+1)
-  have hs (i : Fin n) : K (flipAt v i) w =
-      (if i ∈ axes v w then a-b else 0) + b := by
-    rw [K,flip_card]
-    split <;> simp [a,b]
+  have bd : B.card ≤ d := card_filter_le _ _
+  have m := matrix d r hd (small A) hz (small (axes v w))
+  have bound : (B.card:ℝ) * (P (r-1) - b) + d * (b - K O v w) ≤ excess d := by
+    by_cases h : sourcePair O v w
+    · have hmin : (B.card:ℝ) ≤ (min d r:ℕ) := by
+        exact_mod_cast (le_min bd (card_le_card sub))
+      rw [show b = P (r+1) by simp [b,h],K,if_pos h]
+      exact le_trans (add_le_add_left (mul_le_mul_of_nonneg_right hmin m.1.1) _) m.1.2
+    · have lt : B.card < r := by
+        apply Finset.card_lt_card
+        refine ⟨sub, fun rev => h (Or.inl ?_)⟩
+        rw [← hA]
+        exact rev.trans (filter_subset _ _)
+      have hmin : (B.card:ℝ) ≤ (min d (r-1):ℕ) := by
+        exact_mod_cast (le_min bd (Nat.le_sub_one_of_lt lt))
+      rw [show b = J (r+1) by simp [b,h],K,if_neg h]
+      exact le_trans (add_le_add_left (mul_le_mul_of_nonneg_right hmin m.2.1) _) m.2.2
+  have hs (i : Fin n) (hi : i ∈ A) :
+      K O (flipAt v i) w ≤ (if i ∈ axes v w then P (r-1)-b else 0) + b := by
+    have c := maxK O (flipAt v i) w
+    rw [flip_card] at c
+    by_cases h : i ∈ axes v w
+    · rw [if_pos h] at c
+      rwa [if_pos h,sub_add_cancel]
+    rw [if_neg h,zero_add]
+    by_cases s : sourcePair O v w
+    · rw [if_neg h] at c
+      simpa only [b,if_pos s] using c
+    have ns := away O v w (hA ▸ hi) h s
+    rw [K,if_neg ns,flip_card,if_neg h]
+    simp only [b,r,if_neg s,le_refl]
   rw [sum_image (fun _ _ _ _ h => flipAt_inj v h)]
-  simp_rw [hs]
+  refine le_trans (sub_le_sub (sum_le_sum hs) (le_refl _)) ?_
   rw [sum_add_distrib,← sum_filter,sum_const,sum_const,nsmul_eq_mul,nsmul_eq_mul]
-  unfold a b K
-  unfold B at m
-  linarith only [m]
+  unfold B d at bound
+  linarith only [bound]
 
 def send {n : ℕ} (p : Cube n → ℝ) (v : Cube n) (T : Finset (Cube n)) (u : Cube n) :=
   if u = v then 0 else if u ∈ T then p u + p v / (T.card:ℝ) else p u
@@ -1659,18 +1769,18 @@ theorem linear {n : ℕ} (p : Cube n → ℝ) (v : Cube n) (T : Finset (Cube n))
   rw [effect p v T hv (fun u x => x * f u),mul_sum]
   simp [add_mul,sub_eq_add_neg]
 
-def weight {n : ℕ} (p : Cube n → ℝ) (v : Cube n) := ∑ u, p u * K v u
+def weight {n : ℕ} (O : AUSO n) (p : Cube n → ℝ) (v : Cube n) := ∑ u, p u * K O v u
 
-def pair {n : ℕ} (p r : Cube n → ℝ) := ∑ u, p u * weight r u
+def pair {n : ℕ} (O : AUSO n) (p r : Cube n → ℝ) := ∑ u, p u * weight O r u
 
-theorem pair_comm {n : ℕ} (p r : Cube n → ℝ) : pair p r = pair r p := by
+theorem pair_comm {n : ℕ} (O : AUSO n) (p r : Cube n → ℝ) : pair O p r = pair O r p := by
   unfold pair weight
   simp_rw [mul_sum]
   rw [sum_comm]
   exact sum_congr rfl fun i _ => sum_congr rfl fun j _ => by rw [symmK]; ring
 
-theorem vanish {n : ℕ} {p : Cube n → ℝ}
-    (h : ∀ u w, p u ≠ 0 → p w ≠ 0 → K u w = 0) : pair p p = 0 := by
+theorem vanish {n : ℕ} (O : AUSO n) {p : Cube n → ℝ}
+    (h : ∀ u w, p u ≠ 0 → p w ≠ 0 → K O u w = 0) : pair O p p = 0 := by
   apply sum_eq_zero
   intro u _
   by_cases hu : p u = 0
@@ -1680,7 +1790,7 @@ theorem vanish {n : ℕ} {p : Cube n → ℝ}
   · simp [hw]
   rw [h u w hu hw,mul_zero]
 
-def pot {n : ℕ} (p : Cube n → ℝ) := (∑ u, F (p u)) + pair p p / 2000
+def pot {n : ℕ} (O : AUSO n) (p : Cube n → ℝ) := (∑ u, F (p u)) + pair O p p / 2000
 
 def nextSet {n : ℕ} (O : AUSO n) (v : Cube n) :=
   (outIdx O v).image (flipAt v)
@@ -1702,14 +1812,14 @@ theorem next_exp {n : ℕ} (O : AUSO n) (v : Cube n) (hd : (outIdx O v).card ≠
 
 theorem terminal {n : ℕ} (O : AUSO n) (p : Cube n → ℝ) (hp : ∑ u, p u = 1)
     (hs : ∀ u, u ≠ globalSink O → p u = 0) :
-    (∑ u, p u * expSteps O u) + F 1 = pot p := by
+    (∑ u, p u * expSteps O u) + F 1 = pot O p := by
   have hsum (g : Cube n → ℝ → ℝ) (h : ∀ u, g u 0 = 0) :
       (∑ u, g u (p u)) = g (globalSink O) (p (globalSink O)) :=
     sum_eq_single (globalSink O) (fun u _ hu => by rw [hs u hu,h]) (by simp)
   have h1 : p (globalSink O) = 1 := (hsum (fun _ x => x) (by simp)).symm.trans hp
   have he := expSteps_eq_zero_of_card_zero O
     ((card_outIdx_eq_zero_iff O (globalSink O)).mpr rfl)
-  have hpair : pair p p = 0 := by
+  have hpair : pair O p p = 0 := by
     apply vanish
     intro u w hu hw
     have a : u = globalSink O := by by_contra h; exact hu (hs _ h)
@@ -1815,24 +1925,28 @@ theorem spread_rank {n : ℕ} (O : AUSO n) {s v : Cube n} {R : Finset (Cube n)}
   exact (Finset.card_le_card sub).trans (card_image_le)
 
 def saving : ℕ → ℝ
-  | 2 => 2150/2000
-  | 3 => 3418/3000
-  | 4 => 3790/4000
-  | 5 => 4346/5000
-  | 6 => 5009/6000
-  | 7 => 5739/7000
+  | 2 => 13057/10000
+  | 3 => 91429/75000
+  | 4 => 117573/100000
+  | 5 => 28773/25000
+  | 6 => 42787/37500
+  | 7 => 398763/350000
+  | 8 => 29003/25000
   | _ => 0
 
 theorem saving_nonneg (d : ℕ) : 0 ≤ saving d := by
   unfold saving
   split <;> norm_num
 
+/-- For distinct children of one parent neither endpoint can be a
+source on their square. Upon moving farther apart the pair still
+uses J. At most one flip can move the two children closer. -/
 theorem sharper {n : ℕ} (O : AUSO n) {s v w : Cube n} (hs : v ∈ nextSet O s)
     (hw : w ∈ nextSet O s) (hne : w ≠ v)
-    (hd : 1 ≤ (outIdx O v).card) (hu : (outIdx O v).card ≤ 7) :
-    (∑ u ∈ nextSet O v, K u w) - (outIdx O v).card * K v w ≤
+    (hd : 1 ≤ (outIdx O v).card) (hu : (outIdx O v).card ≤ 8) :
+    (∑ u ∈ nextSet O v, K O u w) - (outIdx O v).card * K O v w ≤
       excess (outIdx O v).card - 1000*saving (outIdx O v).card*(outIdx O v).card := by
-  have hz := sameK s (outIdx O s) hs hw
+  have hz := sameK O s (outIdx O s) hs hw
   rw [hz,mul_zero,sub_zero]
   obtain ⟨i,hi,rfl⟩ := mem_image.mp hs
   obtain ⟨j,hj,rfl⟩ := mem_image.mp hw
@@ -1842,30 +1956,47 @@ theorem sharper {n : ℕ} (O : AUSO n) {s v w : Cube n} (hs : v ∈ nextSet O s)
     rw [show A = outIdx O (flipAt s i) from rfl,mem_outIdx_iff,O.consistent,
       (mem_outIdx_iff O s i).mp hi]
     decide
+  have hnj : j ∉ outIdx O (flipAt s j) := by
+    rw [mem_outIdx_iff,O.consistent,(mem_outIdx_iff O s j).mp hj]
+    decide
+  have ns : ¬ sourcePair O (flipAt s i) (flipAt s j) := by
+    unfold sourcePair
+    rw [two_axes s hn]
+    rintro (a|a)
+    · exact hni (a (by simp))
+    exact hnj (a (by simp))
   have h (k : Fin n) (hk : k ∈ A) :
-      K (flipAt (flipAt s i) k) (flipAt s j) =
-        (if k = j then (2150:ℝ) else 0) - 928 := by
+      K O (flipAt (flipAt s i) k) (flipAt s j) =
+        (if k = j then ((26114/10):ℝ) else 0) - (13057/10) := by
     have hki : k ≠ i := fun e => hni (e ▸ hk)
-    rw [K,flip_card,two_axes s hn]
-    by_cases hkj : k = j <;> norm_num [hn,hki,hkj,J]
-  change (∑ u ∈ A.image (flipAt (flipAt s i)), K u (flipAt s j)) ≤
+    by_cases hkj : k = j
+    · subst k
+      rw [K,flip_card,two_axes s hn]
+      split <;> norm_num [hn,J,P]
+    have na : k ∉ axes (flipAt s i) (flipAt s j) := by
+      rw [two_axes s hn]
+      simp [hki,hkj]
+    have hn' := away O _ _ hk na ns
+    rw [K,if_neg hn',flip_card,if_neg na,two_axes s hn]
+    norm_num [hn,hkj,J]
+  change (∑ u ∈ A.image (flipAt (flipAt s i)), K O u (flipAt s j)) ≤
     excess A.card - 1000*saving A.card*A.card
   rw [sum_image (fun _ _ _ _ e => flipAt_inj _ e),sum_congr rfl h,sum_sub_distrib,
     sum_ite_eq',sum_const,nsmul_eq_mul]
-  have b (d : ℕ) (h1 : 1 ≤ d) (h2 : d ≤ 7) :
-      2150 - (d:ℝ)*928 ≤ excess d - 1000*saving d*d := by
+  have b (d : ℕ) (h1 : 1 ≤ d) (h2 : d ≤ 8) :
+      (26114/10) - (d:ℝ)*(13057/10) ≤ excess d - 1000*saving d*d := by
     interval_cases d <;> norm_num [excess,saving]
   refine le_trans ?_ (b A.card hd hu)
   split <;> linarith
 
-theorem transferS {n : ℕ} (p : Cube n → ℝ) (v : Cube n) (T : Finset (Cube n))
-    (hd : 1 ≤ T.card) (hn : n ≤ 7) (hp : ∑ u, p u = 1) (h0 : ∀ u, 0 ≤ p u)
-    (A : Finset (Fin n)) (hT : T = A.image (flipAt v))
+theorem transferS {n : ℕ} (O : AUSO n) (p : Cube n → ℝ) (v : Cube n) (T : Finset (Cube n))
+    (hd : 1 ≤ T.card) (hn : n ≤ 8) (hp : ∑ u, p u = 1) (h0 : ∀ u, 0 ≤ p u)
+    (A : Finset (Fin n)) (hA : A = outIdx O v) (hT : T = A.image (flipAt v))
     (W : Finset (Cube n)) (hW : ∀ w ∈ W, w ≠ v ∧ w ∉ T ∧
-      (∑ u ∈ T, K u w) - T.card * K v w ≤ excess T.card - 1000 * saving T.card * T.card) :
-    (∑ u ∈ T, weight p u) - (T.card:ℝ) * weight p v ≤
+      (∑ u ∈ T, K O u w) - T.card * K O v w ≤ excess T.card - 1000 * saving T.card * T.card) :
+    (∑ u ∈ T, weight O p u) - (T.card:ℝ) * weight O p v ≤
       excess T.card * (1 - p v - ∑ u ∈ T, p u) +
-        1222 * T.card * (p v - ∑ u ∈ T, p u) - 1000 * saving T.card * T.card * (∑ w ∈ W, p w) := by
+        (13057/10) * T.card * (p v - ∑ u ∈ T, p u) - 1000 * saving T.card * T.card * (∑ w ∈ W, p w) := by
   have hc : T.card = A.card := by
     rw [hT,card_image_of_injective _ (fun _ _ h => flipAt_inj v h)]
   have hv : v ∉ T := by
@@ -1873,12 +2004,12 @@ theorem transferS {n : ℕ} (p : Cube n → ℝ) (v : Cube n) (T : Finset (Cube 
     intro h
     obtain ⟨i,_,hi⟩ := mem_image.mp h
     exact flipAt_ne v i hi
-  have hK (u : Cube n) (hu : u ∈ T) : K v u = 1222 :=
-    edgeK v A u (hT ▸ hu)
+  have hK (u : Cube n) (hu : u ∈ T) : K O v u = (13057/10) :=
+    edgeK O v A u (hT ▸ hu)
   have bound (w : Cube n) :
-      (∑ u ∈ T, p w * K u w) - (T.card:ℝ) * (p w * K v w) ≤
+      (∑ u ∈ T, p w * K O u w) - (T.card:ℝ) * (p w * K O v w) ≤
         excess T.card * (p w - (if w = v then p w else 0) - (if w ∈ T then p w else 0)) +
-        1222 * T.card * ((if w = v then p w else 0) - (if w ∈ T then p w else 0)) -
+        (13057/10) * T.card * ((if w = v then p w else 0) - (if w ∈ T then p w else 0)) -
         1000 * saving T.card * T.card * (if w ∈ W then p w else 0) := by
     rw [← mul_sum]
     by_cases h : w ∈ W
@@ -1888,18 +2019,18 @@ theorem transferS {n : ℕ} (p : Cube n → ℝ) (v : Cube n) (T : Finset (Cube 
     rw [if_neg h,mul_zero,sub_zero]
     by_cases e : w = v
     · subst w
-      have he : (∑ u ∈ T, K u v) = T.card * (1222:ℝ) := by
-        rw [sum_congr rfl (fun u hu => (symmK u v).trans (hK u hu)),sum_const,nsmul_eq_mul]
+      have he : (∑ u ∈ T, K O u v) = T.card * ((13057/10):ℝ) := by
+        rw [sum_congr rfl (fun u hu => (symmK O u v).trans (hK u hu)),sum_const,nsmul_eq_mul]
       rw [he,zeroK,if_pos rfl,if_neg hv]
       exact le_of_eq (by ring)
     rw [if_neg e]
     by_cases hw : w ∈ T
-    · have hz : ∑ u ∈ T, K u w = 0 := sum_eq_zero fun u hu =>
-        sameK v A (hT ▸ hu) (hT ▸ hw)
+    · have hz : ∑ u ∈ T, K O u w = 0 := sum_eq_zero fun u hu =>
+        sameK O v A (hT ▸ hu) (hT ▸ hw)
       rw [hz,hK w hw,if_pos hw]
       exact le_of_eq (by ring)
     rw [if_neg hw]
-    have m := row v w A (hc ▸ hd) hn e
+    have m := row O v w A hA (hc ▸ hd) hn e
     rw [← hc,← hT] at m
     linarith only [mul_le_mul_of_nonneg_left m (h0 w)]
   unfold weight
@@ -1909,42 +2040,43 @@ theorem transferS {n : ℕ} (p : Cube n → ℝ) (v : Cube n) (T : Finset (Cube 
     hp,sum_ite_eq',← sum_filter,← sum_filter]
   simp
 
-theorem changeS {n : ℕ} (p : Cube n → ℝ) (v : Cube n) (T : Finset (Cube n))
-    (hv : v ∉ T) (hd : 1 ≤ T.card) (hn : n ≤ 7) (hp : ∑ u, p u = 1)
-    (h0 : ∀ u, 0 ≤ p u) (A : Finset (Fin n)) (hT : T = A.image (flipAt v))
+theorem changeS {n : ℕ} (O : AUSO n) (p : Cube n → ℝ) (v : Cube n) (T : Finset (Cube n))
+    (hv : v ∉ T) (hd : 1 ≤ T.card) (hn : n ≤ 8) (hp : ∑ u, p u = 1)
+    (h0 : ∀ u, 0 ≤ p u) (A : Finset (Fin n)) (hA : A = outIdx O v) (hT : T = A.image (flipAt v))
     (W : Finset (Cube n)) (hW : ∀ w ∈ W, w ≠ v ∧ w ∉ T ∧
-      (∑ u ∈ T, K u w) - T.card * K v w ≤ excess T.card - 1000 * saving T.card * T.card) :
-    pair (send p v T) (send p v T) / 2000 + saving T.card * p v * (∑ w ∈ W, p w) ≤ pair p p / 2000 +
-      p v * (extra T.card * (1 - p v - ∑ u ∈ T, p u) - 1222/1000 * ∑ u ∈ T, p u) := by
+      (∑ u ∈ T, K O u w) - T.card * K O v w ≤ excess T.card - 1000 * saving T.card * T.card) :
+    pair O (send p v T) (send p v T) / 2000 + saving T.card * p v * (∑ w ∈ W, p w) ≤ pair O p p / 2000 +
+      p v * (extra T.card * (1 - p v - ∑ u ∈ T, p u) - (13057/10)/1000 * ∑ u ∈ T, p u) := by
   have hdp : 0 < (T.card:ℝ) := by exact_mod_cast (show 0 < T.card by omega)
-  have hK (u : Cube n) (hu : u ∈ T) : K v u = 1222 := edgeK v A u (hT ▸ hu)
-  have add (r : Cube n → ℝ) : pair (send p v T) r =
-      pair p r - p v * weight r v + p v / (T.card:ℝ) * ∑ u ∈ T, weight r u :=
-    linear p v T hv (weight r)
-  have src : weight (send p v T) v = weight p v + 1222 * p v := by
+  have hK (u : Cube n) (hu : u ∈ T) : K O v u = (13057/10) := edgeK O v A u (hT ▸ hu)
+  have add (r : Cube n → ℝ) : pair O (send p v T) r =
+      pair O p r - p v * weight O r v + p v / (T.card:ℝ) * ∑ u ∈ T, weight O r u :=
+    linear p v T hv (weight O r)
+  have src : weight O (send p v T) v = weight O p v + (13057/10) * p v := by
     unfold weight
-    rw [linear p v T hv (K v),zeroK,mul_zero,sub_zero,sum_congr rfl hK,sum_const,nsmul_eq_mul]
+    rw [linear p v T hv (K O v),zeroK,mul_zero,sub_zero,sum_congr rfl hK,sum_const,nsmul_eq_mul]
     field_simp
-  have dst (u : Cube n) (hu : u ∈ T) : weight (send p v T) u = weight p u - 1222 * p v := by
+  have dst (u : Cube n) (hu : u ∈ T) : weight O (send p v T) u = weight O p u - (13057/10) * p v := by
     unfold weight
-    rw [linear p v T hv (K u),symmK u v,hK u hu,
-      sum_eq_zero (s := T) (fun i hi => sameK v A (hT ▸ hu) (hT ▸ hi)),mul_zero,add_zero,mul_comm (p v)]
-  have hsum : (∑ u ∈ T, weight (send p v T) u) =
-      (∑ u ∈ T, weight p u) - T.card * (1222 * p v) := by
+    rw [linear p v T hv (K O u),symmK O u v,hK u hu,
+      sum_eq_zero (s := T) (fun i hi => sameK O v A (hT ▸ hu) (hT ▸ hi)),mul_zero,add_zero,mul_comm (p v)]
+  have hsum : (∑ u ∈ T, weight O (send p v T) u) =
+      (∑ u ∈ T, weight O p u) - T.card * ((13057/10) * p v) := by
     rw [sum_congr rfl dst,sum_sub_distrib,sum_const,nsmul_eq_mul]
-  rw [add,MetricWalk.pair_comm p (send p v T),add,src,hsum]
-  have h := mul_le_mul_of_nonneg_left (transferS p v T hd hn hp h0 A hT W hW) (h0 v)
+  rw [add,MetricWalk.pair_comm O p (send p v T),add,src,hsum]
+  have h := mul_le_mul_of_nonneg_left (transferS O p v T hd hn hp h0 A hA hT W hW) (h0 v)
   unfold extra
   field_simp
   linarith only [h]
 
 def increment : ℕ → ℝ
-  | 1 => 398/1000
-  | 2 => 665/1000
-  | 3 => 831/1000
-  | 4 => 954/1000
-  | 5 => 1055/1000
-  | 6 => 1150/1000
+  | 1 => 9317/20000
+  | 2 => 7369/10000
+  | 3 => 89911/100000
+  | 4 => 102369/100000
+  | 5 => 56939/50000
+  | 6 => 123713/100000
+  | 7 => 121/100
   | _ => 0
 
 def rate : ℕ → ℝ
@@ -1971,16 +2103,17 @@ open Finset Bio.RandomEdgeAUSO SuffixAUSO MetricWalk SiblingWalk
 noncomputable section
 
 def costR : ℕ → ℝ
-  | 1 => 1104609/1000000
-  | 2 => 436181/1000000
-  | 3 => 237203/1000000
-  | 4 => 157753/1000000
-  | 5 => 120047/1000000
-  | 6 => 99120/1000000
-  | 7 => 85875/1000000
+  | 1 => 1125917/1000000
+  | 2 => 84197/200000
+  | 3 => 53787/250000
+  | 4 => 35543/250000
+  | 5 => 2591/25000
+  | 6 => 20539/250000
+  | 7 => 69651/1000000
+  | 8 => 62481/1000000
   | _ => 0
 
-def credit (d : ℕ) (q : ℝ) := if d = 1 then (398:ℝ)/1000 else saving d*q
+def credit (d : ℕ) (q : ℝ) := if d = 1 then (9317:ℝ)/20000 else saving d*q
 
 theorem credit_nonneg (d : ℕ) {q : ℝ} (hq : 0 ≤ q) : 0 ≤ credit d q := by
   unfold credit
@@ -1992,54 +2125,66 @@ def adjustment (d : ℕ) (q : ℝ) (k : ℕ) := increment k - credit d q*k
 
 /-- At degree one, bound the change using the maximum slope of F. -/
 theorem lastSlope (q y : ℝ) (hy : 0 ≤ y) :
-    F (y+q) - F q ≤ 1339/500*y := by
-  have h := inc (3/20) q y 1 hy (by norm_num) le_rfl
-  have g := inc (1/2) q y 1 hy (by norm_num) le_rfl
+    F (y+q) - F q ≤ 658117/250000*y := by
+  have a := inc (1/25) q y 1 hy (by norm_num) le_rfl
+  have b := inc (13/100) q y 1 hy (by norm_num) le_rfl
+  have c := inc (47/100) q y 1 hy (by norm_num) le_rfl
   rw [add_comm y q]
   unfold F
-  linarith only [h,g]
+  linarith only [a,b,c]
+
+theorem hinge_bound (t y : ℝ) : hinge t y ≤ (y-t)^2 := by
+  unfold hinge
+  rw [max_def]
+  split
+  · simp [sq_nonneg]
+  exact le_rfl
 
 theorem floorF (y : ℝ) (hu : y ≤ 1) :
-    611/500*y^2 + 57/125*y - 25967/1000000 ≤ F y := by
-  unfold F hinge
-  by_cases h : 1/2 ≤ y
-  · rw [max_eq_left (show 0 ≤ y - 3/20 by linarith),max_eq_left (sub_nonneg.mpr h)]
-    linarith only [h, mul_nonneg (sub_nonneg.mpr h) (sub_nonneg.mpr hu)]
-  rw [max_eq_right (show y - 1/2 ≤ 0 by linarith)]
-  rcases le_total y (3/20) with a|a
-  · rw [max_eq_right (sub_nonpos.mpr a)]
-    linarith only [sq_nonneg (y-114/1001)]
-  rw [max_eq_left (sub_nonneg.mpr a)]
-  linarith only [a, sq_nonneg (y-3/20)]
+    13057/10000*y^2 + 20423/62500*y - 11938/1000000 ≤ F y := by
+  have a := hinge_bound (1/25) y
+  have b := hinge_bound (13/100) y
+  unfold F
+  by_cases h : 47/100 ≤ y
+  · rw [show hinge (47/100) y = (y-47/100)^2 by
+      unfold hinge; rw [max_eq_left (sub_nonneg.mpr h)]]
+    linarith only [a,b,h,mul_nonneg (sub_nonneg.mpr h) (sub_nonneg.mpr hu)]
+  rw [show hinge (47/100) y = 0 by
+    unfold hinge; rw [max_eq_right (sub_nonpos.mpr (le_of_not_ge h))]; norm_num]
+  rcases le_total y (13/100) with t|t
+  · rw [show hinge (13/100) y = 0 by
+      unfold hinge; rw [max_eq_right (sub_nonpos.mpr t)]; norm_num]
+    linarith only [a,sq_nonneg (y-35618/457125)]
+  linarith only [a,b,t,sq_nonneg (y-13/100)]
 
 /-- When only the sink and its predecessor remain, q+y=1 and the
 unused mass in the last transfer vanishes. -/
-def closeCredit : ℝ := 7864/100000
+def closeCredit : ℝ := 113979/1000000
 
 theorem lone (q y w : ℝ) (hy : 0 ≤ y) (hu : y ≤ 1) (hw : w ≤ 1-q-y)
     (c : ℝ) (hc : c = 0 ∨ (q+y = 1 ∧ c = closeCredit)) :
-    q + (F (y+q) - F y) - F q + q*(611/500*(1-q-y) - 611/500*y) +
-      398/1000*w + c ≤ costR 1 := by
+    q + (F (y+q) - F y) - F q + q*(13057/10000*(1-q-y) - 13057/10000*y) +
+      9317/20000*w + c ≤ costR 1 := by
   rw [costR]
   rcases hc with rfl|⟨h,rfl⟩
-  · linarith only [lastSlope q y hy, floorF y hu, hw, sq_nonneg (q+y-456/611)]
+  · linarith only [lastSlope q y hy, floorF y hu, hw, sq_nonneg (q+y-31/44)]
   unfold closeCredit
   linarith only [lastSlope q y hy, floorF y hu, hw, h, congrArg (fun x : ℝ => x^2) h]
 
 /- For fixed d and sender mass q we only need the maximum over
 k = 0,...,d. The k = 0 choice always supplies a nonnegative adjustment. -/
-set_option maxHeartbeats 9000000 in
-theorem capR (d : ℕ) (hd : 2 ≤ d) (hn : d ≤ 7) (k : ℕ) (hk : k ≤ d)
+set_option maxHeartbeats 17000000 in
+theorem capR (d : ℕ) (hd : 2 ≤ d) (hn : d ≤ 8) (k : ℕ) (hk : k ≤ d)
     (q y : ℝ) (hq : 0 ≤ q) (h1 : q ≤ 1) (hy : 0 ≤ y) :
     q - F q + q * (MetricWalk.slope d/d*y + curve d/d*q + offset d) +
-      q * (extra d * (1-q-y) - 611/500*y) + adjustment d q k*q ≤
+      q * (extra d * (1-q-y) - 13057/10000*y) + adjustment d q k*q ≤
       costR d + bonus d (q/d) := by
   let A := 1+extra d+offset d - rate d/d + increment k
-  let D := 403/125+extra d-curve d/d+saving d*k
-  have h : MetricWalk.slope d/d ≤ 611/500+extra d ∧
-      39/50 < D ∧ (D ≤ 39/50+611/250 ∨ (39/50+611/250 ≤ D ∧ A-117/500 ≤ 2*(D-39/50)*(1/2))) ∧
-      (A - 117/500)^2 ≤ 4*(D - 39/50)*(costR d - 351/20000) ∧
-      A-D + 39/50*(1-3/20)^2 + 611/250*(1-1/2)^2 ≤ costR d := by
+  let D := 3657/1000+extra d-curve d/d+saving d*k
+  have h : MetricWalk.slope d/d ≤ 13057/10000+extra d ∧
+      1307/1250 < D ∧ (D ≤ 1307/1250+13057/5000 ∨ (1307/1250+13057/5000 ≤ D ∧ A-22219/125000 ≤ 2*(D-1307/1250)*(47/100))) ∧
+      (A - 22219/125000)^2 ≤ 4*(D - 1307/1250)*(costR d - 48359/5000000) ∧
+      A-D + (1307/2500*(1-1/25)^2 + 1307/2500*(1-13/100)^2) + 13057/5000*(1-47/100)^2 ≤ costR d := by
     unfold A D
     interval_cases d <;> interval_cases k <;> norm_num [MetricWalk.slope,curve,offset,left,right,
       costR,extra,excess,rate,increment,saving]
@@ -2050,16 +2195,16 @@ theorem capR (d : ℕ) (hd : 2 ≤ d) (hn : d ≤ 7) (k : ℕ) (hk : k ≤ d)
   rw [show rate d * (q/(d:ℝ)) = rate d/(d:ℝ)*q by ring]
   linarith only [e,mul_le_mul_of_nonneg_right h.1 (mul_nonneg hq hy)]
 
-theorem localR {n : ℕ} (p : Cube n → ℝ) (v : Cube n) (T : Finset (Cube n))
-    (hv : v ∉ T) (hd : 1 ≤ T.card) (hn : T.card ≤ 7)
+theorem localR {n : ℕ} (O : AUSO n) (p : Cube n → ℝ) (v : Cube n) (T : Finset (Cube n))
+    (hv : v ∉ T) (hd : 1 ≤ T.card) (hn : T.card ≤ 8)
     (hp : ∑ u, p u = 1) (h0 : ∀ u, 0 ≤ p u)
-    (hsmall : n ≤ 7) (A : Finset (Fin n)) (hT : T = A.image (flipAt v))
+    (hsmall : n ≤ 8) (A : Finset (Fin n)) (hA : A = outIdx O v) (hT : T = A.image (flipAt v))
     (W : Finset (Cube n)) (hW : ∀ w ∈ W, w ≠ v ∧ w ∉ T ∧
-      (∑ u ∈ T, K u w) - T.card * K v w ≤ excess T.card - 1000 * saving T.card * T.card)
+      (∑ u ∈ T, K O u w) - T.card * K O v w ≤ excess T.card - 1000 * saving T.card * T.card)
     (k : ℕ) (hk : k ≤ T.card) (c : ℝ)
     (hc : c = 0 ∨ (T.card = 1 ∧ p v + (∑ u ∈ T, p u) = 1 ∧ c = closeCredit)) :
-    p v + pot (send p v T) + credit T.card (p v) * (∑ w ∈ W, p w) +
-      adjustment T.card (p v) k*p v + c ≤ costR T.card + pot p + bonus T.card (p v/T.card) := by
+    p v + pot O (send p v T) + credit T.card (p v) * (∑ w ∈ W, p w) +
+      adjustment T.card (p v) k*p v + c ≤ costR T.card + pot O p + bonus T.card (p v/T.card) := by
   have hdp : 0 < (T.card:ℝ) := by exact_mod_cast (show 0 < T.card by omega)
   let y := ∑ u ∈ T, p u
   have hy : 0 ≤ y := sum_nonneg fun _ _ => h0 _
@@ -2067,7 +2212,7 @@ theorem localR {n : ℕ} (p : Cube n → ℝ) (v : Cube n) (T : Finset (Cube n))
     (fun u _ => h0 u) (mem_univ v)).trans_eq hp
   unfold pot
   rw [effect p v T hv (fun _ x => F x),F_zero]
-  have g := changeS p v T hv hd hsmall hp h0 A hT W hW
+  have g := changeS O p v T hv hd hsmall hp h0 A hA hT W hW
   by_cases h1 : T.card = 1
   · obtain ⟨u,hu⟩ := Finset.card_eq_one.mp h1
     have huw : u ∉ W := fun hw => (hW u hw).2.1 (by simp [hu])
@@ -2097,21 +2242,21 @@ theorem localR {n : ℕ} (p : Cube n → ℝ) (v : Cube n) (T : Finset (Cube n))
   unfold y at c
   linarith only [z,c,g]
 
-noncomputable def qualified {n : ℕ} (v : Cube n) (T : Finset (Cube n)) := by
+noncomputable def qualified {n : ℕ} (O : AUSO n) (v : Cube n) (T : Finset (Cube n)) := by
   classical
   exact univ.filter (fun w => w ≠ v ∧ w ∉ T ∧
-    (∑ u ∈ T, K u w) - T.card * K v w ≤ excess T.card - 1000 * saving T.card * T.card)
+    (∑ u ∈ T, K O u w) - T.card * K O v w ≤ excess T.card - 1000 * saving T.card * T.card)
 
 theorem debit {n : ℕ} (O : AUSO n)
     (s v : Cube n) (p : Cube n → ℝ) (q : ℝ) (hq : 0 ≤ q)
     (hpv : 0 ≤ p v)
     (R : Finset (Cube n)) (hr : R ⊆ nextSet O s)
     (ht : ∀ w ∈ R, (topoRank O v).val ≤ (topoRank O w).val)
-    (hu : (nextSet O v).card ≤ 7) (g : ℝ) (hg : 0 ≤ g)
+    (hu : (nextSet O v).card ≤ 8) (g : ℝ) (hg : 0 ≤ g)
     (hmax : ∀ k ≤ (nextSet O v).card, adjustment (nextSet O v).card (p v) k ≤ g) :
     bonus R.card q ≤ bonus (R.erase v).card q +
       credit (nextSet O v).card (p v) *
-        (∑ w ∈ qualified v (nextSet O v), if w ∈ R then q else 0) +
+        (∑ w ∈ qualified O v (nextSet O v), if w ∈ R then q else 0) +
       g * (if v ∈ R then q else 0) := by
   have hcoef := credit_nonneg (nextSet O v).card hpv
   by_cases e : v ∈ R ∧ 2 ≤ R.card
@@ -2121,20 +2266,20 @@ theorem debit {n : ℕ} (O : AUSO n)
     have d2 : 1 ≤ (outIdx O v).card := by omega
     have hW (w : Cube n) (hw : w ∈ R.erase v) :
         w ≠ v ∧ w ∉ nextSet O v ∧
-        (∑ u ∈ nextSet O v, K u w) - (nextSet O v).card * K v w ≤
+        (∑ u ∈ nextSet O v, K O u w) - (nextSet O v).card * K O v w ≤
           excess (nextSet O v).card - 1000 * saving (nextSet O v).card * (nextSet O v).card := by
       obtain ⟨hne,hwr⟩ := mem_erase.mp hw
       refine ⟨hne,?_,?_⟩
       · intro hy
-        have a := edgeK v (outIdx O v) w hy
-        have b := sameK s (outIdx O s) (hr he) (hr hwr)
+        have a := edgeK O v (outIdx O v) w hy
+        have b := sameK O s (outIdx O s) (hr he) (hr hwr)
         linarith only [a,b]
       rw [count_next] at hu ⊢
       exact sharper O (hr he) (hr hwr) hne d2 hu
-    have sub : R.erase v ⊆ qualified v (nextSet O v) :=
+    have sub : R.erase v ⊆ qualified O v (nextSet O v) :=
       fun w hw => mem_filter.mpr ⟨mem_univ _,hW w hw⟩
     have masses : (R.erase v).card*q ≤
-        ∑ w ∈ qualified v (nextSet O v), if w ∈ R then q else 0 := by
+        ∑ w ∈ qualified O v (nextSet O v), if w ∈ R then q else 0 := by
       have z := sum_le_sum_of_subset_of_nonneg sub
         (f := fun w => if w ∈ R then q else 0) (fun _ _ _ => by split <;> positivity)
       have eq (w : Cube n) (hw : w ∈ R.erase v) : (if w ∈ R then q else 0) = q :=
@@ -2161,9 +2306,732 @@ theorem debit {n : ℕ} (O : AUSO n)
     by split <;> positivity))).trans
       (le_add_of_nonneg_right (mul_nonneg hg (by split <;> positivity)))
 
+
+end
+end FamilyWalk
+
+/-! ## The last three nonsinks
+
+At the end of the sweep, four vertices suffice for a better estimate.
+The induced undirected graph is a path, star, or square. In the path
+case a pair of siblings can occur only at distance two. The price
+assigned to the two parity classes below accounts for this. A square
+admits no family of two from a parent outside the square.
+-/
+namespace LastFour
+open Finset Bio.RandomEdgeAUSO SuffixAUSO MetricWalk SiblingWalk FamilyWalk
+noncomputable section
+
+def reserve : ℝ := 11/50
+def edge : ℝ := 13057/10000
+def share : ℝ := 9317/20000
+def splitFee : ℝ := 393443/3500000
+
+/-- Supporting line to the quadratic piece between 13/100 and 47/100,
+also a lower bound at points before the first two breaks. -/
+def tangent (a x : ℝ) :=
+  13057/5000*(2*a*x-a^2) + 22219/125000*x - 48359/5000000
+
+theorem support (a x : ℝ) :
+    tangent a x + 13057/5000*((x-a)^2 - hinge (47/100) x) ≤ F x := by
+  unfold F tangent
+  linarith only [hinge_bound (1/25) x,hinge_bound (13/100) x]
+
+theorem below (a x : ℝ) (ha : a ≤ 47/100) :
+    tangent a x + 13057/5000*(max (a-x) 0)^2 ≤ F x := by
+  refine le_trans ?_ (support a x)
+  rcases le_total x a with h|h
+  · rw [max_eq_left (sub_nonneg.mpr h)]
+    unfold hinge
+    rw [max_eq_right (sub_nonpos.mpr (h.trans ha))]
+    linarith
+  rw [max_eq_right (sub_nonpos.mpr h)]
+  unfold hinge
+  have e : max (x-47/100) 0 ≤ x-a := max_le (by linarith) (sub_nonneg.mpr h)
+  linarith only [pow_le_pow_left₀ (le_max_right _ _) e 2]
+
+theorem steep (a x : ℝ) (ha : a ≤ 13/100) (hu : x ≤ 1) :
+    tangent a x + edge*(x-a)^2 ≤ F x := by
+  refine le_trans ?_ (support a x)
+  unfold edge hinge
+  rcases le_total x (47/100) with h|h
+  · rw [max_eq_right (sub_nonpos.mpr h)]
+    linarith only [sq_nonneg (x-a)]
+  rw [max_eq_left (sub_nonneg.mpr h)]
+  have e : x-47/100 ≤ 2/3*(x-a) := by linarith
+  linarith only [sq_nonneg (x-a),pow_le_pow_left₀ (sub_nonneg.mpr h) e 2]
+
+theorem straight (x : ℝ) :
+    658117/250000*x - 29326503/50000000 ≤ F x := by
+  unfold F
+  linarith only [hinge_bound (1/25) x,hinge_bound (13/100) x,hinge_bound (47/100) x]
+
+theorem quadratic (x : ℝ) (hx : 0 ≤ x) (hu : x ≤ 1) : edge*x^2 ≤ F x := by
+  have h (a : ℝ) (ha : 0 ≤ a) : hinge a x ≤ x^2 :=
+    pow_le_pow_left₀ (le_max_right _ _) (max_le (by linarith) hx) 2
+  unfold F edge
+  have e : hinge (47/100) x ≤ (53/100*x)^2 :=
+    pow_le_pow_left₀ (le_max_right _ _) (max_le (by linarith) (by linarith)) 2
+  linarith only [h (1/25) (by norm_num),h (13/100) (by norm_num),e,sq_nonneg x]
+
+theorem tangent_le (a x : ℝ) (ha : a ≤ 47/100) : tangent a x ≤ F x := by
+  linarith only [below a x ha,sq_nonneg (max (a-x) 0)]
+
+def pathFee (_x y z w : ℝ) := splitFee*y + share*z + (share-splitFee)*w
+
+set_option maxHeartbeats 2000000 in
+theorem path_num (x y z w : ℝ) (hx : 0 ≤ x) (hy : 0 ≤ y) (hz : 0 ≤ z)
+    (hw : 0 ≤ w) (mass : x+y+z+w=1) :
+    3*x+2*y+z + F 1 + pathFee x y z w + reserve ≤
+      3*costR 1 + (F x+F y+F z+F w) + edge*(x*y+y*z+z*w-x*w) := by
+  have a := straight x
+  have b := steep (914999/9139900) y (by norm_num) (by linarith)
+  have c := steep (1153491/9139900) z (by norm_num) (by linarith)
+  have d := steep (914999/9139900) w (by norm_num) (by linarith)
+  have h1 : F 1 = 102296897/50000000 := by norm_num [F,hinge,max_def]
+  rw [h1]
+  rw [show x = 1-y-z-w by linarith] at a ⊢
+  unfold tangent edge at b c d
+  norm_num only [reserve,pathFee,splitFee,share,edge,costR]
+  linarith only [a,b,c,d,sq_nonneg (z-1153491/9139900 + (w-914999/9139900)),
+    sq_nonneg (w-914999/9139900)]
+
+/-- On at least one of the opposite pairs the sum is no larger
+than its supporting point. Its two downward deviations suffice
+to offset the negative quadratic in the total mass of that pair. -/
+theorem square_low (a b x z : ℝ) (ha : a ≤ 47/100) (hb : b ≤ 47/100)
+    (hs : x+z ≤ a+b) :
+    tangent a x + tangent b z + edge*(x+z-(a+b))^2 ≤ F x + F z := by
+  have h : 0 ≤ a+b-(x+z) := sub_nonneg.mpr hs
+  have k : a+b-(x+z) ≤ max (a-x) 0 + max (b-z) 0 := by
+    linarith only [le_max_left (a-x) 0,le_max_left (b-z) 0]
+  unfold edge
+  linarith only [below a x ha,below b z hb,pow_le_pow_left₀ h k 2,
+    sq_nonneg (max (a-x) 0-max (b-z) 0)]
+
+set_option maxHeartbeats 2000000 in
+theorem square_num (x y z w : ℝ) (hx : 0 ≤ x) (hy : 0 ≤ y) (hz : 0 ≤ z)
+    (hw : 0 ≤ w) (mass : x+y+z+w=1) :
+    2*x+2*y+z + F 1 + reserve ≤
+      2*costR 1 + costR 2 + (F x+F y+F z+F w) + edge*((x+z)*(y+w)) := by
+  have a := tangent_le (44171/104456) x (by norm_num)
+  have b := below (18057/52228) y (by norm_num)
+  have c := tangent_le (24171/104456) z (by norm_num)
+  have d : 0 ≤ F w := (mul_nonneg (show 0 ≤ edge by unfold edge; norm_num)
+    (sq_nonneg w)).trans (quadratic w hw (by linarith))
+  have h1 : F 1 = 102296897/50000000 := by norm_num [F,hinge,max_def]
+  rw [h1,show x+z = 1-(y+w) by linarith]
+  norm_num only [costR,reserve,edge]
+  by_cases h : x+z ≤ 44171/104456 + 24171/104456
+  · have e := square_low _ _ x z (by norm_num) (by norm_num) h
+    rw [show x+z = 1-(y+w) by linarith] at e
+    unfold tangent edge at e
+    have j := tangent_le (18057/52228) y (by norm_num)
+    unfold tangent at j
+    linarith only [e,j,d,mass,hw]
+  have hs : y+w ≤ 18057/52228 := by linarith
+  have t : 18057/52228-(y+w) ≤ max (18057/52228-y) 0 := by
+    linarith only [hw,le_max_left (18057/52228-y) 0]
+  unfold tangent at a b c
+  linarith only [a,b,c,d,pow_le_pow_left₀ (sub_nonneg.mpr hs) t 2,hw,mass,
+    sq_nonneg (18057/52228-(y+w))]
+
+theorem star_num (x y z w : ℝ) (hx : 0 ≤ x) (hy : 0 ≤ y) (hz : 0 ≤ z)
+    (hw : 0 ≤ w) (mass : x+y+z+w=1) (m : ℝ) (hm : m ≤ 2*x+2*y+z ∨ m ≤ 1) :
+    m + F 1 + 41/100 + reserve ≤
+      3*costR 1 + (F x+F y+F z+F w) + edge*(z*(1-z)) := by
+  have a := quadratic x hx (by linarith)
+  have b := quadratic y hy (by linarith)
+  have c := quadratic z hz (by linarith)
+  have d := quadratic w hw (by linarith)
+  have h1 : F 1 = 102296897/50000000 := by norm_num [F,hinge,max_def]
+  rw [h1]
+  unfold edge at a b c d
+  norm_num only [costR,edge,reserve]
+  rcases hm with hm|hm
+  · have u := tangent_le (2/5) x (by norm_num)
+    have v := tangent_le (2/5) y (by norm_num)
+    unfold tangent at u v
+    linarith only [hm,u,v,c,d,hz,hw,mass,sq_nonneg (w-11/100)]
+  linarith only [a,b,c,d,hm,hz,mass,sq_nonneg (x-1/4),sq_nonneg (y-1/4),sq_nonneg (w-1/4)]
+
+
+end
+end LastFour
+namespace LastFour
+open Finset Bio.RandomEdgeAUSO SuffixAUSO MetricWalk SiblingWalk FamilyWalk
+noncomputable section
+
+def Adj {n : ℕ} (x y : Cube n) : Prop := ∃ i, y = flipAt x i
+
+theorem Adj.rev {n : ℕ} {x y : Cube n} (h : Adj x y) : Adj y x := by
+  obtain ⟨i,rfl⟩ := h
+  exact ⟨i,(flipAt_involutive x i).symm⟩
+
+theorem Adj.par {n : ℕ} {x y : Cube n} (h : Adj x y) : parity y = !(parity x) := by
+  obtain ⟨i,rfl⟩ := h
+  exact parity_flipAt x i
+
+theorem toAdj {n : ℕ} {x y : Cube n} {O : AUSO n} (h : y ∈ nextSet O x) : Adj x y := by
+  obtain ⟨i,_,rfl⟩ := mem_image.mp h
+  exact ⟨i,rfl⟩
+
+theorem Adj.valK {n : ℕ} {x y : Cube n} (h : Adj x y) (O : AUSO n) : K O x y = 13057/10 := by
+  obtain ⟨i,rfl⟩ := h
+  exact edgeK O x univ _ (mem_image.mpr ⟨i,mem_univ _,rfl⟩)
+
+theorem via {n : ℕ} {x y z : Cube n} (O : AUSO n) (h : Adj x y) (k : Adj y z) : K O x z = 0 := by
+  obtain ⟨i,rfl⟩ := h.rev
+  obtain ⟨j,rfl⟩ := k
+  exact sameK O y univ (mem_image.mpr ⟨i,mem_univ _,rfl⟩) (mem_image.mpr ⟨j,mem_univ _,rfl⟩)
+
+theorem three {n : ℕ} {x y z w : Cube n} (O : AUSO n) (h : Adj x y) (k : Adj y z) (l : Adj z w) :
+    -(13057/10) ≤ K O x w := by
+  obtain ⟨i,rfl⟩ := h.rev
+  obtain ⟨j,rfl⟩ := k.rev
+  obtain ⟨t,rfl⟩ := l
+  have sm : (axes (flipAt (flipAt z j) i) (flipAt z t)).card ≤ 3 := by
+    have hh : (axes z (flipAt z t)).card = 1 := by
+      have e : axes z (flipAt z t) = axes (flipAt z t) z := by ext a; simp [axes,ne_comm]
+      rw [e,flip_card,axes_self]
+      simp
+    rw [flip_card,flip_card,hh]
+    split_ifs <;> omega
+  unfold K
+  generalize (axes (flipAt (flipAt z j) i) (flipAt z t)).card = r at *
+  interval_cases r <;> split <;> norm_num [P,J]
+
+/-- Every length-two path between distinct vertices uses exactly
+the two differing coordinates, in one of the two orders. -/
+theorem corners {n : ℕ} {x y z : Cube n} (h : Adj x y) (k : Adj y z) (hxz : x ≠ z) :
+    ∃ a b : Cube n, ∀ v, Adj x v → Adj v z → v = a ∨ v = b := by
+  obtain ⟨i,rfl⟩ := h.rev
+  obtain ⟨j,rfl⟩ := k
+  have ne : i ≠ j := by rintro rfl; contradiction
+  refine ⟨flipAt (flipAt y i) i,flipAt (flipAt y i) j,?_⟩
+  rintro v ⟨l,rfl⟩ hv
+  obtain ⟨m,hm⟩ := hv.rev
+  have e : (axes (flipAt (flipAt y i) l) (flipAt y j)).card = 1 := by
+    rw [hm,flip_card,axes_self]
+    simp
+  rw [flip_card,two_axes y ne] at e
+  have p : l ∈ ({i,j} : Finset (Fin n)) := by
+    by_contra ht
+    rw [if_neg ht] at e
+    simp [ne] at e
+  simp only [mem_insert,mem_singleton] at p
+  rcases p with rfl|rfl
+  · exact Or.inl rfl
+  exact Or.inr rfl
+
+structure Block {n : ℕ} (A : Finset (Cube n)) (x y z w : Cube n) : Prop where
+  listing : A = {x,y,z,w}
+  count : A.card = 4
+
+theorem Block.separate {n : ℕ} {x y z w : Cube n} {A : Finset (Cube n)}
+    (h : Block A x y z w) :
+    x ≠ y ∧ x ≠ z ∧ x ≠ w ∧ y ≠ z ∧ y ≠ w ∧ z ≠ w := by
+  have k := h.count
+  rw [h.listing,card_insert_eq_ite,card_insert_eq_ite,card_insert_eq_ite,card_singleton] at k
+  simp only [mem_insert,mem_singleton] at k
+  split_ifs at k <;> simp_all
+
+theorem Block.total {n : ℕ} {x y z w : Cube n} {A : Finset (Cube n)}
+    (h : Block A x y z w) (g : Cube n → ℝ) :
+    ∑ u ∈ A, g u = g x + g y + g z + g w := by
+  obtain ⟨a,b,c,d,e,f⟩ := h.separate
+  rw [h.listing,sum_insert (by simp [a,b,c]),sum_insert (by simp [d,e]),
+    sum_insert (by simp [f]),sum_singleton]
+  ring
+
+theorem Block.supported {n : ℕ} {x y z w : Cube n} {A : Finset (Cube n)}
+    (h : Block A x y z w) (g : Cube n → ℝ) (hg : ∀ u, u ∉ A → g u = 0) :
+    ∑ u, g u = g x + g y + g z + g w := by
+  rw [← h.total g]
+  exact (sum_subset (subset_univ _) (fun u _ hu => hg u hu)).symm
+
+theorem Block.backwards {n : ℕ} {x y z w : Cube n} {A : Finset (Cube n)}
+    (h : Block A x y z w) : Block A w z y x := by
+  refine ⟨h.listing.trans ?_,h.count⟩
+  ext u
+  simp only [mem_insert,mem_singleton]
+  tauto
+
+/-- Siblings have the same parity. Along any path of three edges
+they therefore lie in one of its two pairs of opposite parity classes. -/
+theorem parity_classes {n : ℕ} {x y z w : Cube n} {A : Finset (Cube n)}
+    (h : Block A x y z w) (a : Adj x y) (b : Adj y z)
+    (c : Adj z w) (O : AUSO n) (v : Cube n) (R : Finset (Cube n))
+    (sub : R ⊆ nextSet O v) (keep : R ⊆ A) :
+    R ⊆ {x,z} ∨ R ⊆ {y,w} := by
+  have u := a.par
+  have u' := b.par
+  have u'' := c.par
+  by_cases e : parity x = !(parity v)
+  · left
+    intro m hm
+    have p := (ahead (sub hm)).2
+    have q := keep hm
+    rw [h.listing] at q
+    simp only [mem_insert,mem_singleton] at q ⊢
+    rcases q with rfl|rfl|rfl|rfl <;> first | tauto | simp_all
+  right
+  intro m hm
+  have p := (ahead (sub hm)).2
+  have q := keep hm
+  rw [h.listing] at q
+  simp only [mem_insert,mem_singleton] at q ⊢
+  rcases q with rfl|rfl|rfl|rfl <;> first | tauto | simp_all
+
+theorem full_pair {n : ℕ} {x y : Cube n} {R : Finset (Cube n)} (h : R ⊆ {x,y}) (k : 2 ≤ R.card) :
+    R = {x,y} := by
+  exact eq_of_subset_of_card_le h (le_trans (card_insert_le _ _) (by simpa using k))
+
+theorem square_single {n : ℕ} {x y z w : Cube n} {A : Finset (Cube n)}
+    (h : Block A x y z w) (a : Adj x y) (b : Adj y z)
+    (c : Adj z w) (d : Adj w x) (O : AUSO n) (v : Cube n) (R : Finset (Cube n))
+    (hv : v ∉ A) (sub : R ⊆ nextSet O v) (keep : R ⊆ A) : R.card ≤ 1 := by
+  have two {r s t u : Cube n} (a : Adj r s) (b : Adj s t) (c : Adj t u) (d : Adj u r)
+      (e : r ≠ t) (f : s ≠ u) (hs : s ∈ A) (hu : u ∈ A) (he : R = {r,t}) : False := by
+    obtain ⟨i,j,hc⟩ := corners a b e
+    have p := hc s a b
+    have q := hc u d.rev c.rev
+    have g := hc v (toAdj (sub (show r ∈ R by rw [he]; simp))).rev
+      (toAdj (sub (show t ∈ R by rw [he]; simp)))
+    have ne : v ≠ s := fun m => hv (m ▸ hs)
+    have nt : v ≠ u := fun m => hv (m ▸ hu)
+    grind
+  by_contra! hR
+  obtain ⟨_,i,_,_,j,_⟩ := h.separate
+  rcases parity_classes h a b c O v R sub keep with p|p
+  · exact two a b c d i j (by rw [h.listing]; simp) (by rw [h.listing]; simp)
+      (full_pair p hR)
+  exact two b c d a j (Ne.symm i) (by rw [h.listing]; simp) (by rw [h.listing]; simp)
+    (full_pair p hR)
+
+structure Live {n : ℕ} (O : AUSO n) (A : Finset (Cube n)) (p : Cube n → ℝ)
+    {I : Type} [Fintype I] (q : I → ℝ) (R : I → Finset (Cube n)) : Prop where
+  mass : ∑ u, p u = 1
+  pos : ∀ u, 0 ≤ p u
+  supp : ∀ u, u ∉ A → p u = 0
+  pieces : ∀ i, 0 ≤ q i
+  origin : ∀ i, ∃ v, v ∉ A ∧ R i ⊆ nextSet O v
+  pay : ∀ u, (∑ i, if u ∈ R i then q i else 0) ≤ p u
+  active : ∀ i, R i ⊆ A
+
+def settles {n : ℕ} {I : Type} [Fintype I]
+    (O : AUSO n) (p : Cube n → ℝ) (q : I → ℝ) (R : I → Finset (Cube n)) (bill : ℝ) :=
+  (∑ u, p u * expSteps O u) + F 1 + (∑ i, bonus (R i).card (q i)) + reserve ≤ bill + pot O p
+
+theorem Live.total {n : ℕ} {x y z w : Cube n} {A : Finset (Cube n)}
+    {O : AUSO n} {I : Type} [Fintype I] {p : Cube n → ℝ} {q : I → ℝ}
+    {R : I → Finset (Cube n)}
+    (h : Live O A p q R) (f : Block A x y z w) :
+    p x+p y+p z+p w = 1 := (f.supported p h.supp).symm.trans h.mass
+
+theorem Live.mean {n : ℕ} {x y z w : Cube n} {A : Finset (Cube n)}
+    {O : AUSO n} {I : Type} [Fintype I] {p : Cube n → ℝ} {q : I → ℝ}
+    {R : I → Finset (Cube n)}
+    (h : Live O A p q R) (f : Block A x y z w) :
+    (∑ u, p u * expSteps O u) =
+      p x * expSteps O x + p y * expSteps O y + p z * expSteps O z + p w * expSteps O w :=
+  f.supported _ (fun u hu => by rw [h.supp u hu,zero_mul])
+
+set_option maxHeartbeats 1500000 in
+theorem Live.expand {n : ℕ} {x y z w : Cube n} {A : Finset (Cube n)}
+    {O : AUSO n} {I : Type} [Fintype I] {p : Cube n → ℝ} {q : I → ℝ}
+    {R : I → Finset (Cube n)}
+    (h : Live O A p q R) (f : Block A x y z w) :
+    pot O p = (F (p x)+F (p y)+F (p z)+F (p w)) +
+      (p x*p y*K O x y + p x*p z*K O x z + p x*p w*K O x w +
+        p y*p z*K O y z + p y*p w*K O y w + p z*p w*K O z w)/1000 := by
+  have fee (u : Cube n) : weight O p u =
+      p x*K O u x + p y*K O u y + p z*K O u z + p w*K O u w :=
+    f.supported _ (fun v hv => by rw [h.supp v hv,zero_mul])
+  unfold pot pair
+  rw [f.supported (fun u => F (p u)) (fun v hv => by rw [h.supp v hv,F_zero]),
+    f.supported (fun u => p u * weight O p u) (fun v hv => by rw [h.supp v hv,zero_mul]),
+    fee,fee,fee,fee,zeroK,zeroK,zeroK,zeroK,symmK O y x,symmK O z x,symmK O z y,
+    symmK O w x,symmK O w y,symmK O w z]
+  ring
+
+theorem Live.path_bill {n : ℕ} {x y z w : Cube n} {A : Finset (Cube n)}
+    {O : AUSO n} {I : Type} [Fintype I] {p : Cube n → ℝ} {q : I → ℝ}
+    {R : I → Finset (Cube n)}
+    (h : Live O A p q R) (f : Block A x y z w)
+    (a : Adj x y) (b : Adj y z) (c : Adj z w) :
+    (∑ i, bonus (R i).card (q i)) ≤ pathFee (p x) (p y) (p z) (p w) := by
+  have h1 : 0 ≤ splitFee := by norm_num [splitFee]
+  have h2 : 0 ≤ share-splitFee := by norm_num [share,splitFee]
+  have h3 : 0 ≤ share := by norm_num [share]
+  let m := fun (i : I) (u : Cube n) => if u ∈ R i then q i else 0
+  have hn (i : I) (u : Cube n) : 0 ≤ m i u := by unfold m; split <;> first | exact h.pieces i | exact le_rfl
+  have one (i : I) :
+      bonus (R i).card (q i) ≤ splitFee*m i y + share*m i z + (share-splitFee)*m i w := by
+    by_cases small : (R i).card ≤ 1
+    · rw [no_bonus _ small]
+      exact add_nonneg (add_nonneg (mul_nonneg h1 (hn i y)) (mul_nonneg h3 (hn i z)))
+        (mul_nonneg h2 (hn i w))
+    obtain ⟨v,_,sub⟩ := h.origin i
+    have big : 2 ≤ (R i).card := by omega
+    have fee : bonus (R i).card (q i) = share*q i := by
+      have lim : (R i).card ≤ 2 := by
+        rcases parity_classes f a b c O v (R i) sub (h.active i) with e|e
+        · exact (card_le_card e).trans ((card_insert_le _ _).trans (by simp))
+        exact (card_le_card e).trans ((card_insert_le _ _).trans (by simp))
+      rw [le_antisymm lim big]
+      norm_num [bonus,share,rate,increment]
+    rw [fee]
+    rcases parity_classes f a b c O v (R i) sub (h.active i) with e|e
+    · have eq : m i z = q i := if_pos (by rw [full_pair e big]; simp)
+      rw [eq]
+      linarith only [mul_nonneg h1 (hn i y),mul_nonneg h2 (hn i w)]
+    have ey : m i y = q i := if_pos (by rw [full_pair e big]; simp)
+    have ew : m i w = q i := if_pos (by rw [full_pair e big]; simp)
+    rw [ey,ew]
+    linarith only [mul_nonneg h3 (hn i z)]
+  refine le_trans (sum_le_sum (s := univ) (fun i _ => one i)) ?_
+  rw [sum_add_distrib,sum_add_distrib,← mul_sum,← mul_sum,← mul_sum]
+  exact add_le_add (add_le_add (mul_le_mul_of_nonneg_left (h.pay y) h1)
+    (mul_le_mul_of_nonneg_left (h.pay z) h3)) (mul_le_mul_of_nonneg_left (h.pay w) h2)
+
+theorem Live.star_bill {n : ℕ} {x y z w : Cube n} {A : Finset (Cube n)}
+    {O : AUSO n} {I : Type} [Fintype I] {p : Cube n → ℝ} {q : I → ℝ}
+    {R : I → Finset (Cube n)}
+    (h : Live O A p q R) (f : Block A x y z w) (a : Adj x z) :
+    (∑ i, bonus (R i).card (q i)) ≤ 41/100 := by
+  have one (i : I) : bonus (R i).card (q i) ≤
+      41/100*(∑ u, if u ∈ R i then q i else 0) := by
+    obtain ⟨v,_,sub⟩ := h.origin i
+    have lt : (R i).card < A.card := by
+      apply Finset.card_lt_card
+      refine ⟨h.active i,?_⟩
+      intro back
+      have g := sameK O v (outIdx O v) (sub (back (show x ∈ A by rw [f.listing]; simp)))
+        (sub (back (show z ∈ A by rw [f.listing]; simp)))
+      linarith only [g,a.valK O]
+    rw [f.count] at lt
+    rw [← sum_filter,show univ.filter (fun u => u ∈ R i) = R i by ext; simp,
+      sum_const,nsmul_eq_mul,← mul_assoc,bonus]
+    refine mul_le_mul_of_nonneg_right ?_ (h.pieces i)
+    generalize (R i).card = d at *
+    interval_cases d <;> norm_num [rate,increment]
+  refine le_trans (sum_le_sum (s := univ) (fun i _ => one i)) ?_
+  rw [← mul_sum,sum_comm]
+  exact mul_le_of_le_one_right (by norm_num) ((sum_le_sum fun u _ => h.pay u).trans_eq h.mass)
+
+theorem Live.square_bill {n : ℕ} {x y z w : Cube n} {A : Finset (Cube n)}
+    {O : AUSO n} {I : Type} [Fintype I] {p : Cube n → ℝ} {q : I → ℝ}
+    {R : I → Finset (Cube n)}
+    (h : Live O A p q R) (f : Block A x y z w)
+    (a : Adj x y) (b : Adj y z) (c : Adj z w) (d : Adj w x) :
+    (∑ i, bonus (R i).card (q i)) = 0 := by
+  refine sum_eq_zero fun i _ => ?_
+  obtain ⟨v,hv,sub⟩ := h.origin i
+  exact no_bonus _ (square_single f a b c d O v (R i) hv sub (h.active i)) _
+
+theorem Live.path {n : ℕ} {x y z w : Cube n} {A : Finset (Cube n)}
+    {O : AUSO n} {I : Type} [Fintype I] {p : Cube n → ℝ} {q : I → ℝ}
+    {R : I → Finset (Cube n)}
+    (h : Live O A p q R) (f : Block A x y z w)
+    (a : Adj x y) (b : Adj y z) (c : Adj z w)
+    (t : (∑ u, p u * expSteps O u) ≤ 3*p x+2*p y+p z) :
+    settles O p q R (3*costR 1) := by
+  have num := path_num _ _ _ _ (h.pos x) (h.pos y) (h.pos z) (h.pos w) (h.total f)
+  have prices := h.path_bill f a b c
+  have k := mul_le_mul_of_nonneg_left (three O a b c) (mul_nonneg (h.pos x) (h.pos w))
+  unfold settles
+  rw [h.expand f,a.valK O,b.valK O,c.valK O,via O a b,via O b c]
+  unfold edge at num
+  linarith only [num,prices,t,k]
+
+theorem Live.path_middle {n : ℕ} {x y z w : Cube n} {A : Finset (Cube n)}
+    {O : AUSO n} {I : Type} [Fintype I] {p : Cube n → ℝ} {q : I → ℝ}
+    {R : I → Finset (Cube n)}
+    (h : Live O A p q R) (f : Block A x y z w)
+    (a : Adj x y) (b : Adj y z) (c : Adj z w)
+    (t : (∑ u, p u * expSteps O u) ≤ 2*p x+p y+p w) :
+    settles O p q R (3*costR 1) := by
+  rcases le_total (p w) (p x) with e|e
+  · exact h.path f a b c (by linarith only [t,e,h.pos y,h.pos z])
+  exact h.path f.backwards c.rev b.rev a.rev (by linarith only [t,e,h.pos z])
+
+theorem Live.square {n : ℕ} {x y z w : Cube n} {A : Finset (Cube n)}
+    {O : AUSO n} {I : Type} [Fintype I] {p : Cube n → ℝ} {q : I → ℝ}
+    {R : I → Finset (Cube n)}
+    (h : Live O A p q R) (f : Block A x y z w)
+    (a : Adj x y) (b : Adj y z) (c : Adj z w) (d : Adj w x)
+    (t : (∑ u, p u * expSteps O u) ≤ 2*p x+2*p y+p z) :
+    settles O p q R (2*costR 1+costR 2) := by
+  have num := square_num _ _ _ _ (h.pos x) (h.pos y) (h.pos z) (h.pos w) (h.total f)
+  unfold settles
+  rw [h.expand f,a.valK O,b.valK O,c.valK O,d.rev.valK O,via O a b,via O b c,
+    h.square_bill f a b c d]
+  unfold edge at num
+  linarith only [num,t]
+
+theorem Live.star {n : ℕ} {x y z w : Cube n} {A : Finset (Cube n)}
+    {O : AUSO n} {I : Type} [Fintype I] {p : Cube n → ℝ} {q : I → ℝ}
+    {R : I → Finset (Cube n)}
+    (h : Live O A p q R) (f : Block A x y z w)
+    (a : Adj x z) (b : Adj y z) (c : Adj z w)
+    (t : (∑ u, p u * expSteps O u) ≤ 2*p x+2*p y+p z ∨ (∑ u, p u * expSteps O u) ≤ 1) :
+    settles O p q R (3*costR 1) := by
+  have num := star_num _ _ _ _ (h.pos x) (h.pos y) (h.pos z) (h.pos w) (h.total f) _ t
+  rw [show 1-p z = p x+p y+p w by linarith only [h.total f]] at num
+  unfold edge at num
+  unfold settles
+  rw [h.expand f,a.valK O,b.valK O,c.valK O,via O a b.rev,via O b c,via O a c]
+  linarith only [num,h.star_bill f a]
+
+theorem only_next {n : ℕ} {x y : Cube n} (O : AUSO n) (hv : nextSet O x = {y}) :
+    (outIdx O x).card = 1 ∧ expSteps O x = 1+expSteps O y ∧ Adj x y := by
+  have hd : (outIdx O x).card = 1 := by rw [← count_next,hv,card_singleton]
+  refine ⟨hd,?_,toAdj (O := O) (by rw [hv]; simp)⟩
+  rw [next_exp O x (by omega),hv,card_singleton,sum_singleton]
+  norm_num
+
+theorem two_next {n : ℕ} {x y z : Cube n} (O : AUSO n) (hne : y ≠ z) (hv : nextSet O x = {y,z}) :
+    (outIdx O x).card = 2 ∧ expSteps O x = 1+(expSteps O y + expSteps O z)/2 ∧ Adj x y ∧ Adj x z := by
+  have hd : (outIdx O x).card = 2 := by rw [← count_next,hv]; simp [hne]
+  refine ⟨hd,?_,toAdj (O := O) (by rw [hv]; simp),toAdj (O := O) (by rw [hv]; simp)⟩
+  rw [next_exp O x (by omega),hv,sum_insert (by simp [hne]),sum_singleton]
+  simp [hne]
+
+theorem no_pair {n : ℕ} {x y z : Cube n} (O : AUSO n) (h : Adj y z) (hy : y ∈ nextSet O x) (hz : z ∈ nextSet O x) :
+    False := by
+  have v := sameK O x (outIdx O x) hy hz
+  linarith only [v,h.valK O]
+
+theorem nonempty_single {n : ℕ} {x : Cube n} {U : Finset (Cube n)} (h : U.Nonempty) (sub : U ⊆ {x}) :
+    U = {x} := eq_of_subset_of_card_le sub (by rw [card_singleton]; exact card_pos.mpr h)
+
+theorem one_two {n : ℕ} {x y : Cube n} {U : Finset (Cube n)} (h : U.Nonempty) (sub : U ⊆ {x,y}) :
+    U = {x} ∨ U = {y} ∨ U = {x,y} := by
+  by_cases a : x ∈ U
+  · by_cases b : y ∈ U
+    · exact Or.inr (Or.inr (Subset.antisymm sub (by intro i hi; simp only [mem_insert,mem_singleton] at hi; grind)))
+    left
+    apply nonempty_single h
+    intro i hi
+    have := sub hi
+    simp only [mem_insert,mem_singleton] at this ⊢
+    grind
+  right; left
+  apply nonempty_single h
+  intro i hi
+  have := sub hi
+  simp only [mem_insert,mem_singleton] at this ⊢
+  grind
+
+theorem choices {n : ℕ} {x y z w : Cube n} (O : AUSO n) (h : (nextSet O x).Nonempty) (sub : nextSet O x ⊆ {y,z,w})
+    (b : Adj y z) (c : Adj z w) :
+    nextSet O x = {y} ∨ nextSet O x = {z} ∨ nextSet O x = {w} ∨ nextSet O x = {y,w} := by
+  by_cases a : z ∈ nextSet O x
+  · right; left
+    apply nonempty_single h
+    intro i hi
+    have r := sub hi
+    simp only [mem_insert,mem_singleton] at r ⊢
+    rcases r with rfl|e|rfl
+    · exact (no_pair O b hi a).elim
+    · exact e
+    exact (no_pair O c a hi).elim
+  have r : nextSet O x ⊆ {y,w} := by
+    intro i hi
+    have m := sub hi
+    simp only [mem_insert,mem_singleton] at m ⊢
+    grind
+  rcases one_two h r with e|e|e <;> tauto
+
+theorem separate_last {n : ℕ} (O : AUSO n) (S : Finset (Cube n)) (k : S.card = 3)
+    (hnos : globalSink O ∉ S)
+    (closed : ∀ v ∈ S, ∀ u, (topoRank O v).val < (topoRank O u).val →
+      u ≠ globalSink O → u ∈ S) :
+    ∃ x y z, S = {x,y,z} ∧ nextSet O x ⊆ {y,z,globalSink O} ∧
+      nextSet O y ⊆ {z,globalSink O} ∧ nextSet O z = {globalSink O} := by
+  obtain ⟨x,hx,hmin⟩ := exists_min_image S (fun u => (topoRank O u).val)
+    (card_pos.mp (by omega))
+  obtain ⟨y,hy,hmin'⟩ := exists_min_image (S.erase x) (fun u => (topoRank O u).val)
+    (card_pos.mp (by rw [card_erase_of_mem hx]; omega))
+  obtain ⟨z,hz⟩ := card_eq_one.mp
+    (show ((S.erase x).erase y).card = 1 by rw [card_erase_of_mem hy,card_erase_of_mem hx,k])
+  have e : S = {x,y,z} := by
+    rw [← hz,insert_erase hy,insert_erase hx]
+  have hyS := mem_of_mem_erase hy
+  have hz' : z ∈ (S.erase x).erase y := by rw [hz]; simp
+  have hzS := mem_of_mem_erase (mem_of_mem_erase hz')
+  refine ⟨x,y,z,e,?_,?_,?_⟩
+  · intro u hu
+    by_cases g : u = globalSink O
+    · simp [g]
+    have r := closed _ hx u (ahead hu).1 g
+    rw [e] at r
+    have ne : u ≠ x := by rintro rfl; exact (lt_irrefl _) (ahead hu).1
+    simp only [mem_insert,mem_singleton] at r ⊢
+    rcases r with r|r|r
+    · exact (ne r).elim
+    · exact Or.inl r
+    exact Or.inr (Or.inl r)
+  · intro u hu
+    by_cases g : u = globalSink O
+    · simp [g]
+    have ne : u ≠ x := fun he => (not_lt_of_ge (hmin y hyS)) (he ▸ (ahead hu).1)
+    have ne' : u ≠ y := by rintro rfl; exact (lt_irrefl _) (ahead hu).1
+    have zmem : u ∈ (S.erase x).erase y :=
+      mem_erase.mpr ⟨ne',mem_erase.mpr ⟨ne,closed _ hyS u (ahead hu).1 g⟩⟩
+    rw [hz] at zmem
+    simp [mem_singleton.mp zmem]
+  have hne : (nextSet O z).Nonempty := by
+    apply card_pos.mp
+    rw [count_next]
+    exact Nat.pos_of_ne_zero (fun e => hnos (((card_outIdx_eq_zero_iff O z).mp e) ▸ hzS))
+  apply nonempty_single hne
+  intro u hu
+  rw [mem_singleton]
+  by_contra g
+  have ne : u ≠ x := fun he => (not_lt_of_ge (hmin z hzS)) (he ▸ (ahead hu).1)
+  have ne' : u ≠ y := fun he =>
+    (not_lt_of_ge (hmin' z (mem_of_mem_erase hz'))) (he ▸ (ahead hu).1)
+  have zmem : u ∈ (S.erase x).erase y :=
+    mem_erase.mpr ⟨ne',mem_erase.mpr ⟨ne,closed _ hzS u (ahead hu).1 g⟩⟩
+  rw [hz] at zmem
+  have eq := mem_singleton.mp zmem
+  subst u
+  exact (lt_irrefl _) (ahead hu).1
+
+/- The order on the last three nonsinks leaves two choices at
+the second vertex and four choices at the first in each case. -/
+set_option maxHeartbeats 2200000 in
+theorem finish {n : ℕ}
+    {O : AUSO n} {I : Type} [Fintype I] {p : Cube n → ℝ} {q : I → ℝ}
+    {R : I → Finset (Cube n)}
+    (S : Finset (Cube n)) (k : S.card = 3)
+    (hnos : globalSink O ∉ S)
+    (closed : ∀ v ∈ S, ∀ u, (topoRank O v).val < (topoRank O u).val →
+      u ≠ globalSink O → u ∈ S)
+    (h : Live O (insert (globalSink O) S) p q R) :
+    settles O p q R (∑ u ∈ S, costR (outIdx O u).card) := by
+  let w := globalSink O
+  let B := insert w S
+  obtain ⟨x,y,z,eq,tx,ty,tz⟩ := separate_last O S k hnos closed
+  have count : B.card = 4 := by unfold B w; rw [card_insert_of_notMem hnos,k]
+  have f : Block B x y z w := by
+    refine ⟨?_,count⟩
+    unfold B
+    rw [eq]
+    ext u
+    simp only [mem_insert,mem_singleton]
+    tauto
+  obtain ⟨xy,xz,xw,yz,yw,zw⟩ := f.separate
+  have nx : (nextSet O x).Nonempty :=
+    card_pos.mp (by rw [count_next]; exact Nat.pos_of_ne_zero (mt (card_outIdx_eq_zero_iff O x).mp xw))
+  have ny : (nextSet O y).Nonempty :=
+    card_pos.mp (by rw [count_next]; exact Nat.pos_of_ne_zero (mt (card_outIdx_eq_zero_iff O y).mp yw))
+  obtain ⟨dz,ez,az⟩ := only_next O tz
+  have ew : expSteps O w = 0 := expSteps_eq_zero_of_card_zero O
+    ((card_outIdx_eq_zero_iff O w).mpr rfl)
+  change expSteps O z = 1 + expSteps O w at ez
+  have bill : (∑ u ∈ S, costR (outIdx O u).card) =
+      costR (outIdx O x).card + costR (outIdx O y).card + costR (outIdx O z).card := by
+    rw [eq,sum_insert (by simp [xy,xz]),sum_insert (by simp [yz]),sum_singleton,add_assoc]
+  rw [bill,dz]
+  change nextSet O y ⊆ {z,w} at ty
+  change nextSet O x ⊆ {y,z,w} at tx
+  change Adj z w at az
+  rcases one_two ny ty with yy|yy|yy
+  · obtain ⟨dy,ey,ay⟩ := only_next O yy
+    rw [dy]
+    rcases choices O nx tx ay az with xx|xx|xx|xx
+    · obtain ⟨dx,ex,ax⟩ := only_next O xx
+      rw [dx,show costR 1+costR 1+costR 1 = 3*costR 1 by ring]
+      apply h.path f ax ay az
+      rw [h.mean f,ex,ey,ez,ew]
+      linarith
+    · obtain ⟨dx,ex,ax⟩ := only_next O xx
+      rw [dx,show costR 1+costR 1+costR 1 = 3*costR 1 by ring]
+      apply h.star f ax ay az
+      left
+      rw [h.mean f,ex,ey,ez,ew]
+      linarith
+    · obtain ⟨dx,ex,ax⟩ := only_next O xx
+      rw [dx,show costR 1+costR 1+costR 1 = 3*costR 1 by ring]
+      have g : Block B y z w x := by
+        refine ⟨f.listing.trans ?_,count⟩
+        ext u
+        simp only [mem_insert,mem_singleton]
+        tauto
+      apply h.path_middle g ay az ax.rev
+      rw [h.mean f,ex,ey,ez,ew]
+      linarith
+    obtain ⟨dx,ex,ax,bx⟩ := two_next O yw xx
+    rw [dx,show costR 2+costR 1+costR 1 = 2*costR 1+costR 2 by ring]
+    apply h.square f ax ay az bx.rev
+    rw [h.mean f,ex,ey,ez,ew]
+    linarith
+  · obtain ⟨dy,ey,ay⟩ := only_next O yy
+    rw [dy]
+    have tx' : nextSet O x ⊆ {y,w,z} := by
+      intro u hu
+      have u' := tx hu
+      simp only [mem_insert,mem_singleton] at u' ⊢
+      exact u'.imp_right Or.symm
+    have g : Block B x y w z := by
+      refine ⟨f.listing.trans ?_,count⟩
+      ext u
+      simp only [mem_insert,mem_singleton]
+      tauto
+    rcases choices O nx tx' ay az.rev with xx|xx|xx|xx
+    · obtain ⟨dx,ex,ax⟩ := only_next O xx
+      rw [dx,show costR 1+costR 1+costR 1 = 3*costR 1 by ring]
+      apply h.path_middle g ax ay az.rev
+      rw [h.mean f,ex,ey,ez,ew]
+      linarith
+    · obtain ⟨dx,ex,ax⟩ := only_next O xx
+      rw [dx,show costR 1+costR 1+costR 1 = 3*costR 1 by ring]
+      apply h.star g ax ay az.rev
+      right
+      rw [h.mean f,ex,ey,ez,ew]
+      linarith only [h.total f,h.pos w]
+    · obtain ⟨dx,ex,ax⟩ := only_next O xx
+      rw [dx,show costR 1+costR 1+costR 1 = 3*costR 1 by ring]
+      have g' : Block B x z w y := by
+        refine ⟨f.listing.trans ?_,count⟩
+        ext u
+        simp only [mem_insert,mem_singleton]
+        tauto
+      apply h.path_middle g' ax az ay.rev
+      rw [h.mean f,ex,ey,ez,ew]
+      linarith
+    obtain ⟨dx,ex,ax,bx⟩ := two_next O yz xx
+    rw [dx,show costR 2+costR 1+costR 1 = 2*costR 1+costR 2 by ring]
+    have g' : Block B y x z w := by
+      refine ⟨f.listing.trans ?_,count⟩
+      ext u
+      simp only [mem_insert,mem_singleton]
+      tauto
+    apply h.square g' ax.rev bx az ay.rev
+    rw [h.mean f,ex,ey,ez,ew]
+    linarith only [h.pos y]
+  exact (no_pair O az (by rw [yy]; simp) (by rw [yy]; simp) (x := y)).elim
+
+
+end
+end LastFour
+
+namespace FamilyWalk
+open Finset Bio.RandomEdgeAUSO SuffixAUSO MetricWalk SiblingWalk
+noncomputable section
+
+
+/-- The suffix estimate stops at three nonsinks when possible.
+Shorter suffixes retain the final-transfer credit from PR #696. -/
+def reserveFor (m : ℕ) : ℝ :=
+  if 3 ≤ m then LastFour.reserve else if m = 0 then 0 else closeCredit
+
 set_option maxHeartbeats 2000000 in
 
-theorem sweepR {n : ℕ} (O : AUSO n) (hn : n ≤ 7)
+theorem sweepR {n : ℕ} (O : AUSO n) (hn : n ≤ 8)
     (S : Finset (Cube n))
     (p : Cube n → ℝ) (hp : ∑ u, p u = 1) (h0 : ∀ u, 0 ≤ p u)
     (hs : ∀ u, u ∉ S → u ≠ globalSink O → p u = 0)
@@ -2173,10 +3041,11 @@ theorem sweepR {n : ℕ} (O : AUSO n) (hn : n ≤ 7)
     (I : Type) [Fintype I] (s : I → Cube n) (q : I → ℝ) (hq : ∀ i, 0 ≤ q i)
     (R : I → Finset (Cube n)) (hr : ∀ i, R i ⊆ nextSet O (s i))
     (hpay : ∀ u, (∑ i, if u ∈ R i then q i else 0) ≤ p u)
-    (hR : ∀ i, ∀ u ∈ R i, u ≠ globalSink O → u ∈ S) :
+    (hR : ∀ i, ∀ u ∈ R i, u ≠ globalSink O → u ∈ S)
+    (past : ∀ i, s i ≠ globalSink O ∧ s i ∉ S) :
     (∑ u, p u * expSteps O u) + F 1 + (∑ i, bonus (R i).card (q i)) +
-      (if S = ∅ then 0 else closeCredit) ≤
-      (∑ u ∈ S, costR (outIdx O u).card) + pot p := by
+      reserveFor S.card ≤
+      (∑ u ∈ S, costR (outIdx O u).card) + pot O p := by
   classical
   induction S using Finset.strongInductionOn generalizing p I with
   | _ S ih =>
@@ -2190,14 +3059,27 @@ theorem sweepR {n : ℕ} (O : AUSO n) (hn : n ≤ 7)
         have hsize := Finset.card_le_card hsub
         rw [Finset.card_singleton] at hsize
         exact no_bonus _ (by omega) _
-      rw [if_pos rfl, add_zero, sum_empty,zero_add,sum_eq_zero (fun i _ => hg i),add_zero]
+      rw [card_empty,show reserveFor 0 = 0 by norm_num [reserveFor],add_zero,sum_empty,zero_add,sum_eq_zero (fun i _ => hg i),add_zero]
       exact (terminal O p hp (fun u hu => hs u (notMem_empty _) hu)).le
+    by_cases three : S.card = 3
+    · have h : LastFour.Live O (insert (globalSink O) S) p q R := by
+        refine ⟨hp,h0,?_,hq,?_,hpay,?_⟩
+        · intro u hu
+          rw [mem_insert,not_or] at hu
+          exact hs u hu.2 hu.1
+        · intro i
+          exact ⟨s i,by rw [mem_insert,not_or]; exact past i,hr i⟩
+        intro i u hu
+        rw [mem_insert]
+        exact or_iff_not_imp_left.mpr (hR i u hu)
+      rw [three,show reserveFor 3 = LastFour.reserve by norm_num [reserveFor]]
+      exact LastFour.finish S three hnos hclosed h
     obtain ⟨v,hv,hmin⟩ := exists_min_image S (fun u => (topoRank O u).val) hS
     have hd : (outIdx O v).card ≠ 0 := fun h => hnos
       (((card_outIdx_eq_zero_iff O v).mp h) ▸ hv)
     let T := nextSet O v
     have hl : 1 ≤ T.card := by unfold T; rw [count_next]; omega
-    have hm : T.card ≤ 7 := by
+    have hm : T.card ≤ 8 := by
       unfold T
       rw [count_next]
       exact ((card_le_univ _).trans_eq (Fintype.card_fin n)).trans hn
@@ -2234,7 +3116,7 @@ theorem sweepR {n : ℕ} (O : AUSO n) (hn : n ≤ 7)
         have := (topoRank O v).isLt
         omega
       exact hmin w (hR i w hw hg)
-    let W := qualified v T
+    let W := qualified O v T
     obtain ⟨k,hk,hmax⟩ := exists_max_image (range (T.card+1)) (adjustment T.card (p v))
       ⟨0,mem_range.mpr (by omega)⟩
     let g := adjustment T.card (p v) k
@@ -2273,7 +3155,7 @@ theorem sweepR {n : ℕ} (O : AUSO n) (hn : n ≤ 7)
         · rintro rfl
           exact hu (mem_insert.mpr (Or.inr (by rw [ee]; simp)))
       · exact Or.inl (if_neg he)
-    have z := localR p v T hvt hl hm hp h0 hn (outIdx O v) rfl W
+    have z := localR O p v T hvt hl hm hp h0 hn (outIdx O v) rfl rfl W
       (fun w hw => (mem_filter.mp hw).2) k (Nat.le_of_lt_succ (mem_range.mp hk)) c ready
     let s' : Option I → Cube n := fun i => i.elim v s
     let q' : Option I → ℝ := fun i => i.elim (p v/T.card) q
@@ -2303,8 +3185,12 @@ theorem sweepR {n : ℕ} (O : AUSO n) (hn : n ≤ 7)
       · exact mem_erase.mpr ⟨fun e => hvt (e ▸ (show w ∈ T from hw)),
           hclosed v hv w (ahead (show w ∈ T from hw)).1 hg⟩
       exact mem_erase.mpr ⟨(mem_erase.mp hw).1,hR i w (mem_of_mem_erase hw) hg⟩
+    have past' : ∀ i, s' i ≠ globalSink O ∧ s' i ∉ S.erase v := by
+      rintro (_|i)
+      · exact ⟨fun e => hnos (e ▸ hv),notMem_erase _ _⟩
+      exact ⟨(past i).1,fun e => (past i).2 (mem_of_mem_erase e)⟩
     have step := ih (S.erase v) (erase_ssubset hv) (send p v T) hp' h0' hs'
-      (fun he => hnos (mem_of_mem_erase he)) hc (Option I) s' q' hq' R' hr' hpay' hR'
+      (fun he => hnos (mem_of_mem_erase he)) hc (Option I) s' q' hq' R' hr' hpay' hR' past'
     rw [Fintype.sum_option] at step
     simp only [R',q',Option.elim_none,Option.elim_some] at step
     have drop : (∑ u, send p v T u * expSteps O u) =
@@ -2316,13 +3202,14 @@ theorem sweepR {n : ℕ} (O : AUSO n) (hn : n ≤ 7)
     have bills := sum_erase_add _ (fun u => costR (outIdx O u).card) hv
     have idT : T.card = (outIdx O v).card := count_next O v
     rw [← idT] at bills
-    have addC : c + (if S.erase v = ∅ then 0 else closeCredit) = closeCredit := by
-      unfold c
-      split <;> simp
-    rw [if_neg (ne_empty_of_mem hv)]
+    have addC : c + reserveFor (S.erase v).card = reserveFor S.card := by
+      have pos := card_pos.mpr hS
+      unfold c reserveFor
+      simp only [← card_eq_zero,card_erase_of_mem hv]
+      split_ifs <;> first | omega | simp
     linarith only [step,bills,z,all,bound,bound',addC]
 
-theorem afterR {n : ℕ} (O : AUSO n) (hn : n ≤ 7)
+theorem afterR {n : ℕ} (O : AUSO n) (hn : n ≤ 8)
     (v : Cube n) (hd : (outIdx O v).card ≠ 0) :
     expSteps O v + F 1 + bonus (outIdx O v).card (1/((outIdx O v).card:ℝ)) ≤
       (∑ u ∈ (univ.filter (fun u => (topoRank O v).val < (topoRank O u).val)).erase
@@ -2352,14 +3239,16 @@ theorem afterR {n : ℕ} (O : AUSO n) (hn : n ≤ 7)
     Unit (fun _ => v) (fun _ => 1/(T.card:ℝ)) (fun _ => by positivity) (fun _ => T)
     (fun _ _ h => h) (fun u => by simp [p])
     (fun _ u hu h => mem_erase.mpr ⟨h,mem_filter.mpr ⟨mem_univ _,(ahead hu).1⟩⟩)
+    (fun _ => ⟨mt (card_outIdx_eq_zero_iff O v).mpr hd,
+      fun a => (lt_irrefl _) (mem_filter.mp (mem_erase.mp a).2).2⟩)
   rw [Fintype.sum_unique (ι := Unit)] at hz
-  have hpair : pair p p = 0 := by
+  have hpair : pair O p p = 0 := by
     apply vanish
     intro u w hu hw
     have a : u ∈ T := by by_contra h; exact hu (if_neg h)
     have b : w ∈ T := by by_contra h; exact hw (if_neg h)
-    exact sameK v (outIdx O v) a b
-  have hpot : pot p = (outIdx O v).card * F (1/((outIdx O v).card:ℝ)) := by
+    exact sameK O v (outIdx O v) a b
+  have hpot : pot O p = (outIdx O v).card * F (1/((outIdx O v).card:ℝ)) := by
     rw [pot,hpair,zero_div,add_zero]
     have he (u : Cube n) : F (p u) = if u ∈ T then F (1/(T.card:ℝ)) else 0 := by
       by_cases ht : u ∈ T <;> simp [p,ht]
@@ -2376,9 +3265,9 @@ theorem afterR {n : ℕ} (O : AUSO n) (hn : n ≤ 7)
     ring
   rw [hpot,show T.card = (outIdx O v).card from count_next O v] at hz
   change _ ≤ (∑ u ∈ S, costR (outIdx O u).card) + 1 + _
-  have cp : 0 ≤ (if S = ∅ then (0 : ℝ) else closeCredit) := by
-    unfold closeCredit
-    split <;> norm_num
+  have cp : 0 ≤ reserveFor S.card := by
+    unfold reserveFor closeCredit LastFour.reserve
+    split_ifs <;> norm_num
   linarith only [hz,he,cp]
 
 
@@ -3439,8 +4328,18 @@ theorem by_sets {n : ℕ} (S : Finset (Fin n)) (F : ℕ → ℝ) :
 
 def degree {n : ℕ} (O : AUSO n) (u : Cube n) := (outIdx O u).card
 
-theorem after_price {n : ℕ} (O : AUSO n) (a : Cube n) (F : ℕ → ℝ) (hf : ∀ d ≤ n, 0 ≤ F d) :
-    (∑ u, if idx O a < idx O u then F (degree O u) else 0) ≤
+
+/-- Only labels not containing the initial outmap can be later. -/
+def available {n : ℕ} (O : AUSO n) (a : Cube n) :=
+  univ.filter (fun u => ¬ outIdx O a ⊆ outIdx O u)
+
+theorem remains {n : ℕ} (O : AUSO n) (a u : Cube n)
+    (h : (topoRank O a).val < (topoRank O u).val) : u ∈ available O a :=
+  mem_filter.mpr ⟨mem_univ _,fun incl =>
+    (not_lt_of_ge (OrderFilter.antitone O incl)) (Nat.succ_lt_succ h)⟩
+
+theorem total_price {n : ℕ} (O : AUSO n) (a : Cube n) (F : ℕ → ℝ) :
+    (∑ u ∈ available O a, F (degree O u)) =
       binSum F n 0 - binSum F n (degree O a) := by
   classical
   let e := Equiv.ofBijective (outIdx O) (outIdx_bijective O)
@@ -3451,65 +4350,92 @@ theorem after_price {n : ℕ} (O : AUSO n) (a : Cube n) (F : ℕ → ℝ) (hf : 
       (∑ u, if outIdx O a ⊆ outIdx O u then F (degree O u) else 0) =
         binSum F n (degree O a) :=
     (e.sum_comp (fun S => if outIdx O a ⊆ S then F S.card else 0)).trans (by_sets _ F)
-  rw [← tot,← omitSum,le_sub_iff_add_le,← sum_add_distrib]
-  apply sum_le_sum
-  intro u _
-  have h := hf (degree O u) ((card_le_univ _).trans_eq (Fintype.card_fin n))
-  by_cases hsub : outIdx O a ⊆ outIdx O u
-  · rw [if_pos hsub,if_neg (not_lt_of_ge (OrderFilter.antitone O hsub)),zero_add]
-  rw [if_neg hsub,add_zero]
-  split <;> first | exact le_rfl | exact h
 
+  unfold available
+  rw [← tot,← omitSum,eq_sub_iff_add_eq,sum_filter,← sum_add_distrib]
+  exact sum_congr rfl fun u _ => by
+    by_cases incl : outIdx O a ⊆ outIdx O u <;> simp [incl]
 
-/-- A uniform exponential base, reduced when the start has at most
-four outgoing edges. A start of degree zero is already the sink. -/
+/-- The uniform estimate, with lower prices for small starting degrees. -/
 def startBase (d : ℕ) : ℝ :=
-  if d ≤ 1 then 791/500 else if d = 2 then 16305/10000 else if d = 3 then 16423/10000
-  else if d = 4 then 16445/10000 else 16449/10000
+  if d ≤ 1 then 791/500 else if d = 2 then 16185/10000 else if d = 3 then 16279/10000
+  else if d = 4 then 16298/10000 else 16299/10000
 
-theorem cap_base (d : ℕ) : 0 ≤ startBase d ∧ startBase d ≤ 16449/10000 := by
+theorem cap_base (d : ℕ) : 0 ≤ startBase d ∧ startBase d ≤ 16299/10000 := by
   unfold startBase
   split_ifs <;> norm_num
 
-/-- Guaranteed saving at the first processed successor. -/
-def rebate : ℕ → ℝ
-  | 2 => 100108/1000000
-  | 3 => 59875/1000000
-  | 4 => 34194/1000000
-  | 5 => 18903/1000000
-  | 6 => 13074/1000000
-  | 7 => 9490/1000000
+/-- At the earliest successor at least d−1 directions are outgoing.
+For larger outdegrees we use two successively stronger rebates. -/
+def rebateA : ℕ → ℝ
+  | 2 => 66567/1000000
+  | 3 => 74409/1000000
+  | 4 => 23471/500000
+  | 5 => 10239/250000
+  | 6 => 6469/200000
+  | 7 => 27261/1000000
+  | 8 => 38849/1000000
   | _ => 0
 
-set_option maxHeartbeats 9000000 in
-theorem rebate_ok (d e : ℕ) (hd : 2 ≤ d) (hu : d ≤ 7) (he : d-1 ≤ e) (ht : e ≤ 7) :
+def rebateB : ℕ → ℝ
+  | 2 => 138269/1000000
+  | 3 => 78759/1000000
+  | 4 => 31533/500000
+  | 5 => 50349/1000000
+  | 6 => 20303/500000
+  | 7 => 3489/100000
+  | 8 => 22213/500000
+  | _ => 0
+
+def rebateC : ℕ → ℝ
+  | 2 => 60929/250000
+  | 3 => 31379/250000
+  | 4 => 42279/500000
+  | 5 => 64791/1000000
+  | 6 => 51689/1000000
+  | 7 => 8467/200000
+  | 8 => 22213/500000
+  | _ => 0
+
+
+def opening (d e : ℕ) := if d < e then rebateC d else if d = e then rebateB d else rebateA d
+
+def rebate (n d : ℕ) := if d+1 < n then rebateC d else if d < n then rebateB d else rebateA d
+
+theorem refund (d : ℕ) (hu : d ≤ 8) :
+    rebateA d ≤ rebateB d ∧ rebateB d ≤ rebateC d ∧
+      rebateC d ≤ rebateA d + costR d ∧ rebateC d ≤ rebateB d + costR (d+1) := by
+  interval_cases d <;> norm_num [rebateA,rebateB,rebateC,costR]
+
+set_option maxHeartbeats 20000000 in
+theorem rebate_ok (d e : ℕ) (hd : 2 ≤ d) (hu : d ≤ 8) (he : d-1 ≤ e) (ht : e ≤ 8) :
     let q := 1/(d:ℝ)
     q - F q + e*F (q/e) + q*((extra e - saving e)*(1-q)) +
-      bonus d q + rebate d ≤ costR e + bonus (d-1) q + bonus e (q/e) := by
+      bonus d q + opening d e ≤ costR e + bonus (d-1) q + bonus e (q/e) := by
   interval_cases d <;> interval_cases e <;>
-    norm_num [costR,F,hinge,max_def,extra,excess,saving,bonus,rate,increment,rebate]
+    norm_num [costR,F,hinge,max_def,extra,excess,saving,bonus,rate,increment,opening,rebateA,rebateB,rebateC]
 
-def finalCredit (d : ℕ) : ℝ := if d = 1 then 0 else closeCredit
+def finalCredit (d : ℕ) : ℝ := if d = 1 then 0 else if d = 2 then closeCredit else LastFour.reserve
 
-set_option maxHeartbeats 6000000 in
-theorem tabulateR (m d : ℕ) (hn : 1 ≤ m) (hn' : m ≤ 7) (hd : 1 ≤ d) (hd' : d ≤ m) :
+set_option maxHeartbeats 18000000 in
+theorem tabulateR (m d : ℕ) (hn : 1 ≤ m) (hn' : m ≤ 8) (hd : 1 ≤ d) (hd' : d ≤ m) :
     binSum costR m 0 - binSum costR m d +
-      1 + d*F (1/(d:ℝ)) - F 1 - bonus d (1/(d:ℝ)) - rebate d -
+      1 + d*F (1/(d:ℝ)) - F 1 - bonus d (1/(d:ℝ)) - rebate m d -
         finalCredit d ≤ startBase d ^ m := by
   interval_cases m <;> interval_cases d <;>
-    norm_num [rebate,finalCredit,closeCredit,startBase,binSum,sum_range_succ,Nat.choose,costR,F,hinge,max_def,bonus,rate,increment]
+    norm_num [rebate,rebateA,rebateB,rebateC,LastFour.reserve,finalCredit,closeCredit,startBase,binSum,sum_range_succ,Nat.choose,costR,F,hinge,max_def,bonus,rate,increment]
 
 /-- At the first successor all the mass lies on one family. The recipients
 are empty, and the other members together carry exactly the complementary
 mass. Both facts are lost in the general per-vertex estimate. -/
-theorem first_transfer {n : ℕ} (O : AUSO n) (hn : n ≤ 7)
+theorem first_transfer {n : ℕ} (O : AUSO n) (hn : n ≤ 8)
     (s v : Cube n) (R T : Finset (Cube n))
     (hR : R = nextSet O s) (hT : T = nextSet O v)
     (p : Cube n → ℝ) (hdef : ∀ w, p w = if w ∈ R then 1/(R.card:ℝ) else 0)
     (hp : ∑ u, p u = 1) (h0 : ∀ u, 0 ≤ p u)
     (hv : v ∈ R) (hd : 2 ≤ R.card) (he : R.card-1 ≤ T.card) :
-    p v + pot (send p v T) + bonus R.card (p v) + rebate R.card ≤
-      costR T.card + pot p + bonus (R.erase v).card (p v) + bonus T.card (p v/T.card) := by
+    p v + pot O (send p v T) + bonus R.card (p v) + opening R.card T.card ≤
+      costR T.card + pot O p + bonus (R.erase v).card (p v) + bonus T.card (p v/T.card) := by
   classical
   subst R T
   let R := nextSet O s
@@ -3517,23 +4443,23 @@ theorem first_transfer {n : ℕ} (O : AUSO n) (hn : n ≤ 7)
   have hvt : v ∉ T := fun h => (lt_irrefl _) (ahead h).1
   have dis (w : Cube n) (hw : w ∈ R) : w ∉ T := by
     intro h
-    have g := edgeK v (outIdx O v) w h
-    have f := sameK s (outIdx O s) hv hw
+    have g := edgeK O v (outIdx O v) w h
+    have f := sameK O s (outIdx O s) hv hw
     linarith
   have zero (w : Cube n) (hw : w ∈ T) : p w = 0 :=
     (hdef w).trans (if_neg (fun a => dis w a hw))
-  have ur : R.card ≤ 7 := by
+  have ur : R.card ≤ 8 := by
     unfold R
     rw [count_next]
     exact ((card_le_univ _).trans_eq (Fintype.card_fin n)).trans hn
-  have ut : T.card ≤ 7 := by
+  have ut : T.card ≤ 8 := by
     unfold T
     rw [count_next]
     exact ((card_le_univ _).trans_eq (Fintype.card_fin n)).trans hn
   have pos : 1 ≤ T.card := by change R.card - 1 ≤ T.card at he; change 2 ≤ R.card at hd; omega
   have pos' : 1 ≤ (outIdx O v).card := by rw [← count_next]; exact pos
-  have ut' : (outIdx O v).card ≤ 7 := by rw [← count_next]; exact ut
-  have c := changeS p v T hvt pos hn hp h0 (outIdx O v) rfl (R.erase v)
+  have ut' : (outIdx O v).card ≤ 8 := by rw [← count_next]; exact ut
+  have c := changeS O p v T hvt pos hn hp h0 (outIdx O v) rfl rfl (R.erase v)
     (fun w hw => by
       obtain ⟨ne,mem⟩ := mem_erase.mp hw
       refine ⟨ne,dis w mem,?_⟩
@@ -3555,19 +4481,107 @@ theorem first_transfer {n : ℕ} (O : AUSO n) (hn : n ≤ 7)
       (T.card:ℝ) * F (p v / T.card) := by
     rw [← nsmul_eq_mul,← sum_const]
     exact sum_congr rfl fun u hu => by rw [zero u hu,F_zero,zero_add,sub_zero]
-  change p v + pot (send p v T) + bonus R.card (p v) + rebate R.card ≤
-    costR T.card + pot p + bonus (R.erase v).card (p v) + bonus T.card (p v/T.card)
+  change p v + pot O (send p v T) + bonus R.card (p v) + opening R.card T.card ≤
+    costR T.card + pot O p + bonus (R.erase v).card (p v) + bonus T.card (p v/T.card)
   unfold pot
   rw [effect p v T hvt (fun _ x => F x),F_zero,diff,card_erase_of_mem hv]
   linarith only [c,num]
 
-theorem first_sweep {n : ℕ} (O : AUSO n) (hn : n ≤ 7) (s : Cube n)
+theorem nonneg_price (d : ℕ) : 0 ≤ costR d := by
+  unfold costR
+  split <;> norm_num
+
+/-- If the earliest child has fewer than n−1 outgoing directions,
+adjoin one missing coordinate other than the edge just crossed. The new
+outmap still omits that edge, so its vertex is in the initial budget,
+but the vertex is strictly earlier than the child. -/
+theorem skipped {n : ℕ} (O : AUSO n) (s v : Cube n) (hv : v ∈ nextSet O s)
+    (d : ℕ) (ed : (outIdx O v).card+1 = d) (hd : d < n) :
+    ∃ u ∈ available O s, idx O u < idx O v ∧ (outIdx O u).card = d := by
+  obtain ⟨i,hi,hv'⟩ := mem_image.mp hv
+  have ni : i ∉ outIdx O v := by
+    rw [← hv',mem_outIdx_iff,O.consistent,(mem_outIdx_iff O s i).mp hi]
+    decide
+  have low : (insert i (outIdx O v)).card < (univ : Finset (Fin n)).card := by
+    rwa [card_insert_of_notMem ni,card_univ,Fintype.card_fin,ed]
+  obtain ⟨j,_,hj⟩ := exists_mem_notMem_of_card_lt_card low
+  rw [mem_insert,not_or] at hj
+  obtain ⟨u,hu⟩ := (outIdx_bijective O).2 (insert j (outIdx O v))
+  have card : (outIdx O u).card = d := by rw [hu,card_insert_of_notMem hj.2,ed]
+  refine ⟨u,mem_filter.mpr ⟨mem_univ _,?_⟩,OrderFilter.strict O ?_ ?_,card⟩
+  · intro h
+    have e := h hi
+    rw [hu,mem_insert] at e
+    exact e.elim (Ne.symm hj.1) ni
+  · rw [hu]
+    exact subset_insert _ _
+  rintro rfl
+  omega
+
+theorem first_price {n : ℕ} (O : AUSO n) (hn : n ≤ 8) (s v : Cube n)
+    (hv : v ∈ nextSet O s) (S : Finset (Cube n)) (sub : S ⊆ available O s)
+    (later : ∀ u ∈ S, (topoRank O v).val ≤ (topoRank O u).val)
+    (d e : ℕ) (hd : d = (outIdx O s).card) (he : e = (outIdx O v).card) (hle : d-1 ≤ e) :
+    (∑ u ∈ S, costR (outIdx O u).card) + rebate n d ≤
+      (∑ u ∈ available O s, costR (outIdx O u).card) + opening d e := by
+  have maxd : d ≤ n := hd.le.trans ((card_le_univ _).trans_eq (Fintype.card_fin n))
+  have a := refund d (maxd.trans hn)
+  have mono : (∑ u ∈ S, costR (outIdx O u).card) ≤ ∑ u ∈ available O s, costR (outIdx O u).card :=
+    sum_le_sum_of_subset_of_nonneg sub (fun _ _ _ => nonneg_price _)
+  have hi : rebate n d ≤ rebateC d := by
+    unfold rebate
+    split_ifs <;> linarith only [a.1,a.2.1]
+  by_cases h : e+1 < n
+  · obtain ⟨u,hu,hlt,hc⟩ := skipped O s v hv (e+1) (by omega) h
+    have notin : u ∉ S := fun hs => (not_lt_of_ge (Nat.succ_le_succ (later u hs))) hlt
+    have m : (∑ w ∈ insert u S, costR (outIdx O w).card) ≤
+        ∑ w ∈ available O s, costR (outIdx O w).card :=
+      sum_le_sum_of_subset_of_nonneg (insert_subset hu sub) (fun _ _ _ => nonneg_price _)
+    rw [sum_insert notin,hc] at m
+    unfold opening
+    split
+    · exact add_le_add mono hi
+    split
+    next heq =>
+      rw [← heq] at m
+      linarith only [m,hi,a.2.2.2]
+    rw [show e+1=d by omega] at m
+    linarith only [m,hi,a.2.2.1]
+  refine add_le_add mono ?_
+  unfold rebate opening
+  split_ifs <;> first | omega | linarith only [a.1,a.2.1]
+
+/-- At least 2(d−1) vertices, counting a possible sink, are still
+present after the first child. The two sets are disjoint by parity. -/
+theorem room {n : ℕ} (O : AUSO n) (s v : Cube n)
+    (R T U : Finset (Cube n)) (sub : R ⊆ nextSet O s) (hv : v ∈ R)
+    (hT : T = nextSet O v) (sz : 2 ≤ R.card) (ht : R.card-1 ≤ T.card)
+    (left : ∀ u ∈ R.erase v, u ≠ globalSink O → u ∈ U)
+    (right : ∀ u ∈ T, u ≠ globalSink O → u ∈ U) :
+    finalCredit R.card ≤ reserveFor U.card := by
+  have separate : Disjoint (R.erase v) T := by
+    apply disjoint_left.mpr
+    intro w hw hw'
+    have h := sameK O s (outIdx O s) (sub hv) (sub (mem_of_mem_erase hw))
+    have e := edgeK O v (outIdx O v) w (show w ∈ nextSet O v from hT ▸ hw')
+    linarith only [h,e]
+  have broad : R.erase v ∪ T ⊆ insert (globalSink O) U := by
+    intro w hw
+    rw [mem_insert]
+    exact or_iff_not_imp_left.mpr fun g => (mem_union.mp hw).elim
+      (fun a => left w a g) (fun a => right w a g)
+  have k := (card_le_card broad).trans (card_insert_le _ _)
+  rw [card_union_of_disjoint separate,card_erase_of_mem hv] at k
+  unfold finalCredit reserveFor
+  split_ifs <;> first | omega | norm_num [closeCredit,LastFour.reserve]
+
+
+theorem first_sweep {n : ℕ} (O : AUSO n) (hn : n ≤ 8) (s : Cube n)
     (R : Finset (Cube n)) (hR : R = nextSet O s) (p : Cube n → ℝ)
     (hdef : ∀ w, p w = if w ∈ R then 1/(R.card:ℝ) else 0)
     (hp : ∑ u, p u = 1) (h0 : ∀ u, 0 ≤ p u) (sz : 2 ≤ R.card) :
-    (∑ u, p u * expSteps O u) + F 1 + bonus R.card (1/(R.card:ℝ)) + rebate R.card + closeCredit ≤
-      (∑ u ∈ (univ.filter (fun u => (topoRank O s).val < (topoRank O u).val)).erase
-        (globalSink O), costR (outIdx O u).card) + pot p := by
+    (∑ u, p u * expSteps O u) + F 1 + bonus R.card (1/(R.card:ℝ)) + rebate n R.card + finalCredit R.card ≤
+      (∑ u ∈ available O s, costR (outIdx O u).card) + pot O p := by
   classical
   let A := (univ.filter (fun u => (topoRank O s).val < (topoRank O u).val)).erase (globalSink O)
   obtain ⟨v,hv,hmin⟩ := exists_min_image R (fun w => (topoRank O w).val)
@@ -3647,22 +4661,19 @@ theorem first_sweep {n : ℕ} (O : AUSO n) (hn : n ≤ 7) (s : Cube n)
     · exact mem_erase.mpr ⟨(mem_erase.mp hw).1,keep _ (mem_of_mem_erase hw) hg⟩
     exact mem_erase.mpr ⟨fun e => hvt (e ▸ (show w ∈ T from hw)),
       hclosed v hvS w (ahead (show w ∈ T from hw)).1 hg⟩
+  have past : ∀ b, src b ≠ globalSink O ∧ src b ∉ S.erase v := by
+    rintro (_|_)
+    · have hns : s ≠ globalSink O := by
+        intro e
+        have h : R.card = 0 := by rw [hR,count_next,(card_outIdx_eq_zero_iff O s).mpr e]
+        omega
+      exact ⟨hns,fun e => (lt_irrefl _) (mem_filter.mp
+        (mem_erase.mp (mem_filter.mp (mem_of_mem_erase e)).1).2).2⟩
+    exact ⟨mt (card_outIdx_eq_zero_iff O v).mpr hd,notMem_erase _ _⟩
   have step := sweepR O hn (S.erase v) (send p v T) hp' h0' hs'
-    (fun he => hnos (mem_of_mem_erase he)) hc Bool src q hq members hr pay left
-  have hrem : S.erase v ≠ ∅ := by
-    obtain ⟨w,hw⟩ := Finset.card_pos.mp (show 0 < (R.erase v).card by
-      rw [card_erase_of_mem hv]; omega)
-    obtain ⟨u,hu⟩ := Finset.card_pos.mp (show 0 < T.card by omega)
-    by_cases hg : u = globalSink O
-    · have hne : w ≠ globalSink O := by
-        intro hwg
-        have hh : w ∈ T := by rw [hwg,← hg]; exact hu
-        have a := sameK s (outIdx O s) (sub hv) (sub (mem_of_mem_erase hw))
-        have b := edgeK v (outIdx O v) w hh
-        linarith
-      exact ne_empty_of_mem (left false w hw hne)
-    exact ne_empty_of_mem (left true u hu hg)
-  rw [if_neg hrem,Fintype.sum_bool] at step
+    (fun he => hnos (mem_of_mem_erase he)) hc Bool src q hq members hr pay left past
+  have reserve := room O s v R T (S.erase v) sub hv rfl sz ht (left false) (left true)
+  rw [Fintype.sum_bool] at step
   simp only [members,q,if_true,Bool.false_eq_true,if_false] at step
   have drop : (∑ u, send p v T u * expSteps O u) =
       (∑ u, p u * expSteps O u) - p v := by
@@ -3673,29 +4684,33 @@ theorem first_sweep {n : ℕ} (O : AUSO n) (hn : n ≤ 7) (s : Cube n)
   have bills := sum_erase_add _ (fun u => costR (outIdx O u).card) hvS
   have idT : T.card = (outIdx O v).card := count_next O v
   rw [← idT] at bills
-  have mono : (∑ u ∈ S, costR (outIdx O u).card) ≤ ∑ u ∈ A, costR (outIdx O u).card := by
-    apply sum_le_sum_of_subset_of_nonneg (filter_subset _ _)
-    intro u _ _
-    unfold costR
-    split <;> norm_num
+  have within : S ⊆ available O s := fun u hu => remains O s u
+    (mem_filter.mp (mem_erase.mp (mem_filter.mp hu).1).2).2
+  have mono := first_price O hn s v (sub hv) S within
+    (fun _ hu => (mem_filter.mp hu).2) R.card T.card (by rw [hR,count_next]) idT ht
   rw [← pv]
-  linarith only [step,bills,z,mono]
+  linarith only [step,bills,z,mono,reserve]
 
-theorem first_bound {n : ℕ} (O : AUSO n) (hn : n ≤ 7)
+theorem first_bound {n : ℕ} (O : AUSO n) (hn : n ≤ 8)
     (v : Cube n) (hd : (outIdx O v).card ≠ 0) :
     expSteps O v + F 1 + bonus (outIdx O v).card (1/((outIdx O v).card:ℝ)) +
-      rebate (outIdx O v).card + finalCredit (outIdx O v).card ≤
-      (∑ u ∈ (univ.filter (fun u => (topoRank O v).val < (topoRank O u).val)).erase
-        (globalSink O), costR (outIdx O u).card) + 1 +
+      rebate n (outIdx O v).card + finalCredit (outIdx O v).card ≤
+      (∑ u ∈ available O v, costR (outIdx O u).card) + 1 +
         (outIdx O v).card * F (1/((outIdx O v).card:ℝ)) := by
   classical
   by_cases hl : (outIdx O v).card = 1
-  · rw [finalCredit,if_pos hl,add_zero,show rebate (outIdx O v).card = 0 by rw [hl]; rfl,add_zero]
-    exact afterR O hn v hd
-  rw [finalCredit,if_neg hl]
+  · have zero : rebate n (outIdx O v).card = 0 := by
+      rw [hl]
+      unfold rebate
+      split_ifs <;> rfl
+    rw [finalCredit,if_pos hl,add_zero,zero,add_zero]
+    refine le_trans (afterR O hn v hd) (add_le_add_left (add_le_add_left ?_ _) _)
+    apply sum_le_sum_of_subset_of_nonneg
+    · exact fun u hu => remains O v u (mem_filter.mp (mem_erase.mp hu).2).2
+    exact fun _ _ _ => nonneg_price _
   let T := nextSet O v
   let p := fun u => if u ∈ T then 1/(T.card:ℝ) else 0
-  let S := (univ.filter (fun u => (topoRank O v).val < (topoRank O u).val)).erase (globalSink O)
+  let S := available O v
   have hdp : 0 < (T.card:ℝ) := by
     unfold T
     rw [count_next]
@@ -3707,13 +4722,13 @@ theorem first_bound {n : ℕ} (O : AUSO n) (hn : n ≤ 7)
   have h0 (u : Cube n) : 0 ≤ p u := by unfold p; split <;> positivity
   have sz : 2 ≤ T.card := by unfold T; rw [count_next]; omega
   have hz := first_sweep O hn v T rfl p (fun _ => rfl) hp h0 sz
-  have hpair : pair p p = 0 := by
+  have hpair : pair O p p = 0 := by
     apply vanish
     intro u w hu hw
     have a : u ∈ T := by by_contra h; exact hu (if_neg h)
     have b : w ∈ T := by by_contra h; exact hw (if_neg h)
-    exact sameK v (outIdx O v) a b
-  have hpot : pot p = (outIdx O v).card * F (1/((outIdx O v).card:ℝ)) := by
+    exact sameK O v (outIdx O v) a b
+  have hpot : pot O p = (outIdx O v).card * F (1/((outIdx O v).card:ℝ)) := by
     rw [pot,hpair,zero_div,add_zero]
     have he (u : Cube n) : F (p u) = if u ∈ T then F (1/(T.card:ℝ)) else 0 := by
       by_cases ht : u ∈ T <;> simp [p,ht]
@@ -3733,7 +4748,7 @@ theorem first_bound {n : ℕ} (O : AUSO n) (hn : n ≤ 7)
   linarith only [hz,he]
 
 
-theorem small_by_start {n : ℕ} (O : AUSO n) (hn : n ≤ 7) (v : Cube n) :
+theorem small_by_start {n : ℕ} (O : AUSO n) (hn : n ≤ 8) (v : Cube n) :
     expSteps O v ≤ startBase (outIdx O v).card ^ n := by
   classical
   by_cases hd : (outIdx O v).card = 0
@@ -3742,34 +4757,13 @@ theorem small_by_start {n : ℕ} (O : AUSO n) (hn : n ≤ 7) (v : Cube n) :
   have hl : 1 ≤ degree O v := Nat.pos_of_ne_zero hd
   have hu : degree O v ≤ n := (card_le_univ _).trans_eq (Fintype.card_fin n)
   have h := first_bound O hn v hd
-  let B := univ.filter fun u => (topoRank O v).val < (topoRank O u).val
-  have eq : (∑ u ∈ B.erase (globalSink O), costR (outIdx O u).card) =
-      ∑ u, if idx O v < idx O u then costR (degree O u) else 0 := by
-    have a : costR (outIdx O (globalSink O)).card = 0 := by
-      rw [outIdx_globalSink]; rfl
-    have eqB : (∑ u ∈ B.erase (globalSink O), costR (outIdx O u).card) =
-        ∑ u ∈ B, costR (outIdx O u).card := by
-      by_cases hB : globalSink O ∈ B
-      · have he := sum_erase_add B (fun u => costR (outIdx O u).card) hB
-        rw [a,add_zero] at he
-        exact he
-      rw [erase_eq_of_notMem hB]
-    rw [eqB]
-    unfold B degree
-    rw [sum_filter]
-    simp only [idx,Nat.succ_lt_succ_iff]
-  rw [eq] at h
   have t := tabulateR n (degree O v) (hl.trans hu) hn hl hu
-  have p := after_price O v costR (by
-    intro d de
-    have du : d ≤ 7 := de.trans hn
-    interval_cases d <;> norm_num [costR])
+  have p := total_price O v costR
   simp only [degree] at p t h
   linarith only [p,t,h]
 
-
-theorem smallR {n : ℕ} (O : AUSO n) (hn : n ≤ 7) (v : Cube n) :
-    expSteps O v ≤ (16449/10000:ℝ)^n :=
+theorem smallR {n : ℕ} (O : AUSO n) (hn : n ≤ 8) (v : Cube n) :
+    expSteps O v ≤ (16299/10000:ℝ)^n :=
   (small_by_start O hn v).trans (pow_le_pow_left₀ (cap_base _).1 (cap_base _).2 _)
 
 end
@@ -3953,7 +4947,7 @@ theorem dmiddle {n : ℕ} (O : AUSO n) (v : Cube n) (hn : 7 ≤ n) (hu : n ≤ 5
   ring
 
 theorem dsmall (n : ℕ) (hl : 1 ≤ n) (hu : n ≤ 6) (s : ℕ) (hs : 1 ≤ s) :
-    (16449/10000:ℝ)^n ≤ (1-portion s) * (log 2 * exp 2 / 5 * ((n:ℝ)+199/200) * (5/4:ℝ)^n) := by
+    (16299/10000:ℝ)^n ≤ (1-portion s) * (log 2 * exp 2 / 5 * ((n:ℝ)+199/200) * (5/4:ℝ)^n) := by
   have e2 : 7.389 ≤ exp 2 := by
     rw [show (2:ℝ) = 1+1 by norm_num, exp_add]
     nlinarith only [exp_one_gt_d9]
@@ -3992,84 +4986,6 @@ end TiltNumbers
 namespace TiltNumbers
 open Real TiltEdge Bio.RandomEdgeAUSO
 
-open Finset SuffixAUSO TiltFlow
-noncomputable section
-
-def saved (k : ℕ) : ℝ := 2.718 * ((1+13/25)/4)^k
-
-theorem charge_saved (k : ℕ) :
-    (if k=1 then (64:ℝ)/1000 else 0) + saved k ≤
-      exp 1*(exp (log (1+13/25))/4)^k + 1/6*(exp 1)^3*((exp (log (1+13/25))/4)^3)^k := by
-  rw [exp_log (by norm_num),add_comm]
-  have h : (2.718:ℝ) ≤ exp 1 := by linarith only [exp_one_gt_d9]
-  refine add_le_add (mul_le_mul_of_nonneg_right h (by positivity)) ?_
-  split
-  next e =>
-    subst k
-    refine le_trans ?_ (mul_le_mul_of_nonneg_right (mul_le_mul_of_nonneg_left
-      (pow_le_pow_left₀ (by norm_num) h 3) (by norm_num)) (by positivity))
-    norm_num
-  positivity
-
-open FamilyWalk
-
-def cut (d : ℕ) : ℝ :=
-  if d ≤ 1 then 881/100 else if d = 2 then 264/100 else 908/1000
-
-theorem get_earlier (O : AUSO 8) (v : Bio.RandomEdgeAUSO.Cube 8) :
-    cut (outIdx O v).card ≤ (∑ i ∈ range (2^8), if i+1 < idx O v then saved (degrees O (i+1)) else 0)
-      + opening (degrees O (idx O v)) := by
-  rw [sum_idx O (fun i => if i < idx O v then saved (degrees O i) else 0)]
-  simp only [degrees,read_idx,saved]
-  let y : ℝ := (1+13/25)/4
-  have b : cut (outIdx O v).card ≤
-      2.718 * OrderFilter.missed 8 (outIdx O v).card y + opening (outIdx O v).card := by
-    have hu : (outIdx O v).card ≤ 8 := (card_le_univ _).trans_eq (Fintype.card_fin 8)
-    interval_cases (outIdx O v).card <;> norm_num [cut,OrderFilter.missed,opening,y]
-  refine b.trans (add_le_add ?_ le_rfl)
-  have a := mul_le_mul_of_nonneg_left (OrderFilter.earlier O v y (by unfold y; norm_num))
-    (show (0:ℝ) ≤ 2.718 by norm_num)
-  simpa only [mul_sum,mul_ite,mul_zero] using a
-
-def price8 (d : ℕ) : ℝ :=
-  if d ≤ 1 then 391/10 else if d = 2 then 49 else 511/10
-
-theorem eight_price (O : AUSO 8) (v : Cube 8) : expSteps O v ≤ price8 (outIdx O v).card := by
-  let θ := log (1+13/25)
-  let r : ℝ := 2/5
-  have sl := TiltNumbers.admissible r le_rfl
-  have hp : 0 < slope r := by linarith only [sl]
-  have hu : slope r ≤ 0.61589 := by
-    unfold TiltEdge.slope r gain
-    linarith only [log_two_lt_d9]
-  have ht : 40323/100000 ≤ θ-loss r := by
-    have a := EarlierCutoff.log_lower_cubic (1/4) (by norm_num)
-    have b := EarlierCutoff.log_lower_cubic (27/125) (by norm_num)
-    unfold θ loss gain r
-    rw [show (1:ℝ)+13/25=(1+1/4)*(1+27/125) by norm_num,log_mul (by norm_num) (by norm_num)]
-    linarith only [a,b]
-  have h := estimate_more O v θ r (by unfold r; norm_num) le_rfl sl (64/1000) TiltFlow.single
-    saved charge_saved (cut (outIdx O v).card) (get_earlier O v)
-  rw [show exp θ = (1:ℝ)+13/25 by unfold θ; rw [exp_log (by norm_num)]] at h
-  have e1 : exp 1 ≤ 2.7183 := by linarith only [exp_one_lt_d9]
-  have e3 : 1/6*(exp 1)^3 ≤ 3.348 := by
-    linarith only [pow_le_pow_left₀ (exp_pos _).le e1 3]
-  apply le_of_mul_le_mul_left _ (show (0:ℝ) < 40323/100000 by norm_num)
-  refine le_trans (mul_le_mul_of_nonneg_right ht (SuffixAUSO.expSteps_nonneg O v)) (h.trans ?_)
-  refine le_trans (mul_le_mul_of_nonneg_left (sub_le_sub (sub_le_sub (add_le_add (add_le_add
-    (mul_le_mul_of_nonneg_right e1 (by norm_num)) (le_refl _))
-    (mul_le_mul_of_nonneg_right e3 (by norm_num))) (le_refl _)) (le_refl _)) hp.le) ?_
-  refine le_trans (mul_le_mul_of_nonneg_right hu (by unfold cut; split_ifs <;> norm_num)) ?_
-  unfold cut price8
-  split_ifs <;> norm_num
-
-theorem eight (O : AUSO 8) (v : Cube 8) : expSteps O v ≤ startBase (outIdx O v).card ^ 8 := by
-  refine (eight_price O v).trans ?_
-  unfold price8 startBase
-  split_ifs <;> norm_num
-
-end
-
 open FamilyWalk
 
 theorem growth (n : ℕ) (hn : 9 ≤ n) (d : ℕ) :
@@ -4089,6 +5005,8 @@ theorem growth (n : ℕ) (hn : 9 ≤ n) (d : ℕ) :
     unfold startBase
     split
     next h => interval_cases d <;> norm_num
+    split
+    next h => subst d; norm_num
     have e : 1 - (1/5:ℝ)^d ≤ 1 := sub_le_self _ (by positivity)
     refine le_trans (mul_le_mul_of_nonneg_right e (by positivity)) ?_
     split_ifs <;> norm_num
@@ -4296,21 +5214,18 @@ open Real Bio.RandomEdgeAUSO FamilyWalk
 
 theorem by_start {n : ℕ} (O : AUSO n) (v : Cube n) :
     expSteps O v ≤ startBase (outIdx O v).card ^ n := by
-  by_cases h : n ≤ 7
+  by_cases h : n ≤ 8
   · exact small_by_start O h v
-  by_cases h8 : n = 8
-  · subst n
-    exact eight O v
   exact (degree_bound O v).trans (growth n (by omega) _)
 
 theorem uniform {n : ℕ} (O : AUSO n) (v : Cube n) :
-    expSteps O v ≤ (16449/10000:ℝ)^n :=
+    expSteps O v ≤ (16299/10000:ℝ)^n :=
   (by_start O v).trans (pow_le_pow_left₀ (cap_base _).1 (cap_base _).2 _)
 
 
 /-- One mandatory step followed by the general entropy estimate. -/
 theorem tail_price (n : ℕ) (hn : 9 ≤ n) :
-    1 + log 2 * exp 2 / 5 * ((n:ℝ)+199/200) * (5/4:ℝ)^n ≤ (15516/10000:ℝ)^(n+1) := by
+    1 + log 2 * exp 2 / 5 * ((n:ℝ)+199/200) * (5/4:ℝ)^n ≤ (15473/10000:ℝ)^(n+1) := by
   have hl : 0 < log 2 := log_pos (by norm_num)
   induction n,hn using Nat.le_induction with
   | base =>
@@ -4325,16 +5240,16 @@ theorem tail_price (n : ℕ) (hn : 9 ≤ n) :
     norm_num
   | succ n hn ih =>
     have en : (9:ℝ) ≤ n := by exact_mod_cast hn
-    rw [pow_succ (5/4:ℝ),pow_succ (15516/10000:ℝ) (n+1)]
+    rw [pow_succ (5/4:ℝ),pow_succ (15473/10000:ℝ) (n+1)]
     refine le_trans ?_ (mul_le_mul_of_nonneg_right ih (by norm_num))
     push_cast
-    have a : ((n:ℝ)+1+199/200)*(5/4) ≤ ((n:ℝ)+199/200)*(15516/10000) := by
+    have a : ((n:ℝ)+1+199/200)*(5/4) ≤ ((n:ℝ)+199/200)*(15473/10000) := by
       linarith only [en]
     linarith only [mul_le_mul_of_nonneg_left a
       (show (0:ℝ) ≤ log 2 * exp 2 / 5 * (5/4:ℝ)^n by positivity)]
 
 theorem degree_one {n : ℕ} (O : AUSO n) (v : Cube n) (hv : (outIdx O v).card = 1) :
-    expSteps O v ≤ (15516/10000:ℝ)^n := by
+    expSteps O v ≤ (15473/10000:ℝ)^n := by
   cases n with
   | zero =>
     have h := (Finset.card_le_univ (outIdx O v)).trans_eq (Fintype.card_fin 0)
@@ -4345,19 +5260,14 @@ theorem degree_one {n : ℕ} (O : AUSO n) (v : Cube n) (hv : (outIdx O v).card =
     by_cases h : n ≤ 1
     · refine (add_le_add (le_refl (1:ℝ)) (SuffixAUSO.expSteps_le_pow_sub_one P x)).trans ?_
       interval_cases n <;> norm_num
-    by_cases h' : n ≤ 7
+    by_cases h' : n ≤ 8
     · have hl : 2 ≤ n := by omega
       refine (add_le_add (le_refl (1:ℝ)) (uniform P x)).trans ?_
       interval_cases n <;> norm_num
-    by_cases h8 : n = 8
-    · subst n
-      refine (add_le_add (le_refl (1:ℝ)) (eight_price P x)).trans ?_
-      unfold price8
-      split_ifs <;> norm_num
     exact (add_le_add (le_refl (1:ℝ)) (all_dimensions P x)).trans (tail_price n (by omega))
 
 theorem both {n : ℕ} (O : AUSO n) (v : Cube n) :
-    expSteps O v ≤ min ((16449/10000:ℝ)^n)
+    expSteps O v ≤ min ((16299/10000:ℝ)^n)
       ((1 - (1/5:ℝ)^(outIdx O v).card) *
        (log 2 * exp 2 / 5 * ((n:ℝ)+199/200) * (5/4:ℝ)^n)) :=
   le_min (uniform O v) (degree_bound O v)
@@ -4366,5 +5276,5 @@ end TiltNumbers
 
 theorem Bio.random_edge_auso_semismooth_fitness_landscape.proof :
     type_of% @Bio.random_edge_auso_semismooth_fitness_landscape.statement :=
-  Or.inr ⟨(16449:ℝ)/10000, by norm_num, by norm_num,
+  Or.inr ⟨(16299:ℝ)/10000, by norm_num, by norm_num,
     fun _ O v => (TiltNumbers.both O v).trans (min_le_left _ _)⟩
