@@ -11,6 +11,8 @@ The arbitrary-start improvement comes from dimensions six and seven. The smaller
 
 This addendum uses [Note27 at 79132117](https://github.com/jamesl34j/left-to-solve-biology/blob/79132117bf4cb4648a46e603b9681efc25747291/notes/random-edge-auso-semismooth-fitness-landscape/jamesl34j-1.md) and [Note26 at 1009c13d](https://github.com/jamesl34j/left-to-solve-biology/blob/1009c13ddedfaca7646a6460e5ad923438a83fad/notes/random-edge-auso-semismooth-fitness-landscape/jamesl34j-1.md). Keep their notation, equations (I)–(IX), and verifications unless explicitly replaced here. Both use [the two-vertex and square estimates of @sturdy4days, desk #15048](https://github.com/sturdy4days/left-to-solve-biology/blob/9df6d88750f3b58cfb81ece437b95d012612c40c/notes/random-edge-auso-semismooth-fitness-landscape/sturdy4days-1.md). In particular we keep the dimension-five estimate 9.698, the terminal rows in dimensions six and seven, the dimension-ten computation, and the comparisons in dimensions ten and eleven. The argument in [proof PR #696](https://github.com/lefttosolve-bio/left-to-solve-biology/pull/696) uses Lean and has no dependence on these computations.
 
+A separate [Lean proof about forced moves](#exact-reduction-for-forced-initial-moves) below gives an exact reduction, a two-move estimate and sharp bases for three through six forced moves. These results are independent of the computer-assisted bounds.
+
 ## What to check
 
 * In dimension seven, the order after H can be chosen to force an adjacent pair. The pair must be checked as a unit for both the ordinary and the fee estimates. The two adjustments are applied separately and combined by taking the stronger one.
@@ -124,6 +126,52 @@ Run `python -IB Walk29.py` with Python 3.10+ alongside Final27.py and its depend
 Walk29.py and Verify29.py take the insertion estimates of Note27 as inputs. Run the earlier checks listed below to reproduce them.
 
 For deterministic replay, keep Verify29.py and Lines29.txt beside Walk29.py. Run `python -IB Verify29.py` in a fresh process. Each @ header specifies n,s,t and the m interval, optionally followed by the w interval. Three integers encode ordinary line parameters scaled by 10⁴. Five encode pivot parameters scaled by 10¹⁰. The replay recomputes every suggested line, continues the normal subdivision on any missing box, and checks the full R range. Its fixed subdivision covers the same 41 profiles in 97 boxes and 4,230 intervals, using 316 lines.
+
+## Exact reduction for forced initial moves
+
+This section is independent of the numerical searches. It uses the coordinate model in [proposal #12](https://github.com/lefttosolve-bio/left-to-solve-biology/pull/12) and the [Lean proof at a6ef0571](https://github.com/jamesl34j/left-to-solve-biology/blob/a6ef0571b32141545b4ef8e9ff114c397b7afac4/proofs/random-edge-auso-semismooth-fitness-landscape.lean), desk #16825. The conditional estimates elsewhere in the note are unchanged.
+
+Let $A_m$ be the set of expected lengths over all starts on all acyclic unique-sink orientations of the $m$-cube. Let $A_{n,k}$ restrict to walks whose first $k$ moves are forced. At each of those vertices there is exactly one outgoing edge. Further moves may also be forced.
+
+**Exact identity.** Such a start requires $k \le n$. For all $m,k \ge 0$,
+
+$$A_{m+k,k}=\{ k+t : t \in A_m \}.$$
+
+In particular, the maximum is $k+E(m)$ if $E(m)=\max A_m$. The equality of sets concerns expectations. It makes no claim about the distribution of starts.
+
+* **Removing a move.** Let $i$ be the sole outgoing axis. The starting vertex is the sink of its own facet perpendicular to $i$. Every other vertex of that facet precedes it in a topological order because each has a path to the sink within the facet. Hence the entire suffix from the next vertex stays in the opposite facet. Restricting the orientation preserves its later outgoing edges and their uniform probabilities. `FacetWalk.project` preserves the remaining forced moves and `FacetWalk.shorten` iterates the reduction.
+* **Adding a move.** Put any chosen orientation in the upper facet. In the lower facet point each coordinate toward the chosen upper starting vector. Direct each crossing edge upward. A face meeting both layers has its unique sink in the upper layer. Giving upper ranks an offset of $2^m$ makes the orientation acyclic. The lower copy of the chosen start has just the crossing edge, and the walk in the upper facet has the original expectation. `FacetWalk.prepend` constructs this extension. Iterating it gives the reverse inclusion in `FacetWalk.attainable`.
+
+### Consequences without a leading constant
+
+Write $L$ for the expected number of moves and $m=n-k$. The general upper bound from `FacetWalk.scaled` is
+
+$$L \le k+\min\left\{1.62677^m,\;\frac{(\log 2)e^2}{5}\left(m+\frac{199}{200}\right)\left(\frac54\right)^m\right\}.$$
+
+Here $\log$ denotes the natural logarithm. For fixed $k$, the exact reduction also transports any lower-bound example in dimension $m$.
+
+| Forced moves | Uniform bound | Lean result |
+|---|---|---|
+| 2 | $L \le 1.48034^n$ | `FacetWalk.two` |
+| 3, 4, 5 or 6 | $L^k \le k^n$ | `FacetWalk.sharp` |
+| Any $k$ at $n=k$ | $L=k$ is attained | `FacetWalk.equality` |
+
+For each $3 \le k \le 6$, the best possible base in a bound $L \le b^n$ valid for **all** $n \ge k$ is therefore $k^{1/k}$. The lower bound on $b$ already follows by setting $n=k$. This sharpness concerns bounds with no prefactor and no excluded small dimensions. It does not determine the asymptotic growth rate. The two-move bound is an upper estimate only.
+
+The finite comparisons check $0 \le m \le 14$ by rational arithmetic. For $m \ge 14$ the entropy majorant grows by a factor at most $67/50$ per dimension. This is below $1.48034$, and $(67/50)^k \le k$ for the four stated choices of $k$. Induction completes the remaining comparisons.
+
+### Checking the forced-move result
+
+Use Lean 4.33.1 and the project's Mathlib revision 0df444a3. Place the coordinate statement from #12 at commit `60baa7061e77abb1676c47226794c9710334fd8f` in `Statements/random-edge-auso-semismooth-fitness-landscape.lean`. Compile that statement in the project environment. Save the [checked proof](https://github.com/jamesl34j/left-to-solve-biology/blob/a6ef0571b32141545b4ef8e9ff114c397b7afac4/proofs/random-edge-auso-semismooth-fitness-landscape.lean) as `PrefixBase30.lean` beside the extracted `Spectrum30.lean`. The base source has SHA256 `03b6cfa1c611ba3127d7e8e9559f4a4dc98dc67dd74da37e7c67dc5244d154c3`. With the working directory and compiled statement on the Lean search path, run
+
+```sh
+lean -DautoImplicit=false -DrelaxedAutoImplicit=false -o PrefixBase30.olean PrefixBase30.lean
+lean -DautoImplicit=false -DrelaxedAutoImplicit=false Spectrum30.lean
+```
+
+The five axiom reports for the new results list only `propext`, `Classical.choice` and `Quot.sound`. The base file supplies the earlier facet restriction and numerical estimates. The new source proves the reverse construction and the comparisons above.
+
+As a separate check, `python -IB PrefixAudit30.py` enumerates all acyclic unique-sink orientations in dimensions zero through three. There are 1, 2, 12 and 728 respectively. In dimension three it checks all 5,824 orientation and start pairs using exact rational expectations. It also replays the 75 numerical comparisons. Neither enumeration nor the script is needed by Lean.
 
 ## Lean lemmas and scope
 
@@ -328,7 +376,7 @@ The first six commands recheck prior inputs. In particular, FinalPeaks27.py uses
 
 ## Credits
 
-This work by @jamesl34j extends the earlier notes linked above and builds on @darbybailey’s entropy method, @sturdy4days’s two-vertex estimates, and the mathematical contributions credited in those notes. Thanks to @0thomas for checking portions of a previous version and to @valentin641 for verifying the separate proof in #696. I used Codex with parallel assistants, Lean, Mathlib, Clang and Python. The earlier CC BY-SA 4.0 terms apply.
+This work by @jamesl34j extends the earlier notes linked above and builds on @darbybailey’s entropy method, @sturdy4days’s two-vertex estimates, and the mathematical contributions credited in those notes. Thanks to @0thomas for checking portions of a previous version and to @valentin641 for verifying the separate proof in #696. Earlier revisions used Codex with parallel assistants, Lean, Mathlib, Clang and Python. The forced-move extension used one Codex session with Lean, Mathlib and Python. It builds on the FacetWalk construction credited in the base proof. Thanks to @mettavector for checking desk #16379 and for the partial review of the computations in #16478. The earlier CC BY-SA 4.0 terms apply.
 
 ## Source files
 
@@ -3707,4 +3755,516 @@ end Sequence29
 #print axioms Sequence29.productBound
 #print axioms Sequence29.bound
 #print axioms Sequence29.checked
+```
+
+### Spectrum30.lean
+
+```lean
+import PrefixBase30
+
+/-! Forced initial steps for Random-Edge. The attainable expectations after k forced moves are exactly the values in the lower dimension plus k. -/
+
+namespace FacetWalk
+open Finset Bio.RandomEdgeAUSO SuffixAUSO OrderFilter
+noncomputable section
+
+/-- The next k moves each have exactly one outgoing edge. -/
+def Forced {n : ℕ} (O : AUSO n) : ℕ → Cube n → Prop
+  | 0, _ => True
+  | k+1, v => (outIdx O v).card = 1 ∧ ∀ j ∈ outIdx O v, Forced O k (flipAt v j)
+
+/-- A suffix contained in a facet preserves all forced moves. -/
+theorem project {n : ℕ} (O : AUSO (n+1)) (i : Fin (n+1)) (b : Bool)
+    (r : ℕ) (hr : ∀ y, r ≤ idx O y → y i = b) (k : ℕ) (x : Cube n)
+    (h : r ≤ idx O (ins i b x)) (run : Forced O k (ins i b x)) :
+    Forced (facet O i b) k x := by
+  induction k generalizing x with
+  | zero => trivial
+  | succ k ih =>
+    rw [Forced] at run ⊢
+    have inside : i ∉ outIdx O (ins i b x) := by
+      intro e
+      have step := Nat.succ_lt_succ (topoRank_lt_of_orient O ((mem_outIdx_iff _ _ _).mp e))
+      have bad := hr _ (le_trans h step.le)
+      rw [cross,same] at bad
+      cases b <;> contradiction
+    have ho := mask O i b x inside
+    have hc := congrArg Finset.card ho
+    rw [Finset.card_image_of_injective _ (show Function.Injective i.succAbove from Fin.succAbove_right_injective)] at hc
+    refine ⟨hc.symm.trans run.1,?_⟩
+    intro j hj
+    have e : i.succAbove j ∈ outIdx O (ins i b x) := by
+      rw [ho]
+      exact mem_image_of_mem _ hj
+    apply ih
+    · rw [move]
+      exact h.trans (Nat.succ_lt_succ (topoRank_lt_of_orient O ((mem_outIdx_iff _ _ _).mp e))).le
+    rw [move]
+    exact run.2 _ e
+
+theorem dropOne {n k : ℕ} (O : AUSO (n+1)) (v : Cube (n+1)) (run : Forced O (k+1) v) :
+    ∃ (P : AUSO n) (x : Cube n), expSteps O v = 1 + expSteps P x ∧ Forced P k x := by
+  rw [Forced] at run
+  have hv := run.1
+  obtain ⟨j,hj⟩ := Finset.card_eq_one.mp hv
+  have step := Nat.succ_lt_succ (topoRank_lt_of_orient O
+    ((mem_outIdx_iff O v j).mp (by simp [hj])))
+  have cut (y : Cube (n+1)) (hy : idx O (flipAt v j) ≤ idx O y) : y j = !(v j) := by
+    by_contra hn
+    have he : y j = v j := by
+      cases h : y j <;> cases g : v j <;> simp [h,g] at hn ⊢
+    have e : idx O y ≤ idx O v := by
+      refine extreme O v y (univ.erase j) ?_ false ?_
+      · intro a ha
+        have : a = j := by simpa using ha
+        rwa [this]
+      intro a ha
+      apply Bool.eq_false_iff.mpr
+      intro ht
+      have e := (mem_outIdx_iff O v a).mpr ht
+      rw [hj,Finset.mem_singleton] at e
+      exact (Finset.mem_erase.mp ha).1 e
+    exact (not_lt_of_ge (hy.trans e)) step
+  let x := v ∘ j.succAbove
+  have hflip : ins j (!(v j)) x = flipAt v j := by
+    rw [← cross]
+    unfold x
+    rw [write]
+  refine ⟨facet O j (!(v j)), x, ?_, project O j (!(v j)) _ cut k x (by rw [hflip]) ?_⟩
+  · rw [expSteps_bellman _ (by omega : (outIdx O v).card ≠ 0), hj,
+      Finset.sum_singleton, Finset.card_singleton, Nat.cast_one, div_one]
+    rw [← tail O j (!(v j)) _ cut x (by rw [hflip]),hflip]
+  rw [hflip]
+  exact run.2 _ (by simp [hj])
+
+theorem shorten {n k : ℕ} (O : AUSO n) (v : Cube n) (run : Forced O k v) :
+    k ≤ n ∧ ∃ (P : AUSO (n-k)) (x : Cube (n-k)), expSteps O v = (k:ℝ) + expSteps P x := by
+  induction k generalizing n with
+  | zero => exact ⟨Nat.zero_le _, O, v, by simp⟩
+  | succ k ih =>
+    cases n with
+    | zero =>
+      rw [Forced] at run
+      have h := (Finset.card_le_univ (outIdx O v)).trans_eq (Fintype.card_fin 0)
+      omega
+    | succ n =>
+      obtain ⟨P,x,e,more⟩ := dropOne O v run
+      obtain ⟨le,Q,y,m⟩ := ih P x more
+      rw [Nat.succ_sub_succ_eq_sub]
+      refine ⟨by omega,Q,y,?_⟩
+      rw [e,m,Nat.cast_succ]
+      ring
+
+end
+end FacetWalk
+
+namespace FacetWalk
+open Finset Bio.RandomEdgeAUSO SuffixAUSO OrderFilter
+noncomputable section
+
+/-- The lower facet points towards a prescribed vertex. -/
+def toward {n : ℕ} (x : Cube n) : AUSO n where
+  orient v j := decide (v j ≠ x j)
+  consistent v j := by simp [flipAt]
+  rank v := (univ.filter fun j => v j = x j).card
+  rank_lt v := by
+    have h := (card_le_univ (univ.filter fun j => v j = x j)).trans_eq (Fintype.card_fin n)
+    exact h.trans_lt (Nat.lt_two_pow_self)
+  rank_mono v j hj := by
+    have ne := of_decide_eq_true hj
+    apply card_lt_card
+    constructor
+    · intro k hk
+      have eq := (mem_filter.mp hk).2
+      have kj : k ≠ j := by rintro rfl; exact ne eq
+      exact mem_filter.mpr ⟨mem_univ _,by rw [flipAt_ne_coord _ kj,eq]⟩
+    intro sub
+    apply ne
+    apply (mem_filter.mp (sub (show j ∈ univ.filter (fun k => flipAt v j k = x k) from ?_))).2
+    rw [mem_filter,flipAt_self]
+    exact ⟨mem_univ _,by cases a : v j <;> cases b : x j <;> simp_all⟩
+  face_unique_sink p := by
+    refine ⟨fun j => (p j).getD (x j),⟨?_,?_⟩,?_⟩
+    · intro j b hb
+      simp [hb]
+    · intro j hj
+      simp [hj]
+    intro v hv
+    funext j
+    cases e : p j with
+    | some b => exact hv.1 j b e
+    | none =>
+      have h := hv.2 j e
+      simpa using h
+
+def lower {n : ℕ} (i : Fin (n+1)) (v : Cube (n+1)) : Cube n := v ∘ i.succAbove
+
+@[simp] theorem lower_ins {n : ℕ} (i : Fin (n+1)) (b : Bool) (v : Cube n) :
+    lower i (ins i b v) = v := by funext j; exact other i b v j
+
+theorem lower_move {n : ℕ} (i : Fin (n+1)) (v : Cube (n+1)) (j : Fin n) :
+    lower i (flipAt v (i.succAbove j)) = flipAt (lower i v) j := by
+  exact by
+    have h : ins i (v i) (lower i v) = v := write i v
+    have h' := move i (v i) (lower i v) j
+    rw [h] at h'
+    rw [← h',lower_ins]
+
+def glueDir {n : ℕ} (A : Bool → AUSO n) (i : Fin (n+1)) (v : Cube (n+1)) :=
+  ins i (!(v i)) ((A (v i)).orient (lower i v))
+
+@[simp] theorem glue_same {n : ℕ} (A : Bool → AUSO n) (i : Fin (n+1)) (v : Cube (n+1)) :
+    glueDir A i v i = !(v i) := same _ _ _
+
+@[simp] theorem glue_other {n : ℕ} (A : Bool → AUSO n) (i : Fin (n+1)) (v : Cube (n+1))
+    (j : Fin n) : glueDir A i v (i.succAbove j) = (A (v i)).orient (lower i v) j := by
+  simp [glueDir]
+
+/-- Join two arbitrary orientations, directing every cross-edge upward. -/
+def glue {n : ℕ} (A : Bool → AUSO n) (i : Fin (n+1)) : AUSO (n+1) where
+  orient := glueDir A i
+  consistent v j := by
+    rcases i.eq_self_or_eq_succAbove j with rfl|⟨k,rfl⟩
+    · rw [glue_same,glue_same,flipAt_self]
+    rw [glue_other,glue_other,lower_move,flipAt_ne_coord _ (Fin.succAbove_ne _ _).symm,
+      AUSO.consistent]
+  rank v := (if v i then 2^n else 0) + (A (v i)).rank (lower i v)
+  rank_lt v := by
+    have m := (A (v i)).rank_lt (lower i v)
+    rw [pow_succ]
+    split <;> omega
+  rank_mono v j hj := by
+    rcases i.eq_self_or_eq_succAbove j with rfl|⟨k,rfl⟩
+    · rw [glue_same] at hj
+      have m := (A (v j)).rank_lt (lower j v)
+      rw [flipAt_self]
+      cases e : v j <;> simp [e] at hj m ⊢; omega
+    rw [glue_other] at hj
+    rw [lower_move,flipAt_ne_coord _ (Fin.succAbove_ne _ _).symm]
+    exact Nat.add_lt_add_left ((A (v i)).rank_mono _ k hj) _
+  face_unique_sink p := by
+    let b := (p i).getD true
+    obtain ⟨x,hx,unique⟩ := (A b).face_unique_sink (p ∘ i.succAbove)
+    refine ⟨ins i b x,⟨?_,?_⟩,?_⟩
+    · intro j a he
+      rcases i.eq_self_or_eq_succAbove j with rfl|⟨k,rfl⟩
+      · simp [b,he]
+      rw [other]
+      exact hx.1 k a he
+    · intro j he
+      rcases i.eq_self_or_eq_succAbove j with rfl|⟨k,rfl⟩
+      · simp [b,he]
+      rw [glue_other,same,lower_ins]
+      exact hx.2 k he
+    intro w hw
+    have side : w i = b := by
+      unfold b
+      cases e : p i with
+      | some a => exact hw.1 i a e
+      | none =>
+        have h := hw.2 i e
+        rw [glue_same] at h
+        simpa using h
+    have back : lower i w = x := by
+      apply unique
+      constructor
+      · exact fun j a he => hw.1 _ a he
+      intro j he
+      have h := hw.2 _ he
+      rw [glue_other,side] at h
+      exact h
+    rw [← back,← side]
+    exact (write i w).symm
+
+
+theorem topEdges {n : ℕ} (A : Bool → AUSO n) (i : Fin (n+1)) (x : Cube n) :
+    outIdx (glue A i) (ins i true x) = (outIdx (A true) x).image i.succAbove := by
+  have no : i ∉ outIdx (glue A i) (ins i true x) := by
+    rw [mem_outIdx_iff]
+    change glueDir A i _ i ≠ true
+    simp
+  rw [mask _ _ _ _ no]
+  congr 1
+  ext j
+  rw [mem_outIdx_iff,mem_outIdx_iff]
+  change glueDir A i (ins i true x) (i.succAbove j) = true ↔ _
+  simp
+
+theorem topForced {n k : ℕ} (A : Bool → AUSO n) (i : Fin (n+1)) (x : Cube n)
+    (h : Forced (A true) k x) : Forced (glue A i) k (ins i true x) := by
+  induction k generalizing x with
+  | zero => trivial
+  | succ k ih =>
+    rw [Forced] at h ⊢
+    rw [topEdges, card_image_of_injective _ (show Function.Injective i.succAbove from Fin.succAbove_right_injective)]
+    refine ⟨h.1,?_⟩
+    intro j hj
+    obtain ⟨l,hl,rfl⟩ := mem_image.mp hj
+    rw [← move]
+    exact ih _ (h.2 l hl)
+
+theorem topSteps {n : ℕ} (A : Bool → AUSO n) (i : Fin (n+1)) (x : Cube n) :
+    expSteps (glue A i) (ins i true x) = expSteps (A true) x := by
+  suffices ∀ k : ℕ, ∀ z : Cube n, 2^n ≤ (A true).rank z + k →
+      expSteps (glue A i) (ins i true z) = expSteps (A true) z from
+    this (2^n) x (by omega)
+  intro k
+  induction k with
+  | zero =>
+    intro z e
+    have := (A true).rank_lt z
+    omega
+  | succ k ih =>
+    intro z e
+    have ho := topEdges A i z
+    have hc := congrArg Finset.card ho
+    rw [card_image_of_injective _ (show Function.Injective i.succAbove from Fin.succAbove_right_injective)] at hc
+    by_cases empty : (outIdx (A true) z).card = 0
+    · rw [expSteps_eq_zero_of_card_zero _ (hc.trans empty), expSteps_eq_zero_of_card_zero _ empty]
+    rw [expSteps_bellman _ (hc.trans_ne empty), expSteps_bellman _ empty, hc, ho,
+      Finset.sum_image (show Function.Injective i.succAbove from Fin.succAbove_right_injective).injOn]
+    congr 2
+    apply Finset.sum_congr rfl
+    intro j hj
+    have a := (A true).rank_mono _ j ((mem_outIdx_iff _ _ _).mp hj)
+    rw [← move]
+    exact ih _ (by omega)
+
+theorem prepend {n k : ℕ} (P : AUSO n) (x : Cube n) (h : Forced P k x) :
+    ∃ (O : AUSO (n+1)) (v : Cube (n+1)), Forced O (k+1) v ∧ expSteps O v = 1 + expSteps P x := by
+  let A : Bool → AUSO n := fun b => if b then P else toward x
+  let i : Fin (n+1) := 0
+  have only : outIdx (glue A i) (ins i false x) = {i} := by
+    ext j
+    rw [mem_outIdx_iff,mem_singleton]
+    change glueDir A i (ins i false x) j = true ↔ _
+    rcases i.eq_self_or_eq_succAbove j with rfl|⟨l,rfl⟩
+    · simp
+    rw [glue_other,same,lower_ins]
+    simp [A,toward,Fin.succAbove_ne]
+  refine ⟨glue A i,ins i false x,?_,?_⟩
+  · rw [Forced,only,card_singleton]
+    refine ⟨rfl,?_⟩
+    intro j hj
+    rw [mem_singleton] at hj
+    rw [hj,cross]
+    exact topForced A i x h
+  rw [expSteps_bellman _ (by rw [only,card_singleton]; decide),only,sum_singleton,
+    card_singleton,Nat.cast_one,div_one,cross,show (!false) = true from rfl,topSteps]
+  rfl
+
+/-- Exactly the attainable expectations in dimension n, translated by k. -/
+theorem attainable (n k : ℕ) (t : ℝ) :
+    (∃ (O : AUSO (n+k)) (v : Cube (n+k)), Forced O k v ∧ expSteps O v = t) ↔
+    ∃ (P : AUSO n) (x : Cube n), (k:ℝ) + expSteps P x = t := by
+  constructor
+  · rintro ⟨O,v,h,rfl⟩
+    have a := (shorten O v h).2
+    rw [Nat.add_sub_cancel] at a
+    obtain ⟨P,x,e⟩ := a
+    exact ⟨P,x,e.symm⟩
+  rintro ⟨P,x,rfl⟩
+  induction k with
+  | zero => exact ⟨P,x,by trivial,by simp⟩
+  | succ k ih =>
+    obtain ⟨O,v,h,e⟩ := ih
+    obtain ⟨Q,y,q,m⟩ := prepend O v h
+    refine ⟨Q,y,q,?_⟩
+    rw [m,e,Nat.cast_succ]
+    ring
+
+end
+end FacetWalk
+
+namespace FacetWalk
+open Real Finset Bio.RandomEdgeAUSO SuffixAUSO
+noncomputable section
+
+def capTail (m : ℕ) : ℝ := log 2 * exp 2 / 5 * ((m:ℝ)+199/200) * (5/4:ℝ)^m
+
+theorem scaled {n k : ℕ} (O : AUSO n) (v : Cube n) (h : Forced O k v) :
+    expSteps O v ≤ (k:ℝ) + min ((162677/100000:ℝ)^(n-k)) (capTail (n-k)) := by
+  obtain ⟨_,P,x,e⟩ := shorten O v h
+  rw [e]
+  exact add_le_add le_rfl (le_min (EarlyFlow.uniform _ _) (TiltNumbers.all_dimensions _ _))
+
+/-- A rational majorant, with the large dimensions handled by the entropy estimate. -/
+def major (m : ℕ) : ℝ :=
+  if m ≤ 1 then ((2 ^ m - 1 : ℕ) : ℝ) else
+  if m ≤ 7 then (162677/100000)^m else
+  if m = 8 then (162455/100000)^8 else
+  if m = 9 then 7281/100 else 10244/10000 * ((m:ℝ)+199/200) * (5/4)^m
+
+theorem major_le {m : ℕ} (O : AUSO m) (x : Cube m) : expSteps O x ≤ major m := by
+  unfold major
+  split
+  · exact expSteps_le_pow_sub_one O x
+  split
+  · exact EarlyFlow.uniform O x
+  split
+  next e => subst m; exact FacetEight.dimension_eight O x
+  split
+  next e => subst m; exact NinthFacet.dimension_nine O x
+  have h2 : log 2 ≤ 0.693147181 := by linarith only [log_two_lt_d9]
+  have he : exp 2 ≤ 7.3890562 := by
+    rw [show (2:ℝ)=1+1 by norm_num,exp_add]
+    linarith only [pow_le_pow_left₀ (exp_pos _).le exp_one_lt_d9.le 2,
+      show exp 1 * exp 1 = exp 1 ^ 2 from (sq _).symm]
+  refine (TiltNumbers.all_dimensions O x).trans ?_
+  refine mul_le_mul_of_nonneg_right (mul_le_mul_of_nonneg_right ?_ (by positivity)) (by positivity)
+  exact (div_le_div_of_nonneg_right (mul_le_mul h2 he (exp_pos _).le (by norm_num))
+    (by norm_num : (0:ℝ) ≤ 5)).trans (by norm_num)
+
+theorem major_pos (m : ℕ) : 0 ≤ major m := by
+  unfold major
+  split_ifs <;> positivity
+
+theorem major_growth (m : ℕ) (hm : 14 ≤ m) : major (m+1) ≤ major m * (67/50) := by
+  have h : (14:ℝ) ≤ m := by exact_mod_cast hm
+  have a : ((m:ℝ)+1+199/200)*(5/4) ≤ ((m:ℝ)+199/200)*(67/50) := by linarith only [h]
+  unfold major
+  split_ifs <;> try omega
+  rw [pow_succ]
+  push_cast
+  linarith only [mul_le_mul_of_nonneg_left a (show (0:ℝ) ≤ 10244/10000 * (5/4:ℝ)^m by positivity)]
+
+theorem two_numbers (m : ℕ) : 2 + major m ≤ (148034/100000:ℝ)^(m+2) := by
+  by_cases small : m ≤ 14
+  · interval_cases m <;> norm_num [major]
+  have h : 14 ≤ m := by omega
+  clear small
+  induction m,h using Nat.le_induction with
+  | base => norm_num [major]
+  | succ m hm ih =>
+    rw [show m+1+2=m+2+1 by omega,pow_succ]
+    refine le_trans ?_ (mul_le_mul_of_nonneg_right ih (by norm_num))
+    linarith only [major_growth m hm,major_pos m]
+
+theorem two {n : ℕ} (O : AUSO n) (v : Cube n) (h : Forced O 2 v) :
+    expSteps O v ≤ (148034/100000:ℝ)^n := by
+  obtain ⟨le,P,x,e⟩ := shorten O v h
+  have a := (add_le_add (le_refl (2:ℝ)) (major_le P x)).trans (two_numbers _)
+  rw [Nat.sub_add_cancel le] at a
+  rw [e]
+  simpa using a
+
+set_option maxHeartbeats 15000000 in
+theorem sharp_numbers (k m : ℕ) (lo : 3 ≤ k) (hi : k ≤ 6) :
+    ((k:ℝ) + major m)^k ≤ (k:ℝ)^(m+k) := by
+  by_cases small : m ≤ 14
+  · interval_cases k <;> interval_cases m <;> norm_num [major]
+  have h : 14 ≤ m := by omega
+  clear small
+  induction m,h using Nat.le_induction with
+  | base => interval_cases k <;> norm_num [major]
+  | succ m hm ih =>
+    have power : (67/50:ℝ)^k ≤ (k:ℝ) := by interval_cases k <;> norm_num
+    have step : (k:ℝ) + major (m+1) ≤ ((k:ℝ) + major m)*(67/50) := by
+      linarith only [major_growth m hm,Nat.cast_nonneg (α := ℝ) k]
+    have pos := major_pos (m+1)
+    refine (pow_le_pow_left₀ (by positivity) step k).trans ?_
+    rw [mul_pow,show m+1+k=m+k+1 by omega,pow_succ]
+    exact mul_le_mul ih power (by positivity) (by positivity)
+
+/-- No leading constant is needed. The base k^(1/k) is attained at n=k. -/
+theorem sharp {n k : ℕ} (O : AUSO n) (v : Cube n) (h : Forced O k v)
+    (lo : 3 ≤ k) (hi : k ≤ 6) : (expSteps O v)^k ≤ (k:ℝ)^n := by
+  obtain ⟨le,P,x,e⟩ := shorten O v h
+  have a := sharp_numbers k (n-k) lo hi
+  rw [Nat.sub_add_cancel le] at a
+  rw [e]
+  exact (pow_le_pow_left₀ (add_nonneg (Nat.cast_nonneg _) (expSteps_nonneg _ _))
+    (add_le_add le_rfl (major_le P x)) k).trans a
+
+theorem equality (k : ℕ) : ∃ (O : AUSO k) (v : Cube k), Forced O k v ∧ expSteps O v = (k:ℝ) := by
+  let x : Cube 0 := fun _ => false
+  have h : (outIdx (toward x) x).card = 0 := by
+    have near := (card_le_univ (outIdx (toward x) x)).trans_eq (Fintype.card_fin 0)
+    omega
+  have a := (attainable 0 k (k:ℝ)).2 ⟨toward x,x,by rw [expSteps_eq_zero_of_card_zero _ h,add_zero]⟩
+  rw [Nat.zero_add k] at a
+  exact a
+
+end
+end FacetWalk
+
+#print axioms FacetWalk.attainable
+#print axioms FacetWalk.scaled
+#print axioms FacetWalk.two
+#print axioms FacetWalk.sharp
+#print axioms FacetWalk.equality
+```
+
+### PrefixAudit30.py
+
+```python
+"""Exact cross-check of the forced-start claims. No third-party packages."""
+from collections import Counter
+from fractions import Fraction as Q
+from itertools import product
+
+def enumerate_cube(n):
+    vertices = range(1 << n)
+    # Each bit selects one of two possible orientations of a single edge.
+    edges = [(v, v ^ (1 << i)) for v in vertices for i in range(n) if not v & (1 << i)]
+    faces = [[(v, [v ^ (1 << i) for i in range(n) if pattern[i] == 2])
+              for v in vertices if all(b == 2 or (v >> i) & 1 == b for i,b in enumerate(pattern))]
+             for pattern in product(range(3), repeat=n) if pattern.count(2) >= 2]
+    runs = [Counter() for _ in range(n+1)]
+    count = 0
+    for code in range(1 << len(edges)):
+        succ = [set() for v in vertices]
+        for j,(u,v) in enumerate(edges):
+            if (code >> j) & 1:
+                u,v = v,u
+            succ[u].add(v)
+        if any(sum(succ[v].isdisjoint(nbrs) for v,nbrs in face) != 1 for face in faces):
+            continue
+        steps,forced = {},{}
+        while True:
+            live = [v for v in vertices if v not in steps and succ[v].issubset(steps)]
+            if not live: break
+            for v in live:
+                d = len(succ[v])
+                steps[v] = 1 + sum(steps[w] for w in succ[v])/d if d else Q(0)
+                forced[v] = 1 + forced[next(iter(succ[v]))] if d==1 else 0
+        if len(steps) != len(vertices): continue
+        count += 1
+        for v in vertices:
+            assert forced[v] <= n
+            for k in range(forced[v]+1):
+                runs[k][steps[v]] += 1
+    return count,runs
+
+def price(m):
+    if m < 2: return Q((1 << m) - 1)
+    if m <= 7: return Q(162677,100000)**m
+    if m == 8: return Q(162455,100000)**m
+    if m == 9: return Q(7281,100)
+    return Q(10244,10000)*(m+Q(199,200))*Q(5,4)**m
+
+def main():
+    cubes = [enumerate_cube(n) for n in range(4)]
+    assert [c[0] for c in cubes] == [1,2,12,728]
+    for n,(cnt,rows) in enumerate(cubes):
+        print(f'n={n}, {cnt} AUSOs, {cnt*2**n} starts')
+        for k,attain in enumerate(rows):
+            assert set(attain) == {v+k for v in cubes[n-k][1][0]}
+            print(f'  k={k}: {sum(attain.values())} starts, {len(attain)} values, maximum {max(attain)}')
+    # The ratio for successive tail prices decreases with m, starting from m=14.
+    ratio=Q(67,50)
+    assert price(15) <= ratio*price(14)
+    assert Q(693147181,10**9)*Q(73890562,10**7)/5 <= Q(10244,10000)
+    for k in range(2,7):
+        base_power=Q(148034,100000)**k if k==2 else Q(k)
+        assert ratio**k <= base_power
+        equal=[]
+        for m in range(15):
+            a=(k+price(m))**k
+            b=base_power**(m+k)
+            assert a <= b
+            if a==b: equal.append(m)
+        print(f'k={k}: all 15 rational comparisons passed, equality at residual dimensions {equal}')
+        assert equal == ([] if k==2 else [0])
+if __name__=='__main__': main()
 ```
