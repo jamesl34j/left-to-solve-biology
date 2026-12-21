@@ -1,0 +1,26 @@
+'Bio.hexagonal_grid_firefighter_one_per_turn.perimeter' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Bio.hexagonal_grid_firefighter_one_per_turn.calendar_iff' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Bio.hexagonal_grid_firefighter_one_per_turn.growth' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Bio.hexagonal_grid_firefighter_one_per_turn.arrival_exits' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Bio.hexagonal_grid_firefighter_one_per_turn.exit_width' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Bio.hexagonal_grid_firefighter_one_per_turn.thin_time' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Bio.hexagonal_grid_firefighter_one_per_turn.area_gap' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Bio.hexagonal_grid_firefighter_one_per_turn.finite_iff' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Bio.hexagonal_grid_firefighter_one_per_turn.close_prefix' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Bio.hexagonal_grid_firefighter_one_per_turn.boundary_criterion' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'Bio.hexagonal_grid_firefighter_one_per_turn.finite_time' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Bio.hexagonal_grid_firefighter_one_per_turn.detour' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Bio.hexagonal_grid_firefighter_one_per_turn.gaps_needed' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Bio.hexagonal_grid_firefighter_one_per_turn.forced_budget' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Bio.hexagonal_grid_firefighter_one_per_turn.late' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Bio.hexagonal_grid_firefighter_one_per_turn.horizon' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Bio.hexagonal_grid_firefighter_one_per_turn.horizon425' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Bio.hexagonal_grid_firefighter_one_per_turn.batch_budget' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Bio.hexagonal_grid_firefighter_one_per_turn.batch_normal_form' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'Bio.hexagonal_grid_firefighter_one_per_turn.four_turns' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Bio.hexagonal_grid_firefighter_one_per_turn.shared' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Bio.hexagonal_grid_firefighter_one_per_turn.simultaneous' depends on axioms: [propext, Classical.choice, Quot.sound]

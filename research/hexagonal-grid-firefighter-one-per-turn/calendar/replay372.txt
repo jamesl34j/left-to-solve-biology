@@ -1,0 +1,94 @@
+calls 1000000 at depth 29, max=34
+calls 2000000 at depth 20, max=34
+calls 3000000 at depth 27, max=36
+calls 4000000 at depth 19, max=36
+calls 5000000 at depth 21, max=36
+calls 6000000 at depth 26, max=36
+calls 7000000 at depth 24, max=36
+calls 8000000 at depth 20, max=36
+calls 9000000 at depth 22, max=37
+calls 10000000 at depth 14, max=37
+calls 11000000 at depth 22, max=37
+calls 12000000 at depth 21, max=37
+calls 13000000 at depth 22, max=37
+calls 14000000 at depth 13, max=37
+calls 15000000 at depth 16, max=37
+calls 16000000 at depth 21, max=37
+calls 17000000 at depth 25, max=37
+calls 18000000 at depth 24, max=37
+calls 19000000 at depth 29, max=37
+calls 20000000 at depth 29, max=38
+calls 21000000 at depth 27, max=38
+calls 22000000 at depth 25, max=38
+calls 23000000 at depth 27, max=38
+calls 24000000 at depth 24, max=38
+calls 25000000 at depth 27, max=38
+calls 26000000 at depth 26, max=38
+calls 27000000 at depth 24, max=38
+calls 28000000 at depth 25, max=38
+calls 29000000 at depth 29, max=38
+calls 30000000 at depth 27, max=38
+calls 31000000 at depth 31, max=38
+calls 32000000 at depth 25, max=38
+calls 33000000 at depth 33, max=38
+calls 34000000 at depth 27, max=39
+calls 35000000 at depth 28, max=39
+calls 36000000 at depth 19, max=39
+calls 37000000 at depth 31, max=39
+calls 38000000 at depth 24, max=39
+calls 39000000 at depth 23, max=39
+calls 40000000 at depth 20, max=39
+calls 41000000 at depth 26, max=39
+calls 42000000 at depth 25, max=39
+calls 43000000 at depth 22, max=39
+calls 44000000 at depth 24, max=39
+calls 45000000 at depth 29, max=39
+calls 46000000 at depth 22, max=39
+calls 47000000 at depth 27, max=39
+calls 48000000 at depth 22, max=39
+calls 49000000 at depth 23, max=39
+calls 50000000 at depth 31, max=39
+calls 51000000 at depth 33, max=39
+calls 52000000 at depth 28, max=39
+0 1 1 0
+1 4 4 0
+2 13 13 0
+3 49 49 0
+4 130 130 0
+5 391 391 0
+6 1186 1180 0
+7 4105 3721 0
+8 13060 10084 0
+9 36934 24145 0
+10 85834 49263 0
+11 188748 99837 0
+12 374505 184119 0
+13 705684 338187 0
+14 1207887 572418 0
+15 2022273 958161 0
+16 3097713 1504296 0
+17 4755558 2274237 0
+18 6670824 3264396 0
+19 9471063 4507347 0
+20 12322899 5910162 0
+21 16176852 7461126 0
+22 19445448 9086904 0
+23 23988336 10531530 0
+24 26380068 11607450 0
+25 29809590 12347358 0
+26 29982306 12373230 0
+27 31088772 12088716 0
+28 28617036 10432926 0
+29 25473828 8241600 0
+30 19278108 5432682 0
+31 12607890 3019290 0
+32 6890472 1316634 0
+33 2847624 452136 0
+34 1005816 130482 0
+35 264546 25872 0
+36 56946 4632 0
+37 8778 336 0
+38 690 12 0
+39 24 0 0
+eligible cyclic batches discarded 0
+closed budget 372 width 1 extra 0 visits 314881991 improved 0

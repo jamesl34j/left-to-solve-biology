@@ -1,0 +1,4 @@
+'Bio.hexagonal_grid_firefighter_one_per_turn.leaf_gap' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Bio.hexagonal_grid_firefighter_one_per_turn.pair_hole' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Bio.hexagonal_grid_firefighter_one_per_turn.no_triple' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Bio.hexagonal_grid_firefighter_one_per_turn.row_density' depends on axioms: [propext, Classical.choice, Quot.sound]

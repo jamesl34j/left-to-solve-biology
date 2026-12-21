@@ -1,0 +1,88 @@
+calls 1000000 at depth 22, max=34
+calls 2000000 at depth 25, max=34
+calls 3000000 at depth 29, max=36
+calls 4000000 at depth 26, max=36
+calls 5000000 at depth 30, max=36
+calls 6000000 at depth 26, max=36
+calls 7000000 at depth 22, max=36
+calls 8000000 at depth 27, max=36
+calls 9000000 at depth 23, max=37
+calls 10000000 at depth 27, max=37
+calls 11000000 at depth 29, max=37
+calls 12000000 at depth 25, max=37
+calls 13000000 at depth 24, max=37
+calls 14000000 at depth 28, max=37
+calls 15000000 at depth 22, max=37
+calls 16000000 at depth 22, max=37
+calls 17000000 at depth 28, max=37
+calls 18000000 at depth 28, max=37
+calls 19000000 at depth 27, max=38
+calls 20000000 at depth 33, max=38
+calls 21000000 at depth 23, max=38
+calls 22000000 at depth 25, max=38
+calls 23000000 at depth 16, max=38
+calls 24000000 at depth 27, max=38
+calls 25000000 at depth 29, max=38
+calls 26000000 at depth 28, max=38
+calls 27000000 at depth 16, max=38
+calls 28000000 at depth 22, max=38
+calls 29000000 at depth 31, max=38
+calls 30000000 at depth 27, max=38
+calls 31000000 at depth 30, max=38
+calls 32000000 at depth 32, max=39
+calls 33000000 at depth 31, max=39
+calls 34000000 at depth 25, max=39
+calls 35000000 at depth 23, max=39
+calls 36000000 at depth 18, max=39
+calls 37000000 at depth 19, max=39
+calls 38000000 at depth 22, max=39
+calls 39000000 at depth 32, max=39
+calls 40000000 at depth 24, max=39
+calls 41000000 at depth 24, max=39
+calls 42000000 at depth 22, max=39
+calls 43000000 at depth 20, max=39
+calls 44000000 at depth 27, max=39
+calls 45000000 at depth 33, max=39
+calls 46000000 at depth 28, max=39
+calls 47000000 at depth 28, max=39
+0 1 1 0
+1 4 4 0
+2 13 13 0
+3 49 49 0
+4 130 130 0
+5 391 391 0
+6 1186 1180 0
+7 4105 3721 0
+8 13060 10084 0
+9 36934 24133 0
+10 85810 49209 0
+11 188508 99027 0
+12 371703 182457 0
+13 698454 330747 0
+14 1180407 556476 0
+15 1937037 923295 0
+16 2961831 1437324 0
+17 4474542 2133447 0
+18 6228210 3043998 0
+19 8720559 4166703 0
+20 11360337 5373876 0
+21 14593782 6791406 0
+22 17714028 8136300 0
+23 21275688 9489972 0
+24 23798220 10356690 0
+25 26268726 11230656 0
+26 27256860 11198556 0
+27 27776178 11128188 0
+28 26348880 9565344 0
+29 23069058 7530330 0
+30 17752950 4942164 0
+31 11248068 2691864 0
+32 6188034 1162422 0
+33 2446092 374298 0
+34 836556 104958 0
+35 205344 18426 0
+36 39876 2346 0
+37 3906 126 0
+38 366 12 0
+39 24 0 0
+closed budget 370 width 1 extra 0 visits 285085907 improved 0

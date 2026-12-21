@@ -1,0 +1,5 @@
+'Bio.hexagonal_grid_firefighter_one_per_turn.gap_area' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Bio.hexagonal_grid_firefighter_one_per_turn.gap_horizon' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Bio.hexagonal_grid_firefighter_one_per_turn.gap_horizon370' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Bio.hexagonal_grid_firefighter_one_per_turn.gap_horizon372' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Bio.hexagonal_grid_firefighter_one_per_turn.gap_horizon425' depends on axioms: [propext, Classical.choice, Quot.sound]
