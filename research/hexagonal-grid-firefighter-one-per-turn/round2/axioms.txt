@@ -1,0 +1,70 @@
+'Bio.hexagonal_grid_firefighter_one_per_turn.Front.award_sum' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Bio.hexagonal_grid_firefighter_one_per_turn.Front.advance' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Bio.hexagonal_grid_firefighter_one_per_turn.Front.credit_mono' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'Bio.hexagonal_grid_firefighter_one_per_turn.Front.global_bound' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'Bio.hexagonal_grid_firefighter_one_per_turn.Front.missing_charge' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'Bio.hexagonal_grid_firefighter_one_per_turn.Front.final_cost' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'Bio.hexagonal_grid_firefighter_one_per_turn.Front.find_one' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Bio.hexagonal_grid_firefighter_one_per_turn.Front.layer_bound' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'Bio.hexagonal_grid_firefighter_one_per_turn.Front.before_split' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'Bio.hexagonal_grid_firefighter_one_per_turn.Front.split_necessary' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'Bio.hexagonal_grid_firefighter_one_per_turn.Front.no_split_unbounded' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'Bio.hexagonal_grid_firefighter_one_per_turn.Front.axis_upper' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'Bio.hexagonal_grid_firefighter_one_per_turn.Front.force_miss' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'Bio.hexagonal_grid_firefighter_one_per_turn.Front.axis_cost' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Bio.hexagonal_grid_firefighter_one_per_turn.Front.shell_four' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'Bio.hexagonal_grid_firefighter_one_per_turn.Front.second_high' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'Bio.hexagonal_grid_firefighter_one_per_turn.Front.split_late' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'Bio.hexagonal_grid_firefighter_one_per_turn.Front.strong_reserve' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'Bio.hexagonal_grid_firefighter_one_per_turn.Front.split_bound' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'Bio.hexagonal_grid_firefighter_one_per_turn.Front.unconditional22' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'Bio.hexagonal_grid_firefighter_one_per_turn.Front.conditional891' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'Bio.hexagonal_grid_firefighter_one_per_turn.Front.time891' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Bio.hexagonal_grid_firefighter_one_per_turn.Front.time22' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Bio.hexagonal_grid_firefighter_one_per_turn.Front.prefix_cost' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'Bio.hexagonal_grid_firefighter_one_per_turn.Front.conditional795' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'Bio.hexagonal_grid_firefighter_one_per_turn.Front.long_interval' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'Bio.hexagonal_grid_firefighter_one_per_turn.Front.split_run' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Bio.hexagonal_grid_firefighter_one_per_turn.Front.conditional626' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
