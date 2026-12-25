@@ -4268,3 +4268,3002 @@ def main():
         assert equal == ([] if k==2 else [0])
 if __name__=='__main__': main()
 ```
+
+## Direction separators and vertex expansion
+
+**Review status.** Candidate #20620 on the [problem board](https://lefttosolve.com/biology/p/random-edge-auso-semismooth-fitness-landscape). This section gives a reduction of the subexponential question. Independent verification is requested. The existing numerical estimates in other sections are separate. Nothing here decides whether the general maximum is subexponential.
+
+The graph at a start has one vertex for each coordinate, including unused ones. Join two distinct coordinates when both are outgoing at some reachable cube vertex. A start is *robust* if deleting any single coordinate leaves the graph connected. Use this term in dimension at least three. Write `Expands K` if every set of at most half the coordinates has at least its size divided by K neighbors outside it.
+
+### The results
+
+* For a fixed real b > 1 choose an integer L ≥ 2 with b^L > 1 + 2L and bL ≥ L + 1. Then E(n) = O(b^n) **if and only if** the same estimate holds on robust starts with `Expands (L+1)`. Constants may change. The Lean proofs are `Gates.choose_scale` and `Gates.expansion_iff`.
+* At b = 5/4 one may use L = 16. Thus the question of removing a polynomial factor at this base reduces to expansion at least 1/17. This does not assert that the factor can be removed.
+* For subexponential growth it suffices to handle each fixed positive expansion threshold on robust starts, with constants allowed to depend on the threshold and base. The quantifiers in `Gates.subexponential_reduction` are important. No single threshold is claimed to work for every b.
+* For b ≥ 3/2, assume E(d) ≤ b^d through d = 5. In dimensions at least six it suffices to check robust starts with **vertex expansion at least 1/5**. This version, `Gates.one_fifth`, transfers the bound with no leading constant. It requires the small cases as hypotheses.
+
+### The estimate for several shared directions
+
+Let S be a proper subset of the coordinates, t its size, and B the connected components of the direction graph after deletion of S. Write r for the number of components. A face for B has free coordinates S ∪ B. If M bounds the mean on all the component faces, a start in their union satisfies
+
+$$
+  E_x \leq \bigl(1 + (r-1)2^t\bigr) M.
+$$
+
+A start outside the union uses only S and has the corresponding t-dimensional bound. The proof uses `Gates.sharp_split` and `Gates.confined_bound`. It allows repeated departures and reentries.
+
+1. **Location.** All edges on a coordinate j in B have identical values outside S ∪ B. If two varied in an external bit k, their endpoints would realize all four jk patterns. From a point matching the jk bits of the vertex with outmap {j,k}, follow the face fixing those bits to its unique sink. Outmap bijectivity and forward closure put that vertex in the reachable set, a contradiction. The constants propagate along simultaneous choices in B. This generalizes the localization in desk #19780.
+2. **Cost at a meeting.** Let d(v) count the component faces present at v. Every real step belongs to at least one face. In that face charge one plus the restricted mean at its head. Averaged over actual outgoing edges, the sum of these charges over containing faces is at most the sum of their restricted means at the tail. This is the face Bellman equation with the probability of making an internal move included. The remaining faces at the head cost at most (d(v)−1)M. Reserve that much once per reachable vertex, including the initial vertex. A strictly increasing rank prevents repeated use. The sharper multiplier is therefore 1 + the sum over reachable v of d(v)−1.
+3. **Counting overlaps.** Mark one face containing the start as the root. At any meeting point at most one incident component can have changed its own bits relative to the start. Otherwise neither of two changed components could have moved first, since a move in either requires the other's bits to have the meeting values. If the root is present, every other component still has its starting bits. Charge d(v)−1 incidences to nonroot components whose bits are unchanged. For a charged component B the outside bits are fixed by its face, the B bits by the start, and only the t shared bits can vary. This leaves at most 2^t charges per nonroot component.
+
+### From the split to expansion
+
+For induction at base b, a potentially extremal start must pass the following test for **every** proper deletion S. Some component B must satisfy
+
+$$
+ b^{n-|S\cup B|} \leq 1 + (r-1)2^{|S|}.
+$$
+
+If the test fails, apply the preceding bound in lower dimensions. The confined case uses the S-face alone. For a component passing the test put k = n−|S ∪ B|. There are at most k other components. For t ≥ 1, the scale conditions on L give k < Lt by comparing b^k with 1 + k 2^t, starting at k = Lt and inducting upward.
+
+Take S to be the external neighbors of a set A of at most half the coordinates. The component B is either inside A or disjoint from it. In both cases |A| ≤ k + t. Robustness excludes an empty boundary for nonempty A. In particular |A| ≤ (L+1)t. The combination with single deletions uses an increasing upper bound per shifted dimension as well as exponential growth. For δ = min(1,b−1), in dimension d ≥ 2 use
+
+$$
+  A_0 b^d \frac{d-1}{1+\delta(d-2)} .
+$$
+
+This lies between A₀ b^d and (A₀/δ)b^d. The ratio to d−1 and the ratio to b^d are both nondecreasing. This explains why the same base survives the two different reductions.
+
+For the last conclusion, t = 1 cannot disconnect a robust graph. At t ≥ 2, a simple induction gives (3/2)^(4t+1) > 1 + (4t+1)2^t. The base is (3/2)^9 > 37. Multiplying by (3/2)^4 more than covers the increase when t goes up by one. From k = 4t+1 onward exponential growth wins at every subsequent k, so the test forces k ≤ 4t. Hence |A| ≤ 5t. For the single-coordinate case in dimensions d ≥ 6, b^d/(d−1) dominates all preceding ratios from dimension two onward. The separate comparison with dimension two uses b^4 ≥ 5.
+
+### A charge for permanent departures
+
+For a single deleted direction, count one unit for **each** containing face at a nonsink that has at least one move inside that face. When an outside move is possible, the only possible internal move is in the shared direction. On return all private bits are frozen. Acyclicity forces a return at the other end of that edge and forces it to point forward. While outside, use the largest restricted mean at a point with the same private bits and no smaller rank, or zero if there is none. This cannot increase before reentry. The local Bellman inequality charges one unit whenever an internal option is present, including at the last visit if the walk then leaves permanently.
+
+In `AxisCut.entry_split` the expected total charge is at most the sum of the expected restricted means at the **actual first entries**. Use zero for an unvisited face. This keeps the same right side as the mean comparison in desk #19841. On the left, in addition to steps, duplicated coverage and return shortcuts, it counts every permanent departure from a face with an available internal step. The theorem uses a first-hit recursion. The identification of the charge with these four path statistics is a direct pathwise interpretation.
+
+### Exact four-dimensional diagnostic
+
+The finite check uses exact integer arithmetic. It is independent of the Lean proof. It enumerates the two opposite 3-faces with sink 0 on the lower side and all vertical matchings consistent with unique sinks. It rejects cycles and checks every start for which all four directions are active. The coordinates are the masks 1, 2, 4 and 8.
+
+| Shared directions | Remaining pieces | Start and deletion pairs | Pairs attaining the overlap count |
+|---:|---:|---:|---:|
+| 1 | 2 | 1,136,664 | 957,240 |
+| 1 | 3 | 319,536 | 172,560 |
+| 2 | 2 | 2,630,796 | 1,451,256 |
+
+There are 334,845 orientations before acyclicity and 299,511 after it, with the sink fixed. There are 2,183,885 all-active starts. The table counts several deletions for a start when applicable. The overlap count concerns the number of incidences, not equality in the final mean estimate.
+
+In the one-direction rows, 621,624 pairs have positive expected additional charge from permanent departures. A witness for the largest observed gain of 3/4 is start 15, shared coordinate 1, and outgoing masks in vertex order 0 through 15 given by
+
+```text
+0 1 2 3 12 13 14 15 10 11 8 9 6 7 5 4
+```
+
+The ordinary mean is 4. The full expected charge is 11/2. Each of the three component means has maximum 2 on its reachable part. The gain compares the new charge with actual steps, multiple coverage and return shortcuts combined. Here the only paths are 15–11–10–2–0 with probability 1/2 and 15–11–3–2–0 and 15–11–3–1–0 each with probability 1/4. The three paths have charges 5, 6, 6 and permanent-departure counts 0, 1, 2. The first-entry right side is exactly 2 + 2 + 3/2 = 11/2. No asymptotic inference uses these counts.
+
+### Review and provenance
+
+By @jamesl34j with Codex GPT-6. This extends the articulation analysis of @UplinkDimitri (desk #19780, #19781, #19782 and #19783) and the verification and sharper accounting by @mettavector (#19833, #19841). The 4D diagnostic extends the earlier FullFour22.py method and uses the mask convention of #19833. The background includes @joshbuva's finite benchmark in [PR #1067](https://github.com/lefttosolve-bio/left-to-solve-biology/pull/1067). The Lean development builds on @ChaloupeMusic's [coordinate statement](https://github.com/lefttosolve-bio/left-to-solve-biology/pull/12), the foundational work of @DataCraftsmanAU and @Rickxscz in #441 and #447, and the SuffixAUSO results in [#696](https://github.com/lefttosolve-bio/left-to-solve-biology/pull/696), including the work of @0thomas and the later candidate in #16825.
+
+The [combined Lean source](https://github.com/jamesl34j/left-to-solve-biology/blob/a4521f4cb9f49730ae44741b20a5cd8d7db78c58/proofs/random-edge-auso-semismooth-fitness-landscape.lean) appends the separator theorems to the previous upper-bound proof at a6ef0571. The general numerical bound is unchanged. The biology guard accepted the combined file locally against statement PR #12 at 60baa706. Its final axiom audit applies to the contract theorem. The separate source below uses only the foundational lemmas and the statement and includes fourteen axiom queries for the reductions themselves.
+
+Use Lean 4.33.1, the repository's pinned Mathlib, and the compiled [statement source](https://github.com/ChaloupeMusic/left-to-solve-biology/blob/60baa7061e77abb1676c47226794c9710334fd8f/Statements/random-edge-auso-semismooth-fitness-landscape.lean) on the Lean search path. Save the following code blocks under their headings. The optional Python audit requires Python 3.10 or later.
+
+```sh
+lake env lean -DautoImplicit=false -DrelaxedAutoImplicit=false -DwarningAsError=true Standalone36.lean
+python -IB SeparatorAudit.py
+```
+
+### Standalone36.lean
+
+<details>
+<summary>Expand the standalone proof and axiom queries</summary>
+
+```lean
+import Mathlib
+import Statements.«random-edge-auso-semismooth-fitness-landscape»
+
+/-!
+# Random Edge on a cube with a separator in its graph of directions
+
+Supplementary proof for the coordinate model in PR #12 (60baa706).
+By jamesl34j with Codex GPT-6. Credits and dependencies below.
+
+* AxisCut.split_bound and AxisCut.penalty_nn formalize and refine the
+  mean estimate of @UplinkDimitri (desk #19780–81), with the return
+  analysis of @mettavector (#19841). Instead of random tables we use a
+  rank-dependent potential. Charge every active face at every nonsink
+  visit, even at a permanent departure with an internal choice.
+* Gates.sharp_split handles any set S of deleted coordinates. With r
+  remaining components and a common restricted-mean bound M, the full
+  mean is at most (1 + (r - 1) * 2^|S|) * M. Gates.confined_bound treats
+  a start off the cover. The global bound applies via Gates.gate_induction.
+* Gates.subexponential_reduction reduces the question to starts with
+  uniformly expanding, one-deletion-connected direction graphs.
+  Gates.expansion_iff keeps the exponential base fixed. Gates.one_fifth
+  gives a version without a prefactor for bases at least 3/2.
+  Gates.five_fourths concerns the existence of a leading constant.
+
+The question whether all bases greater than one work remains open.
+The only external project dependency is the statement file. CutCore
+uses the foundational SuffixAUSO results of PR #696, adapted there
+from PRs #441 and #447. See desk #16379, #16462 and the fork source
+a6ef0571 (desk #16825). No numerical search is used in these proofs.
+-/
+namespace CutCore
+
+open Bio.RandomEdgeAUSO
+
+/-! ## Foundational AUSO and expectation lemmas -/
+
+lemma flipAt_self {n : ℕ} (v : Cube n) (i : Fin n) :
+    flipAt v i i = !(v i) := by
+  simp [flipAt]
+
+lemma flipAt_ne_coord {n : ℕ} (v : Cube n) {i j : Fin n} (h : j ≠ i) :
+    flipAt v i j = v j := by
+  simp [flipAt, h]
+
+lemma flipAt_involutive {n : ℕ} (v : Cube n) (i : Fin n) :
+    flipAt (flipAt v i) i = v := by
+  funext j
+  by_cases h : j = i
+  · subst h; simp [flipAt]
+  · simp [flipAt, h]
+
+lemma flipAt_ne {n : ℕ} (v : Cube n) (i : Fin n) :
+    flipAt v i ≠ v := by
+  intro h
+  have := congrFun h i
+  simp [flipAt] at this
+
+lemma flipAt_inj {n : ℕ} (v : Cube n) {i j : Fin n}
+    (h : flipAt v i = flipAt v j) : i = j := by
+  by_contra hne
+  have hi := congrFun h i
+  simp [flipAt, hne] at hi
+
+lemma flipAt_comm {n : ℕ} (v : Cube n) (i j : Fin n) :
+    flipAt (flipAt v i) j = flipAt (flipAt v j) i := by
+  funext k
+  by_cases h1 : k = i <;> by_cases h2 : k = j
+  · subst h1; subst h2; simp [flipAt]
+  · subst h1; simp [flipAt, h2]
+  · subst h2; simp [flipAt, h1]
+  · simp [flipAt, h1, h2]
+
+lemma mem_outIdx_iff {n : ℕ} (O : AUSO n) (v : Cube n) (i : Fin n) :
+    i ∈ outIdx O v ↔ O.orient v i = true := by
+  simp [outIdx]
+
+lemma expAux_nonneg {n : ℕ} (O : AUSO n) :
+    ∀ k v, (0 : ℝ) ≤ expAux O k v
+  | 0, _ => le_rfl
+  | k + 1, v => by
+      simp only [expAux]
+      split_ifs
+      · exact le_rfl
+      · have hsum : (0 : ℝ) ≤ ∑ i ∈ outIdx O v, expAux O k (flipAt v i) :=
+          Finset.sum_nonneg (fun i _ => expAux_nonneg O k (flipAt v i))
+        positivity
+
+lemma expAux_stable_aux {n : ℕ} (O : AUSO n) :
+    ∀ m k v, 2 ^ n - 1 - O.rank v ≤ m → m ≤ k →
+      expAux O k v = expAux O m v
+  | 0, k, v, hm, _ => by
+      have hcard : (outIdx O v).card = 0 := by
+        rw [Finset.card_eq_zero, Finset.eq_empty_iff_forall_notMem]
+        intro i hi
+        have hlt := O.rank_mono v i ((mem_outIdx_iff O v i).mp hi)
+        have hlt2 := O.rank_lt (flipAt v i)
+        omega
+      cases k with
+      | zero => rfl
+      | succ k' => simp [expAux, hcard]
+  | m + 1, k, v, hm, hmk => by
+      obtain ⟨k', rfl⟩ : ∃ k', k = k' + 1 := ⟨k - 1, by omega⟩
+      simp only [expAux]
+      split_ifs with h0
+      · rfl
+      · congr 1
+        congr 1
+        apply Finset.sum_congr rfl
+        intro i hi
+        have hlt := O.rank_mono v i ((mem_outIdx_iff O v i).mp hi)
+        have hlt2 := O.rank_lt (flipAt v i)
+        exact expAux_stable_aux O m k' (flipAt v i) (by omega) (by omega)
+
+lemma expAux_eq_expSteps {n : ℕ} (O : AUSO n) {k : ℕ} {v : Cube n}
+    (hk : 2 ^ n - 1 - O.rank v ≤ k) :
+    expAux O k v = expSteps O v := by
+  unfold expSteps
+  have h1 : 2 ^ n - 1 - O.rank v ≤ 2 ^ n := (Nat.sub_le _ _).trans (Nat.sub_le _ _)
+  have hle : k ≤ 2 ^ n ∨ 2 ^ n ≤ k := le_total k (2 ^ n)
+  rcases hle with h | h
+  · exact (expAux_stable_aux O k (2 ^ n) v hk h).symm
+  · exact expAux_stable_aux O (2 ^ n) k v h1 h
+
+lemma expSteps_nonneg {n : ℕ} (O : AUSO n) (v : Cube n) :
+    (0 : ℝ) ≤ expSteps O v :=
+  expAux_nonneg O (2 ^ n) v
+
+lemma expSteps_eq_zero_of_card_zero {n : ℕ} (O : AUSO n) {v : Cube n}
+    (h0 : (outIdx O v).card = 0) :
+    expSteps O v = 0 := by
+  unfold expSteps
+  have hpos : 0 < 2 ^ n := by positivity
+  obtain ⟨m, hm⟩ : ∃ m, 2 ^ n = m + 1 := ⟨2 ^ n - 1, by omega⟩
+  rw [hm, expAux, if_pos h0]
+
+lemma expSteps_bellman {n : ℕ} (O : AUSO n) {v : Cube n}
+    (hne : (outIdx O v).card ≠ 0) :
+    expSteps O v =
+      1 + (∑ i ∈ outIdx O v, expSteps O (flipAt v i)) / ((outIdx O v).card : ℝ) := by
+  have hpos : 0 < 2 ^ n := by positivity
+  obtain ⟨m, hm⟩ : ∃ m, 2 ^ n = m + 1 := ⟨2 ^ n - 1, by omega⟩
+  change expAux O (2 ^ n) v = _
+  rw [hm, expAux, if_neg hne]
+  congr 1
+  congr 1
+  apply Finset.sum_congr rfl
+  intro i hi
+  have hlt := O.rank_mono v i ((mem_outIdx_iff O v i).mp hi)
+  have hlt2 := O.rank_lt (flipAt v i)
+  have hlt3 := O.rank_lt v
+  exact expAux_eq_expSteps O (k := m) (v := flipAt v i) (by omega)
+
+lemma expSteps_le_rank_gap {n : ℕ} (O : AUSO n) :
+    ∀ m v, 2 ^ n - 1 - O.rank v ≤ m → expSteps O v ≤ (m : ℝ)
+  | 0, v, hm => by
+      have h0 : (outIdx O v).card = 0 := by
+        rw [Finset.card_eq_zero, Finset.eq_empty_iff_forall_notMem]
+        intro i hi
+        have hlt := O.rank_mono v i ((mem_outIdx_iff O v i).mp hi)
+        have hlt2 := O.rank_lt (flipAt v i)
+        omega
+      rw [expSteps_eq_zero_of_card_zero O h0]
+      simp
+  | m + 1, v, hm => by
+      by_cases h0 : (outIdx O v).card = 0
+      · rw [expSteps_eq_zero_of_card_zero O h0]
+        positivity
+      · rw [expSteps_bellman O h0]
+        have hpos : (0 : ℝ) < ((outIdx O v).card : ℝ) := Nat.cast_pos.mpr (Nat.pos_of_ne_zero h0)
+        have hsum : ∑ i ∈ outIdx O v, expSteps O (flipAt v i) ≤
+            ∑ _i ∈ outIdx O v, (m : ℝ) := by
+          apply Finset.sum_le_sum
+          intro i hi
+          have hlt := O.rank_mono v i ((mem_outIdx_iff O v i).mp hi)
+          have hlt2 := O.rank_lt (flipAt v i)
+          exact expSteps_le_rank_gap O m (flipAt v i) (by omega)
+        rw [Finset.sum_const, nsmul_eq_mul] at hsum
+        have hdiv : (∑ i ∈ outIdx O v, expSteps O (flipAt v i)) / ((outIdx O v).card : ℝ) ≤ m := by
+          rw [div_le_iff₀ hpos]
+          linarith
+        push_cast
+        linarith
+
+lemma expSteps_le_pow_sub_one {n : ℕ} (O : AUSO n) (v : Cube n) :
+    expSteps O v ≤ (2 ^ n - 1 : ℕ) :=
+  expSteps_le_rank_gap O (2 ^ n - 1) v (by omega)
+
+/-! ### Global sink and Szabó–Welzl partial reversal / outmap bijection -/
+
+def IsUSO {n : ℕ} (orient : Cube n → Fin n → Bool) : Prop :=
+  (∀ v i, orient (flipAt v i) i = !(orient v i)) ∧
+  (∀ p : Fin n → Option Bool, ∃! v, IsSinkIn orient p v)
+
+lemma uso_of_auso {n : ℕ} (O : AUSO n) : IsUSO O.orient :=
+  ⟨O.consistent, O.face_unique_sink⟩
+
+def reverseCoord {n : ℕ} (orient : Cube n → Fin n → Bool) (j : Fin n) :
+    Cube n → Fin n → Bool :=
+  fun v i => if i = j then !(orient v i) else orient v i
+
+lemma isUSO_reverseCoord {n : ℕ} {orient : Cube n → Fin n → Bool}
+    (hU : IsUSO orient) (j : Fin n) : IsUSO (reverseCoord orient j) := by
+  refine ⟨?_, ?_⟩
+  · intro v i
+    simp only [reverseCoord]
+    split_ifs with h
+    · rw [hU.1 v i]
+    · exact hU.1 v i
+  · intro p
+    cases hpj : p j with
+    | some b =>
+      obtain ⟨v, hv, huniq⟩ := hU.2 p
+      refine ⟨v, ?_, ?_⟩
+      · refine ⟨hv.1, fun i hi => ?_⟩
+        have hne : i ≠ j := by intro heq; subst heq; rw [hpj] at hi; cases hi
+        simp [reverseCoord, hne, hv.2 i hi]
+      · intro w hw
+        apply huniq w
+        refine ⟨hw.1, fun i hi => ?_⟩
+        have hne : i ≠ j := by intro heq; subst heq; rw [hpj] at hi; cases hi
+        have := hw.2 i hi
+        simp [reverseCoord, hne] at this
+        exact this
+    | none =>
+      let p0 : Fin n → Option Bool := Function.update p j (some false)
+      let p1 : Fin n → Option Bool := Function.update p j (some true)
+      obtain ⟨s0, hs0, hu0⟩ := hU.2 p0
+      obtain ⟨s1, hs1, hu1⟩ := hU.2 p1
+      obtain ⟨s, hs, hus⟩ := hU.2 p
+      have hs0_j : s0 j = false := hs0.1 j false (by simp [p0])
+      have hs1_j : s1 j = true := hs1.1 j true (by simp [p1])
+      have hs0_ne_s1 : s0 ≠ s1 := by
+        intro h; have := congrFun h j; rw [hs0_j, hs1_j] at this; cases this
+      have sub_sink : ∀ w, IsSinkIn (reverseCoord orient j) p w ↔
+          (w = s0 ∨ w = s1) ∧ orient w j = true := by
+        intro w
+        constructor
+        · intro hw
+          have hw_sub : w = s0 ∨ w = s1 := by
+            cases hwb : w j
+            · left
+              apply hu0 w
+              refine ⟨fun i b hib => ?_, fun i hi => ?_⟩
+              · by_cases hij : i = j
+                · subst hij; simp [p0] at hib; subst hib; exact hwb
+                · simp [p0, hij] at hib; exact hw.1 i b hib
+              · have hij : i ≠ j := by intro h; subst h; simp [p0] at hi
+                simp [p0, hij] at hi
+                have := hw.2 i hi
+                simp [reverseCoord, hij] at this
+                exact this
+            · right
+              apply hu1 w
+              refine ⟨fun i b hib => ?_, fun i hi => ?_⟩
+              · by_cases hij : i = j
+                · subst hij; simp [p1] at hib; subst hib; exact hwb
+                · simp [p1, hij] at hib; exact hw.1 i b hib
+              · have hij : i ≠ j := by intro h; subst h; simp [p1] at hi
+                simp [p1, hij] at hi
+                have := hw.2 i hi
+                simp [reverseCoord, hij] at this
+                exact this
+          have hwj := hw.2 j hpj
+          simp [reverseCoord] at hwj
+          exact ⟨hw_sub, hwj⟩
+        · rintro ⟨rfl | rfl, htrue⟩
+          · refine ⟨fun i b hib => ?_, fun i hi => ?_⟩
+            · have hij : i ≠ j := by intro h; subst h; rw [hpj] at hib; cases hib
+              exact hs0.1 i b (by simp [p0, hij, hib])
+            · by_cases hij : i = j
+              · subst hij; simp [reverseCoord, htrue]
+              · simp [reverseCoord, hij, hs0.2 i (by simp [p0, hij, hi])]
+          · refine ⟨fun i b hib => ?_, fun i hi => ?_⟩
+            · have hij : i ≠ j := by intro h; subst h; rw [hpj] at hib; cases hib
+              exact hs1.1 i b (by simp [p1, hij, hib])
+            · by_cases hij : i = j
+              · subst hij; simp [reverseCoord, htrue]
+              · simp [reverseCoord, hij, hs1.2 i (by simp [p1, hij, hi])]
+      -- Show exactly one of s0, s1 has orient _ j = true
+      have hs_eq : s = s0 ∨ s = s1 := by
+        cases hsb : s j
+        · left
+          apply hu0 s
+          refine ⟨fun i b hib => ?_, fun i hi => ?_⟩
+          · by_cases hij : i = j
+            · subst hij; simp [p0] at hib; subst hib; exact hsb
+            · simp [p0, hij] at hib; exact hs.1 i b hib
+          · have hij : i ≠ j := by intro h; subst h; simp [p0] at hi
+            simp [p0, hij] at hi; exact hs.2 i hi
+        · right
+          apply hu1 s
+          refine ⟨fun i b hib => ?_, fun i hi => ?_⟩
+          · by_cases hij : i = j
+            · subst hij; simp [p1] at hib; subst hib; exact hsb
+            · simp [p1, hij] at hib; exact hs.1 i b hib
+          · have hij : i ≠ j := by intro h; subst h; simp [p1] at hi
+            simp [p1, hij] at hi; exact hs.2 i hi
+      have s0_or_s1_sink : ∀ w, (w = s0 ∨ w = s1) → orient w j = false → w = s := by
+        intro w hw hfalse
+        apply hus w
+        rcases hw with rfl | rfl
+        · refine ⟨fun i b hib => ?_, fun i hi => ?_⟩
+          · have hij : i ≠ j := by intro h; subst h; rw [hpj] at hib; cases hib
+            exact hs0.1 i b (by simp [p0, hij, hib])
+          · by_cases hij : i = j
+            · subst hij; exact hfalse
+            · exact hs0.2 i (by simp [p0, hij, hi])
+        · refine ⟨fun i b hib => ?_, fun i hi => ?_⟩
+          · have hij : i ≠ j := by intro h; subst h; rw [hpj] at hib; cases hib
+            exact hs1.1 i b (by simp [p1, hij, hib])
+          · by_cases hij : i = j
+            · subst hij; exact hfalse
+            · exact hs1.2 i (by simp [p1, hij, hi])
+      rcases hs_eq with hss0 | hss1
+      · -- s = s0, so orient s0 j = false, and orient s1 j must be true
+        have h0f : orient s0 j = false := hss0 ▸ hs.2 j hpj
+        have h1t : orient s1 j = true := by
+          cases h1 : orient s1 j with
+          | true => rfl
+          | false =>
+            have h1s := s0_or_s1_sink s1 (Or.inr rfl) h1
+            exact absurd (h1s.trans hss0).symm hs0_ne_s1
+        refine ⟨s1, (sub_sink s1).mpr ⟨Or.inr rfl, h1t⟩, fun w hw => ?_⟩
+        obtain ⟨rfl | rfl, hwt⟩ := (sub_sink w).mp hw
+        · rw [h0f] at hwt; cases hwt
+        · rfl
+      · -- s = s1, so orient s1 j = false, and orient s0 j must be true
+        have h1f : orient s1 j = false := hss1 ▸ hs.2 j hpj
+        have h0t : orient s0 j = true := by
+          cases h0 : orient s0 j with
+          | true => rfl
+          | false =>
+            have h0s := s0_or_s1_sink s0 (Or.inl rfl) h0
+            exact absurd (h0s.trans hss1) hs0_ne_s1
+        refine ⟨s0, (sub_sink s0).mpr ⟨Or.inl rfl, h0t⟩, fun w hw => ?_⟩
+        obtain ⟨rfl | rfl, hwt⟩ := (sub_sink w).mp hw
+        · rfl
+        · rw [h1f] at hwt; cases hwt
+
+def reverseSet {n : ℕ} (orient : Cube n → Fin n → Bool) (S : Finset (Fin n)) :
+    Cube n → Fin n → Bool :=
+  fun v i => if i ∈ S then !(orient v i) else orient v i
+
+lemma isUSO_reverseSet {n : ℕ} {orient : Cube n → Fin n → Bool}
+    (hU : IsUSO orient) (S : Finset (Fin n)) : IsUSO (reverseSet orient S) := by
+  classical
+  induction S using Finset.induction_on with
+  | empty =>
+    convert hU using 1
+    funext v i; simp [reverseSet]
+  | insert j S hj ih =>
+    have hstep := isUSO_reverseCoord ih j
+    convert hstep using 1
+    funext v i
+    by_cases hij : i = j
+    · subst hij; simp [reverseSet, reverseCoord, hj]
+    · simp [reverseSet, reverseCoord, hij]
+
+lemma outIdx_bijective {n : ℕ} (O : AUSO n) :
+    Function.Bijective (outIdx O) := by
+  classical
+  have huniq : ∀ S : Finset (Fin n), ∃! v : Cube n, outIdx O v = S := by
+    intro S
+    obtain ⟨v, hv, hu⟩ := (isUSO_reverseSet (uso_of_auso O) S).2 (fun _ => none)
+    have hiff : ∀ w, IsSinkIn (reverseSet O.orient S) (fun _ => none) w ↔ outIdx O w = S := by
+      intro w
+      constructor
+      · intro hw
+        ext i
+        rw [mem_outIdx_iff]
+        have hi := hw.2 i rfl
+        simp only [reverseSet] at hi
+        by_cases h : i ∈ S
+        · simp [h] at hi
+          exact ⟨fun _ => h, fun _ => hi⟩
+        · simp [h] at hi
+          exact ⟨fun ht => (by rw [hi] at ht; cases ht), fun h' => absurd h' h⟩
+      · intro heq
+        refine ⟨fun i b h => (by cases h), fun i _ => ?_⟩
+        simp only [reverseSet]
+        by_cases h : i ∈ S
+        · have ht : O.orient w i = true := (mem_outIdx_iff O w i).mp (heq.symm ▸ h)
+          simp [h, ht]
+        · have hf : O.orient w i = false := by
+            cases ho : O.orient w i with
+            | false => rfl
+            | true => exact absurd (heq ▸ (mem_outIdx_iff O w i).mpr ho) h
+          simp [h, hf]
+    exact ⟨v, (hiff v).mp hv, fun w hw => hu w ((hiff w).mpr hw)⟩
+  refine ⟨?_, ?_⟩
+  · intro u v huv
+    obtain ⟨w, _, hu⟩ := huniq (outIdx O v)
+    exact (hu u huv).trans (hu v rfl).symm
+  · intro S
+    obtain ⟨v, hv, _⟩ := huniq S
+    exact ⟨v, hv⟩
+end CutCore
+
+/-! ### Reindex an arbitrary face and give it a bounded local rank. -/
+namespace AxisCut
+open Bio.RandomEdgeAUSO CutCore Finset
+noncomputable section
+
+
+def OnFace {n : ℕ} (D : Finset (Fin n)) (a x : Cube n) : Prop :=
+  ∀ j, j ∉ D → x j = a j
+
+
+def e {n : ℕ} (D : Finset (Fin n)) : Fin D.card ≃ ↥D := (Fintype.equivFinOfCardEq (Fintype.card_coe D)).symm
+
+def axis {n : ℕ} (D : Finset (Fin n)) (k : Fin D.card) : Fin n := (e D k).val
+
+theorem axis_inj {n : ℕ} (D : Finset (Fin n)) : Function.Injective (axis D) := by
+  intro p q h
+  exact (e D).injective (Subtype.ext h)
+
+theorem axis_mem {n : ℕ} (D : Finset (Fin n)) (k : Fin D.card) : axis D k ∈ D := (e D k).property
+
+theorem axis_onto {n : ℕ} (D : Finset (Fin n)) {j : Fin n} (hj : j ∈ D) : ∃ k, axis D k = j :=
+  ⟨(e D).symm ⟨j,hj⟩, congrArg Subtype.val ((e D).apply_symm_apply ⟨j,hj⟩)⟩
+
+def put {n : ℕ} (D : Finset (Fin n)) (a : Cube n) (x : Cube D.card) : Cube n := fun j =>
+  if h : j ∈ D then x ((e D).symm ⟨j,h⟩) else a j
+
+def get {n : ℕ} (D : Finset (Fin n)) (x : Cube n) : Cube D.card := fun k => x (axis D k)
+
+theorem put_free {n : ℕ} (D : Finset (Fin n)) (a : Cube n)
+    (x : Cube D.card) (k : Fin D.card) : put D a x (axis D k) = x k := by
+  rw [put,dif_pos (axis_mem D k)]
+  exact congrArg x ((e D).symm_apply_apply k)
+
+theorem put_fixed {n : ℕ} (D : Finset (Fin n)) (a : Cube n) (x : Cube D.card) : OnFace D a (put D a x) :=
+  fun _ hj => dif_neg hj
+
+theorem put_get {n : ℕ} (D : Finset (Fin n)) (a : Cube n)
+    {x : Cube n} (h : OnFace D a x) : put D a (get D x) = x := by
+  funext j
+  by_cases hj : j ∈ D
+  · obtain ⟨k,rfl⟩ := axis_onto D hj
+    exact put_free D a _ k
+  exact (put_fixed D a _ j hj).trans (h j hj).symm
+
+theorem put_flip {n : ℕ} (D : Finset (Fin n)) (a : Cube n) (x : Cube D.card) (k : Fin D.card) :
+    put D a (flipAt x k) = flipAt (put D a x) (axis D k) := by
+  funext j
+  by_cases hj : j ∈ D
+  · obtain ⟨l,rfl⟩ := axis_onto D hj
+    by_cases hl : l = k
+    · subst l
+      rw [put_free,flipAt_self,flipAt_self,put_free]
+    rw [put_free, flipAt_ne_coord _ hl, flipAt_ne_coord _ (show axis D l ≠ axis D k from fun h => hl (axis_inj D h)), put_free]
+  rw [flipAt_ne_coord _ (show j ≠ axis D k from fun h => hj (h.symm ▸ axis_mem D k)),
+    put_fixed D a _ j hj, put_fixed D a _ j hj]
+
+def extend {n : ℕ} (D : Finset (Fin n)) (a : Cube n) (p : Fin D.card → Option Bool) (j : Fin n) :=
+  if h : j ∈ D then p ((e D).symm ⟨j,h⟩) else some (a j)
+
+theorem extend_free {n : ℕ} (D : Finset (Fin n)) (a : Cube n) (p : Fin D.card → Option Bool) (k : Fin D.card) :
+    extend D a p (axis D k) = p k := by
+  rw [extend,dif_pos (axis_mem D k)]
+  exact congrArg p ((e D).symm_apply_apply k)
+
+def dir {n : ℕ} (O : AUSO n) (D : Finset (Fin n)) (a : Cube n)
+    (x : Cube D.card) (k : Fin D.card) := O.orient (put D a x) (axis D k)
+
+theorem sink_iff {n : ℕ} (O : AUSO n) (D : Finset (Fin n)) (a : Cube n)
+    (p : Fin D.card → Option Bool) (x : Cube D.card) :
+    IsSinkIn (dir O D a) p x ↔ IsSinkIn O.orient (extend D a p) (put D a x) := by
+  constructor
+  · rintro ⟨f,g⟩
+    constructor
+    · intro j b hj
+      by_cases h : j ∈ D
+      · obtain ⟨k,rfl⟩ := axis_onto D h
+        rw [extend_free] at hj
+        rw [put_free,f k b hj]
+      rw [extend,dif_neg h] at hj
+      exact (put_fixed D a _ j h).trans (Option.some.inj hj)
+    · intro j hj
+      by_cases h : j ∈ D
+      · obtain ⟨k,rfl⟩ := axis_onto D h
+        rw [extend_free] at hj
+        exact g k hj
+      rw [extend,dif_neg h] at hj
+      contradiction
+  rintro ⟨f,g⟩
+  constructor
+  · intro k b h
+    rw [← put_free D a x k]
+    exact f _ _ (by rw [extend_free,h])
+  intro k h
+  exact g (axis D k) (by rw [extend_free,h])
+
+def earlier {n : ℕ} (O : AUSO n) (D : Finset (Fin n)) (a : Cube n) (x : Cube D.card) :=
+  univ.filter fun y : Cube D.card => O.rank (put D a y) < O.rank (put D a x)
+
+def part {n : ℕ} (O : AUSO n) (D : Finset (Fin n)) (a : Cube n) : AUSO D.card where
+  orient := dir O D a
+  consistent x j := by unfold dir; rw [put_flip, O.consistent]
+  rank x := (earlier O D a x).card
+  rank_lt x := by
+    have count : Fintype.card (Cube D.card) = 2^D.card := by
+      simp [Cube]
+    rw [← count,← Finset.card_univ]
+    apply Finset.card_lt_card
+    refine ⟨Finset.subset_univ _,fun h => ?_⟩
+    exact (lt_irrefl _) (Finset.mem_filter.mp (h (Finset.mem_univ x))).2
+  rank_mono x j hj := by
+    have h := O.rank_mono (put D a x) (axis D j) hj
+    rw [← put_flip] at h
+    apply Finset.card_lt_card
+    refine ⟨fun y hy => mem_filter.mpr ⟨mem_univ _,((mem_filter.mp hy).2).trans h⟩,?_⟩
+    intro sub
+    exact (lt_irrefl _) (mem_filter.mp (sub (mem_filter.mpr ⟨mem_univ x,h⟩))).2
+  face_unique_sink p := by
+    obtain ⟨v,h,uniq⟩ := O.face_unique_sink (extend D a p)
+    have he : put D a (get D v) = v :=
+      put_get D a (fun j hj => h.1 j _ (dif_neg hj))
+    refine ⟨get D v,(sink_iff O D a p _).mpr (by rw [he];exact h),?_⟩
+    intro x hx
+    have eq := uniq _ ((sink_iff O D a p _).mp hx)
+    funext k
+    rw [get,← eq,put_free]
+
+/-- The face walk, expressed on ambient vertices. -/
+def value {n : ℕ} (O : AUSO n) (D : Finset (Fin n)) (a : Cube n) (x : Cube n) := expSteps (part O D a) (get D x)
+
+theorem value_nn {n : ℕ} (O : AUSO n) (D : Finset (Fin n)) (a : Cube n)
+    (x : Cube n) : 0 ≤ value O D a x := expSteps_nonneg _ _
+
+theorem value_rec {n : ℕ} (O : AUSO n) (D : Finset (Fin n)) (a : Cube n) {x : Cube n} (hx : OnFace D a x)
+    (h : (outIdx O x ∩ D).Nonempty) :
+    ((outIdx O x ∩ D).card : ℝ) * (value O D a x - 1) =
+      ∑ j ∈ outIdx O x ∩ D, value O D a (flipAt x j) := by
+  let S := outIdx (part O D a) (get D x)
+  have he : outIdx O x ∩ D = S.image (axis D) := by
+    ext j
+    rw [mem_inter,mem_image]
+    constructor
+    · rintro ⟨hj,hD⟩
+      obtain ⟨k,rfl⟩ := axis_onto D hD
+      refine ⟨k,(mem_outIdx_iff _ _ _).mpr ?_,rfl⟩
+      change O.orient (put D a (get D x)) (axis D k) = true
+      rw [put_get D a hx]
+      exact (mem_outIdx_iff _ _ _).mp hj
+    rintro ⟨k,hk,rfl⟩
+    refine ⟨(mem_outIdx_iff _ _ _).mpr ?_,axis_mem D k⟩
+    have t := (mem_outIdx_iff _ _ _).mp hk
+    change O.orient (put D a (get D x)) (axis D k) = true at t
+    rwa [put_get D a hx] at t
+  have hc := card_pos.mpr h
+  rw [he, card_image_of_injective _ (axis_inj D)] at hc ⊢
+  rw [sum_image (axis_inj D).injOn]
+  unfold value
+  rw [expSteps_bellman _ hc.ne',add_sub_cancel_left]
+  change (S.card : ℝ) * ((_ : ℝ) / (S.card : ℝ)) = _
+  rw [mul_div_cancel₀ _ (by exact_mod_cast hc.ne' : (S.card : ℝ) ≠ 0)]
+  apply sum_congr rfl
+  intro k _
+  have hm := put_flip D a (get D x) k
+  rw [put_get D a hx] at hm
+  rw [← hm]
+  congr 1
+  exact funext fun l => (put_free D a _ l).symm
+
+end
+end AxisCut
+
+/-! ### Localization in a forward-closed set. -/
+namespace AxisCut
+open Bio.RandomEdgeAUSO CutCore Finset
+noncomputable section
+
+
+def Closed {n : ℕ} (O : AUSO n) (C : Set (Cube n)) : Prop :=
+  ∀ ⦃v⦄, v ∈ C → ∀ ⦃j⦄, j ∈ outIdx O v → flipAt v j ∈ C
+
+
+/-- In a closed set one can complete any coordinate pattern already
+seen there to the sink of the face fixing that pattern. -/
+theorem complete_face {n : ℕ} {O : AUSO n} {C : Set (Cube n)} {v : Cube n}
+    (hc : Closed O C) (hv : v ∈ C) (D : Finset (Fin n)) :
+    ∃ w ∈ C, (∀ j ∈ D, w j = v j) ∧ outIdx O w ⊆ D := by
+  classical
+  let S := univ.filter fun w => w ∈ C ∧ ∀ j ∈ D, w j = v j
+  obtain ⟨w,hw,hm⟩ := exists_max_image S O.rank
+    ⟨v,mem_filter.mpr ⟨mem_univ _,hv,fun _ _ => rfl⟩⟩
+  obtain ⟨hwc,hwd⟩ := (mem_filter.mp hw).2
+  refine ⟨w,hwc,hwd,?_⟩
+  intro j hj
+  by_contra hn
+  have hflip : flipAt w j ∈ S := by
+    refine mem_filter.mpr ⟨mem_univ _,hc hwc hj,fun l hl => ?_⟩
+    rw [flipAt_ne_coord _ (show l ≠ j from fun e => hn (e ▸ hl)),hwd l hl]
+  exact (not_lt.mpr (hm _ hflip)) (O.rank_mono w j ((mem_outIdx_iff _ _ _).mp hj))
+
+theorem match_mem {n : ℕ} {O : AUSO n} {C : Set (Cube n)} {u v : Cube n} (hc : Closed O C) (hv : v ∈ C)
+    (h : ∀ j ∈ outIdx O u, u j = v j) : u ∈ C := by
+  obtain ⟨w,hw,hp,hsub⟩ := complete_face hc hv (outIdx O u)
+  let p : Fin n → Option Bool := fun j => if j ∈ outIdx O u then some (v j) else none
+  have aux (x : Cube n) (hx : ∀ j ∈ outIdx O u, x j = v j)
+      (hs : outIdx O x ⊆ outIdx O u) : IsSinkIn O.orient p x := by
+    constructor
+    · intro j b hb
+      by_cases hj : j ∈ outIdx O u
+      · simp [p,hj] at hb
+        exact (hx j hj).trans hb
+      simp [p,hj] at hb
+    intro j hj
+    have hnj : j ∉ outIdx O u := by simpa [p] using hj
+    exact Bool.eq_false_iff.mpr fun ht => hnj (hs ((mem_outIdx_iff _ _ _).mpr ht))
+  have eq : u = w := (O.face_unique_sink p).unique (aux u h (Subset.rfl)) (aux w hp hsub)
+  rwa [eq]
+
+def Pair {n : ℕ} (O : AUSO n) (C : Set (Cube n)) (i j : Fin n) : Prop :=
+  ∃ x ∈ C, i ∈ outIdx O x ∧ j ∈ outIdx O x
+
+/-- Two parallel edges varying in an outside bit would display every
+two-bit pattern. In particular the vertex with exactly that outmap
+would belong to C. -/
+theorem parallel {n : ℕ} {O : AUSO n} {C : Set (Cube n)} {u v : Cube n} {i j : Fin n}
+    (hc : Closed O C) (hn : ¬Pair O C i j)
+    (hu : u ∈ C) (hv : v ∈ C) (hi : i ∈ outIdx O u) (hi' : i ∈ outIdx O v) :
+    u j = v j := by
+  by_contra h
+  have hji : j ≠ i := fun e => hn ⟨u,hu,hi,e.symm ▸ hi⟩
+  obtain ⟨w,hw⟩ := (outIdx_bijective O).surjective {i,j}
+  have aux (x : Cube n) (hx : x ∈ C) (ht : i ∈ outIdx O x) (hj : w j = x j) : w ∈ C := by
+    by_cases hwi : w i = x i
+    · apply match_mem hc hx
+      rw [hw]
+      intro l hl
+      rcases mem_insert.mp hl with rfl|hl
+      · exact hwi
+      rw [mem_singleton.mp hl,hj]
+    apply match_mem hc (hc hx ht)
+    rw [hw]
+    intro l hl
+    rcases mem_insert.mp hl with rfl|hl
+    · rw [flipAt_self]
+      revert hwi
+      cases w l <;> cases x l <;> decide
+    rw [mem_singleton.mp hl,flipAt_ne_coord _ hji,hj]
+  have hwc : w ∈ C := by
+    by_cases huj : w j = u j
+    · exact aux u hu hi huj
+    apply aux v hv hi'
+    revert h huj
+    cases w j <;> cases u j <;> cases v j <;> decide
+  exact hn ⟨w,hwc,by rw [hw];simp,by rw [hw];simp⟩
+
+
+/-- Connectivity by simultaneous outgoing choices after deleting i.
+The definition tests all properties preserved by one link. -/
+def Linked {n : ℕ} (O : AUSO n) (C : Set (Cube n)) (i : Fin n) (j k : Fin n) : Prop :=
+  ∀ P : Fin n → Prop,
+    (∀ b c, b ≠ i → c ≠ i → Pair O C b c → P b → P c) → P j → P k
+
+open scoped Classical in
+def block {n : ℕ} (O : AUSO n) (C : Set (Cube n)) (i : Fin n) (j : Fin n) : Finset (Fin n) :=
+  (univ.erase i).filter (Linked O C i j)
+
+def blocks {n : ℕ} (O : AUSO n) (C : Set (Cube n)) (i : Fin n) := (univ.erase i).image (block O C i)
+
+
+theorem linked_refl {n : ℕ} {O : AUSO n} {C : Set (Cube n)} {i j : Fin n} : Linked O C i j j := fun _ _ h => h
+
+theorem linked_symm {n : ℕ} {O : AUSO n} {C : Set (Cube n)} {i j k : Fin n}
+    (h : Linked O C i j k) : Linked O C i k j := by
+  intro P hp pk
+  exact h (fun b => P b → P j) (by
+    intro b c hb hc he hbj pc
+    obtain ⟨x,hx,eb,ec⟩ := he
+    exact hbj (hp c b hc hb ⟨x,hx,ec,eb⟩ pc)) (fun t => t) pk
+
+theorem linked_trans {n : ℕ} {O : AUSO n} {C : Set (Cube n)} {i j k : Fin n}
+    {l : Fin n} (h : Linked O C i j k) (g : Linked O C i k l) :
+    Linked O C i j l := fun P hp hj => g P hp (h P hp hj)
+
+theorem mem_block {n : ℕ} {O : AUSO n} {C : Set (Cube n)} {i j k : Fin n} : k ∈ block O C i j ↔ k ≠ i ∧ Linked O C i j k := by
+  classical
+  simp [block]
+
+theorem mem_self {n : ℕ} {O : AUSO n} {C : Set (Cube n)} {i j : Fin n}
+    (h : j ≠ i) : j ∈ block O C i j := mem_block.mpr ⟨h,linked_refl⟩
+
+theorem block_mem {n : ℕ} {O : AUSO n} {C : Set (Cube n)} {i j : Fin n}
+    (h : j ≠ i) : block O C i j ∈ blocks O C i :=
+  mem_image.mpr ⟨j,mem_erase.mpr ⟨h,mem_univ _⟩,rfl⟩
+
+
+theorem block_rep {n : ℕ} {O : AUSO n} {C : Set (Cube n)} {i : Fin n} {B : Finset (Fin n)}
+    (h : B ∈ blocks O C i) : ∃ b, b ≠ i ∧ block O C i b = B := by
+  obtain ⟨b,hb,rfl⟩ := mem_image.mp h
+  exact ⟨b,(mem_erase.mp hb).1,rfl⟩
+
+theorem avoids {n : ℕ} {O : AUSO n} {C : Set (Cube n)} {i : Fin n} {B : Finset (Fin n)}
+    (h : B ∈ blocks O C i) : i ∉ B := by
+  obtain ⟨_,_,rfl⟩ := block_rep h
+  intro hi
+  exact (mem_block.mp hi).1 rfl
+
+theorem eq_block {n : ℕ} {O : AUSO n} {C : Set (Cube n)} {i j : Fin n} {B : Finset (Fin n)}
+    (h : B ∈ blocks O C i) (hj : j ∈ B) : block O C i j = B := by
+  obtain ⟨b,_,rfl⟩ := block_rep h
+  have e := (mem_block.mp hj).2
+  ext l
+  rw [mem_block,mem_block]
+  exact and_congr_right fun _ => ⟨linked_trans e,linked_trans (linked_symm e)⟩
+
+theorem together {n : ℕ} {O : AUSO n} {C : Set (Cube n)} {i j k : Fin n} {B : Finset (Fin n)}
+    (h : B ∈ blocks O C i) (hj : j ∈ B)
+    (hk : k ≠ i) (hp : Pair O C j k) : k ∈ B := by
+  have hn : j ≠ i := fun t => avoids h (t ▸ hj)
+  rw [← eq_block h hj]
+  exact mem_block.mpr ⟨hk,fun _ step => step _ _ hn hk hp⟩
+
+/-- All sources of B-edges agree in every coordinate external to B and i. -/
+theorem same_external {n : ℕ} {O : AUSO n} {C : Set (Cube n)} {u v : Cube n} {i j k : Fin n} {B : Finset (Fin n)}
+    (hc : Closed O C) (h : B ∈ blocks O C i) (hj : j ∈ B) (hk : k ∈ B)
+    (hu : u ∈ C) (hv : v ∈ C) (eu : j ∈ outIdx O u) (ev : k ∈ outIdx O v)
+    (l : Fin n) (hl : l ∉ insert i B) : u l = v l := by
+  have hli : l ≠ i := fun e => hl (mem_insert.mpr (.inl e))
+  have aux (b : Fin n) (hb : b ∈ B) : ¬Pair O C b l :=
+    fun hp => hl (mem_insert_of_mem (together h hb hli hp))
+  have hk' := hk
+  rw [← eq_block h hj] at hk'
+  let P := fun b => b ∈ B ∧ ∀ x ∈ C, b ∈ outIdx O x → u l = x l
+  have start : P j := ⟨hj,fun _ hx ex => parallel hc (aux j hj) hu hx eu ex⟩
+  have step : ∀ b c, b ≠ i → c ≠ i → Pair O C b c → P b → P c := by
+    intro b c _ hc' hp hb
+    have hcb := together h hb.1 hc' hp
+    obtain ⟨x,hx,eb,ec⟩ := hp
+    exact ⟨hcb,fun _ hy ey =>
+      (hb.2 x hx eb).trans (parallel hc (aux c hcb) hx hy ec ey)⟩
+  exact ((mem_block.mp hk').2 P step start).2 v hv ev
+
+def Local {n : ℕ} (O : AUSO n) (C : Set (Cube n)) (i : Fin n) (B : Finset (Fin n)) (a : Cube n) :=
+  ∀ ⦃x⦄, x ∈ C → ∀ ⦃b⦄, b ∈ B → b ∈ outIdx O x → OnFace (insert i B) a x
+
+theorem local_exists {n : ℕ} {O : AUSO n} {C : Set (Cube n)} {i : Fin n} {B : Finset (Fin n)}
+    (hc : Closed O C) (h : B ∈ blocks O C i) :
+    ∃ a, Local O C i B a := by
+  by_cases ha : ∃ x ∈ C, ∃ j ∈ B, j ∈ outIdx O x
+  · obtain ⟨x,hx,j,hj,ex⟩ := ha
+    exact ⟨x, fun _ hy _ hk ey => same_external hc h hk hj hy hx ey ex⟩
+  exact ⟨fun _ => false,fun y hy k hk ey => (ha ⟨y,hy,k,hk,ey⟩).elim⟩
+
+
+open scoped Classical in
+def root {n : ℕ} (O : AUSO n) (C : Set (Cube n)) (i : Fin n) (B : Finset (Fin n)) : Cube n :=
+  if h : ∃ a, Local O C i B a then Classical.choose h else fun _ => false
+
+
+theorem localized {n : ℕ} {O : AUSO n} {C : Set (Cube n)} {i : Fin n} {B : Finset (Fin n)}
+    (hc : Closed O C) (h : B ∈ blocks O C i) :
+    Local O C i B (root O C i B) := by
+  have h' := local_exists hc h
+  rw [root,dif_pos h']
+  exact h'.choose_spec
+
+end
+end AxisCut
+
+/-! ### Potential for a single block, allowing excursions. -/
+namespace AxisCut
+open Bio.RandomEdgeAUSO CutCore Finset
+noncomputable section
+
+
+
+def future {n : ℕ} (O : AUSO n) (C : Set (Cube n)) (i : Fin n) (B : Finset (Fin n)) (a : Cube n)
+    (x y : Cube n) : Prop :=
+  y ∈ C ∧ OnFace (insert i B) a y ∧ O.rank x ≤ O.rank y ∧ ∀ b ∈ B, x b = y b
+
+/- Upper envelope over possible entries. Keeping only rank and B bits
+is enough because while outside the face the B bits are frozen. -/
+open scoped Classical in
+def budget {n : ℕ} (O : AUSO n) (C : Set (Cube n)) (i : Fin n) (B : Finset (Fin n)) (a : Cube n)
+    (x : Cube n) : ℝ :=
+  if OnFace (insert i B) a x then value O (insert i B) a x
+  else ((univ.filter (future O C i B a x)).image (value O (insert i B) a) ∪ {0}).max'
+    ⟨0,mem_union.mpr (.inr (mem_singleton_self _))⟩
+
+
+theorem budget_eq {n : ℕ} {i : Fin n} {B : Finset (Fin n)} {a x : Cube n}
+    (O : AUSO n) (C : Set (Cube n)) (hx : OnFace (insert i B) a x) :
+    budget O C i B a x = value O (insert i B) a x := by
+  classical
+  rw [budget,if_pos hx]
+
+theorem budget_nn {n : ℕ} (O : AUSO n) (C : Set (Cube n)) (i : Fin n) (B : Finset (Fin n)) (a x : Cube n) :
+    0 ≤ budget O C i B a x := by
+  classical
+  rw [budget]
+  split
+  · exact value_nn _ _ _ _
+  exact le_max' _ _ (mem_union.mpr (.inr (mem_singleton_self _)))
+
+theorem budget_le {n : ℕ} {O : AUSO n} {C : Set (Cube n)} {i : Fin n} {B : Finset (Fin n)} {a y : Cube n}
+    (hy : y ∈ C) {r : ℝ} (hr : 0 ≤ r)
+    (h : ∀ z, future O C i B a y z → value O (insert i B) a z ≤ r) :
+    budget O C i B a y ≤ r := by
+  classical
+  rw [budget]
+  split
+  · rename_i hf
+    exact h y ⟨hy,hf,le_rfl,fun _ _ => rfl⟩
+  apply max'_le
+  intro t ht
+  rcases mem_union.mp ht with ht|ht
+  · obtain ⟨z,hz,rfl⟩ := mem_image.mp ht
+    exact h z (mem_filter.mp hz).2
+  rwa [mem_singleton.mp ht]
+
+theorem outside {n : ℕ} {O : AUSO n} {C : Set (Cube n)} {i : Fin n} {B : Finset (Fin n)} {a x : Cube n} {j : Fin n}
+    (hc : Closed O C) (hl : Local O C i B a) (hx : x ∈ C)
+    (hn : ¬OnFace (insert i B) a x) (hj : j ∈ outIdx O x) :
+    budget O C i B a (flipAt x j) ≤ budget O C i B a x := by
+  classical
+  apply budget_le (hc hx hj) (budget_nn _ _ _ _ _ _)
+  intro z hz
+  have hf : future O C i B a x z := by
+    refine ⟨hz.1,hz.2.1,(O.rank_mono x j ((mem_outIdx_iff _ _ _).mp hj)).le.trans hz.2.2.1,?_⟩
+    intro b hb
+    have hbj : b ≠ j := fun e => hn (hl hx (e ▸ hb) hj)
+    exact (flipAt_ne_coord x hbj).symm.trans (hz.2.2.2 b hb)
+  rw [budget,if_neg hn]
+  exact le_max' _ _ (mem_union.mpr (.inl (mem_image.mpr
+    ⟨z,mem_filter.mpr ⟨mem_univ _,hf⟩,rfl⟩)))
+
+theorem flip_inside {n : ℕ} {a x : Cube n} {j : Fin n} {D : Finset (Fin n)} (hx : OnFace D a x) (hj : j ∈ D) :
+    OnFace D a (flipAt x j) := by
+  intro l hl
+  exact (flipAt_ne_coord _ (show l ≠ j from fun e => hl (e.symm ▸ hj))).trans (hx _ hl)
+
+theorem forward_bit {n : ℕ} {O : AUSO n} {i : Fin n} {x : Cube n}
+    (h : O.rank x < O.rank (flipAt x i)) : i ∈ outIdx O x := by
+  rw [mem_outIdx_iff]
+  by_contra hn
+  have e : O.orient (flipAt x i) i = true := by
+    rw [O.consistent,Bool.eq_false_iff.mpr hn]
+    rfl
+  have t := O.rank_mono _ _ e
+  rw [flipAt_involutive] at t
+  exact lt_asymm h t
+
+/-- After a departure the only possible later reentry is the forward
+i-neighbor. No assumption that the actual trace stays inside is needed. -/
+theorem shortcut {n : ℕ} {O : AUSO n} {C : Set (Cube n)} {i : Fin n} {B : Finset (Fin n)} {a x : Cube n} {j : Fin n}
+    (hx : OnFace (insert i B) a x) (hj : j ∈ outIdx O x)
+    (ext : j ∉ insert i B) {z : Cube n} (hz : future O C i B a (flipAt x j) z) :
+    z = flipAt x i ∧ i ∈ outIdx O x := by
+  have hr := (O.rank_mono _ _ ((mem_outIdx_iff _ _ _).mp hj)).trans_le hz.2.2.1
+  have he (l : Fin n) (hl : l ≠ i) : z l = x l := by
+    by_cases hb : l ∈ B
+    · have hlj : l ≠ j := fun e => ext (mem_insert_of_mem (e ▸ hb))
+      exact (hz.2.2.2 l hb).symm.trans (flipAt_ne_coord _ hlj)
+    have hout : l ∉ insert i B := by simp [hl,hb]
+    exact (hz.2.1 _ hout).trans (hx _ hout).symm
+  have hn : z i ≠ x i := by
+    intro h
+    have t : z = x := funext fun l => if e : l = i then by rw [e,h] else he l e
+    rw [t] at hr
+    exact (lt_irrefl _) hr
+  have hflip : z = flipAt x i := by
+    funext l
+    by_cases hl : l = i
+    · rw [hl,flipAt_self]
+      revert hn
+      cases z i <;> cases x i <;> decide
+    rw [he l hl,flipAt_ne_coord _ hl]
+  rw [hflip] at hr
+  exact ⟨hflip,forward_bit hr⟩
+
+theorem forced_or_stopped {n : ℕ} {O : AUSO n} {C : Set (Cube n)} {i : Fin n} {B : Finset (Fin n)} {x : Cube n} {j : Fin n}
+    (hb : B ∈ blocks O C i) (hx : x ∈ C)
+    (hj : j ∈ outIdx O x) (ext : j ∉ insert i B) :
+    ∀ k ∈ outIdx O x ∩ insert i B, k = i := by
+  intro k hk
+  obtain ⟨ek,dk⟩ := mem_inter.mp hk
+  rcases mem_insert.mp dk with h|h
+  · exact h
+  have hji : j ≠ i := fun e => ext (mem_insert.mpr (.inl e))
+  exact (ext (mem_insert_of_mem (together hb h hji ⟨x,hx,ek,hj⟩))).elim
+
+def Active {n : ℕ} (O : AUSO n) (i : Fin n) (B : Finset (Fin n)) (a x : Cube n) : Prop :=
+  OnFace (insert i B) a x ∧ (outIdx O x ∩ insert i B).Nonempty
+
+open scoped Classical in
+def toll {n : ℕ} (O : AUSO n) (i : Fin n) (B : Finset (Fin n)) (a x : Cube n) : ℝ :=
+  if Active O i B a x then 1 else 0
+
+theorem departure {n : ℕ} {O : AUSO n} {C : Set (Cube n)} {i : Fin n} {B : Finset (Fin n)} {a x : Cube n} {j : Fin n}
+    (hc : Closed O C) (hb : B ∈ blocks O C i) (hx : x ∈ C)
+    (hf : OnFace (insert i B) a x) (hj : j ∈ outIdx O x) (ext : j ∉ insert i B) :
+    ∀ k ∈ outIdx O x, budget O C i B a (flipAt x k) ≤
+      budget O C i B a x - toll O i B a x := by
+  classical
+  have hs := forced_or_stopped hb hx hj ext
+  rw [budget_eq _ _ hf,toll]
+  split
+  · rename_i ha
+    obtain ⟨l,hl⟩ := ha.2
+    have eq : outIdx O x ∩ insert i B = {i} :=
+      eq_singleton_iff_unique_mem.mpr ⟨hs l hl ▸ hl,hs⟩
+    have recu := value_rec O (insert i B) a hf ha.2
+    rw [eq,card_singleton,Nat.cast_one,one_mul,sum_singleton] at recu
+    rw [recu]
+    intro k hk
+    by_cases hd : k ∈ insert i B
+    · have t := hs k (mem_inter.mpr ⟨hk,hd⟩)
+      rw [budget_eq _ _ (flip_inside hf hd),t]
+    apply budget_le (hc hx hk) (value_nn _ _ _ _)
+    intro z hz
+    rw [(shortcut hf hk hd hz).1]
+  rename_i ha
+  rw [sub_zero]
+  have no (k : Fin n) (hk : k ∈ outIdx O x) : k ∉ insert i B :=
+    fun hd => ha ⟨hf,k,mem_inter.mpr ⟨hk,hd⟩⟩
+  intro k hk
+  apply budget_le (hc hx hk) (value_nn _ _ _ _)
+  intro z hz
+  exact (no i (shortcut hf hk (no k hk) hz).2 (mem_insert_self _ _)).elim
+
+theorem one_block {n : ℕ} {O : AUSO n} {C : Set (Cube n)} {i : Fin n} {B : Finset (Fin n)} {a x : Cube n}
+    (hc : Closed O C) (hb : B ∈ blocks O C i)
+    (hl : Local O C i B a) (hx : x ∈ C) :
+    (∑ k ∈ outIdx O x, budget O C i B a (flipAt x k)) ≤
+      (outIdx O x).card * (budget O C i B a x - toll O i B a x) := by
+  classical
+  by_cases hall : outIdx O x ⊆ insert i B ∧ OnFace (insert i B) a x
+  · by_cases h : (outIdx O x).Nonempty
+    · have e := inter_eq_left.mpr hall.1
+      have ha : Active O i B a x := ⟨hall.2,by rw [e]; exact h⟩
+      rw [toll,if_pos ha,budget_eq _ _ hall.2]
+      have eq := value_rec O _ _ hall.2 ha.2
+      rw [e] at eq
+      rw [eq]
+      apply sum_le_sum
+      intro k hk
+      rw [budget_eq _ _ (flip_inside hall.2 (hall.1 hk))]
+    simp [not_nonempty_iff_eq_empty.mp h]
+  rw [← nsmul_eq_mul,← sum_const]
+  apply sum_le_sum
+  intro k hk
+  by_cases hf : OnFace (insert i B) a x
+  · have hbad : ¬outIdx O x ⊆ insert i B := fun hs => hall ⟨hs,hf⟩
+    obtain ⟨j,hj,hout⟩ := not_subset.mp hbad
+    exact departure hc hb hx hf hj hout k hk
+  rw [toll,if_neg (show ¬Active O i B a x from fun h => hf h.1),sub_zero]
+  exact outside hc hl hx hf hk
+
+end
+end AxisCut
+
+/-! ### Every nonsink pays at least once. -/
+namespace AxisCut
+open Bio.RandomEdgeAUSO CutCore Finset
+noncomputable section
+
+
+
+def HasSide {n : ℕ} (O : AUSO n) (C : Set (Cube n)) (i : Fin n) := ∃ x ∈ C, ∃ j ≠ i, j ∈ outIdx O x
+
+def Covered {n : ℕ} (O : AUSO n) (C : Set (Cube n)) (i : Fin n) (x : Cube n) : Prop :=
+  ∃ B ∈ blocks O C i, OnFace (insert i B) (root O C i B) x
+
+
+theorem move_back {n : ℕ} {i : Fin n} {x : Cube n}
+    {B : Finset (Fin n)} {a : Cube n} (hf : OnFace (insert i B) a (flipAt x i)) :
+    OnFace (insert i B) a x := by
+  have h := flip_inside hf (mem_insert_self i B)
+  rwa [flipAt_involutive] at h
+
+theorem only_pivot {n : ℕ} {O : AUSO n} {i : Fin n} {x : Cube n}
+    (h : ¬∃ j ≠ i, j ∈ outIdx O x) (j : Fin n) (hj : j ∈ outIdx O x) :
+    j = i := by
+  by_contra e
+  exact h ⟨j,e,hj⟩
+
+theorem pivot_end {n : ℕ} {O : AUSO n} {i : Fin n} {x : Cube n} (h' : ¬∃ j ≠ i, j ∈ outIdx O (flipAt x i))
+    (hi : i ∈ outIdx O x) : outIdx O (flipAt x i) = ∅ := by
+  apply eq_empty_iff_forall_notMem.mpr
+  intro k hk
+  have hk' := only_pivot h' k hk
+  subst k
+  rw [mem_outIdx_iff,O.consistent,(mem_outIdx_iff _ _ _).mp hi] at hk
+  contradiction
+
+theorem side_cover {n : ℕ} {O : AUSO n} {C : Set (Cube n)} {i : Fin n} {x : Cube n} {j : Fin n}
+    (hc : Closed O C) (hx : x ∈ C) (hj : j ≠ i) (he : j ∈ outIdx O x) :
+    Covered O C i x := by
+  have hb := block_mem (O := O) (C := C) hj
+  exact ⟨_,hb,localized hc hb hx (mem_self hj) he⟩
+
+theorem sink_cover {n : ℕ} {O : AUSO n} {C : Set (Cube n)} {i : Fin n} {x : Cube n}
+    (hc : Closed O C) (hs : HasSide O C i) (hz : outIdx O x = ∅) :
+    Covered O C i x := by
+  classical
+  let S := univ.filter fun v => v ∈ C ∧ ∃ j ≠ i, j ∈ outIdx O v
+  obtain ⟨v,hv,hm⟩ := exists_max_image S O.rank (by
+    obtain ⟨w,hw,ew⟩ := hs
+    exact ⟨w,mem_filter.mpr ⟨mem_univ _,hw,ew⟩⟩)
+  obtain ⟨hvc,j,hj,he⟩ := (mem_filter.mp hv).2
+  have hb := block_mem (O := O) (C := C) hj
+  have hf := flip_inside (localized hc hb hvc (mem_self hj) he)
+    (mem_insert_of_mem (mem_self hj))
+  have aux (y : Cube n) (hy : y ∈ C) (hr : O.rank v < O.rank y) :
+      ¬∃ j ≠ i, j ∈ outIdx O y :=
+    fun hj' => (not_lt.mpr (hm y (mem_filter.mpr ⟨mem_univ _,hy,hj'⟩))) hr
+  have hy := hc hvc he
+  have ht := O.rank_mono _ _ ((mem_outIdx_iff _ _ _).mp he)
+  have hn := aux _ hy ht
+  by_cases h0 : outIdx O (flipAt v j) = ∅
+  · rw [(outIdx_bijective O).injective (hz.trans h0.symm)]
+    exact ⟨_,hb,hf⟩
+  obtain ⟨k,hk⟩ := nonempty_iff_ne_empty.mpr h0
+  obtain rfl := only_pivot hn k hk
+  have ht' := ht.trans (O.rank_mono _ _ ((mem_outIdx_iff _ _ _).mp hk))
+  have he' := pivot_end (aux _ (hc hy hk) ht') hk
+  rw [(outIdx_bijective O).injective (hz.trans he'.symm)]
+  exact ⟨_,hb,flip_inside hf (mem_insert_self _ _)⟩
+
+theorem pays {n : ℕ} {O : AUSO n} {C : Set (Cube n)} {i : Fin n} {x : Cube n}
+    (hc : Closed O C) (hs : HasSide O C i) (hx : x ∈ C) (hn : (outIdx O x).Nonempty) :
+    ∃ B ∈ blocks O C i, Active O i B (root O C i B) x := by
+  by_cases h : ∃ j ≠ i, j ∈ outIdx O x
+  · obtain ⟨j,hj,he⟩ := h
+    have hb := block_mem (O := O) (C := C) hj
+    exact ⟨_,hb,localized hc hb hx (mem_self hj) he,j,
+      mem_inter.mpr ⟨he,mem_insert_of_mem (mem_self hj)⟩⟩
+  obtain ⟨l,hl⟩ := hn
+  have hi : i ∈ outIdx O x := only_pivot h l hl ▸ hl
+  have hu : Covered O C i (flipAt x i) := by
+    by_cases h' : ∃ j ≠ i, j ∈ outIdx O (flipAt x i)
+    · obtain ⟨j,hj,he⟩ := h'
+      exact side_cover hc (hc hx hi) hj he
+    exact sink_cover hc hs (pivot_end h' hi)
+  obtain ⟨B,hb,hf⟩ := hu
+  exact ⟨B,hb,move_back hf,i,mem_inter.mpr ⟨hi,mem_insert_self _ _⟩⟩
+
+end
+end AxisCut
+
+/-! ### Expected overlap penalty and the additive split. -/
+namespace AxisCut
+open Bio.RandomEdgeAUSO CutCore Finset
+noncomputable section
+
+
+
+def total {n : ℕ} (O : AUSO n) (C : Set (Cube n)) (i : Fin n)
+    (x : Cube n) : ℝ := ∑ B ∈ blocks O C i, budget O C i B (root O C i B) x
+
+def charge {n : ℕ} (O : AUSO n) (C : Set (Cube n)) (i : Fin n)
+    (x : Cube n) : ℝ := ∑ B ∈ blocks O C i, toll O i B (root O C i B) x
+
+/-- Sum the reward over nonsink visits. The fuel has the same meaning
+as in expAux. The full cube cardinality therefore suffices. -/
+def earned {n : ℕ} (O : AUSO n) (f : Cube n → ℝ) : ℕ → Cube n → ℝ
+  | 0, _ => 0
+  | k+1, x => if (outIdx O x).card = 0 then 0
+      else f x + (∑ j ∈ outIdx O x, earned O f k (flipAt x j)) / ((outIdx O x).card : ℝ)
+
+def penalty {n : ℕ} (O : AUSO n) (C : Set (Cube n)) (i : Fin n)
+    (x : Cube n) := earned O (fun y => charge O C i y - 1) (2^n) x
+
+theorem total_nn {n : ℕ} (O : AUSO n) (C : Set (Cube n)) (i : Fin n) (x : Cube n) : 0 ≤ total O C i x :=
+  sum_nonneg (fun _ _ => budget_nn _ _ _ _ _ _)
+
+
+theorem pay_one {n : ℕ} {O : AUSO n} {C : Set (Cube n)} {i : Fin n} {x : Cube n}
+    (hc : Closed O C) (hs : HasSide O C i) (hx : x ∈ C)
+    (hn : (outIdx O x).card ≠ 0) : 1 ≤ charge O C i x := by
+  classical
+  obtain ⟨B,hb,ha⟩ := pays hc hs hx (card_pos.mp (Nat.pos_of_ne_zero hn))
+  have h : toll O i B (root O C i B) x ≤ charge O C i x :=
+    single_le_sum (f := fun A => toll O i A (root O C i A) x)
+      (fun _ _ => by unfold toll; split <;> norm_num) hb
+  rwa [toll,if_pos ha] at h
+
+theorem earn_nn {n : ℕ} {O : AUSO n} {C : Set (Cube n)} {i : Fin n} {x : Cube n}
+    (hc : Closed O C) (hs : HasSide O C i) (hx : x ∈ C) (m : ℕ) :
+    0 ≤ earned O (fun y => charge O C i y - 1) m x := by
+  induction m generalizing x with
+  | zero => exact le_refl _
+  | succ m ih =>
+    rw [earned]
+    split
+    · exact le_rfl
+    rename_i hn
+    exact add_nonneg (sub_nonneg.mpr (pay_one hc hs hx hn))
+      (div_nonneg (sum_nonneg fun _ hj => ih (hc hx hj)) (Nat.cast_nonneg _))
+
+theorem penalty_nn {n : ℕ} {O : AUSO n} {C : Set (Cube n)} {i : Fin n} {x : Cube n}
+    (hc : Closed O C) (hs : HasSide O C i) (hx : x ∈ C) :
+    0 ≤ penalty O C i x := earn_nn hc hs hx _
+
+theorem penalty_open {n : ℕ} {O : AUSO n} {C : Set (Cube n)} {i : Fin n} {x : Cube n}
+    (hc : Closed O C) (hs : HasSide O C i) (hx : x ∈ C)
+    (hn : (outIdx O x).card ≠ 0) : charge O C i x - 1 ≤ penalty O C i x := by
+  have hpow : 0 < (2 : ℕ)^n := by positivity
+  obtain ⟨m,hm⟩ : ∃ m, (2 : ℕ)^n = m+1 := ⟨2^n-1,by omega⟩
+  rw [penalty,hm,earned,if_neg hn]
+  exact le_add_of_nonneg_right (div_nonneg
+    (sum_nonneg fun _ hj => earn_nn hc hs (hc hx hj) m) (Nat.cast_nonneg _))
+
+theorem amortize {n : ℕ} {O : AUSO n} {C : Set (Cube n)} {x : Cube n}
+    (hc : Closed O C) (i : Fin n) (hx : x ∈ C) :
+    (∑ k ∈ outIdx O x, total O C i (flipAt x k)) ≤
+      (outIdx O x).card * (total O C i x - charge O C i x) := by
+  unfold total charge
+  rw [sum_comm,← sum_sub_distrib,mul_sum]
+  exact sum_le_sum (fun _ hb => one_block hc hb (localized hc hb) hx)
+
+theorem account {n : ℕ} {O : AUSO n} {C : Set (Cube n)} {x : Cube n}
+    (hc : Closed O C) (i : Fin n) (hx : x ∈ C) (m : ℕ) :
+    expAux O m x + earned O (fun y => charge O C i y - 1) m x ≤ total O C i x := by
+  induction m generalizing x with
+  | zero => simpa [expAux,earned] using total_nn O C i x
+  | succ m ih =>
+    rw [expAux,earned]
+    by_cases hn : (outIdx O x).card = 0
+    · rw [if_pos hn,if_pos hn,add_zero]
+      exact total_nn _ _ _ _
+    rw [if_neg hn,if_neg hn]
+    have hp : (0 : ℝ) < (outIdx O x).card := Nat.cast_pos.mpr (Nat.pos_of_ne_zero hn)
+    have hsum := (sum_le_sum (s := outIdx O x) (fun k hk => ih (hc hx hk))).trans
+      (amortize hc i hx)
+    rw [sum_add_distrib,mul_comm] at hsum
+    have hd := (div_le_iff₀ hp).mpr hsum
+    rw [add_div] at hd
+    linarith only [hd]
+
+theorem split_mean {n : ℕ} {O : AUSO n} {C : Set (Cube n)} {x : Cube n}
+    (hc : Closed O C) (i : Fin n) (hx : x ∈ C) :
+    expSteps O x + penalty O C i x ≤ total O C i x := account hc i hx _
+
+end
+end AxisCut
+
+/-! ### Shifted dimensions. A cut means that deleting i disconnects
+the graph on all other coordinates, including any inactive ones. -/
+namespace AxisCut
+open Bio.RandomEdgeAUSO CutCore Finset
+noncomputable section
+
+
+
+def Cut {n : ℕ} (O : AUSO n) (C : Set (Cube n)) (i : Fin n) : Prop := ∃ j k, j ≠ i ∧ k ≠ i ∧ ¬Linked O C i j k
+
+theorem partition {n : ℕ} (O : AUSO n) (C : Set (Cube n)) (i : Fin n) : (blocks O C i).biUnion id = univ.erase i := by
+  ext j
+  rw [mem_biUnion]
+  constructor
+  · rintro ⟨B,hb,hj⟩
+    exact mem_erase.mpr ⟨fun h => avoids hb (h ▸ hj),mem_univ _⟩
+  intro hj
+  have e := (mem_erase.mp hj).1
+  exact ⟨_,block_mem e,mem_self e⟩
+
+theorem count {n : ℕ} (O : AUSO n) (C : Set (Cube n)) (i : Fin n) : ∑ B ∈ blocks O C i, B.card = n - 1 := by
+  have hd : (blocks O C i : Set (Finset (Fin n))).PairwiseDisjoint id := by
+    intro A ha B hb hn
+    apply disjoint_left.mpr
+    intro j ja jb
+    exact hn ((eq_block ha ja).symm.trans (eq_block hb jb))
+  have ht := card_biUnion hd
+  rw [partition,card_erase_of_mem (mem_univ _),card_univ,Fintype.card_fin] at ht
+  exact ht.symm
+
+
+theorem smaller {n : ℕ} {O : AUSO n} {C : Set (Cube n)} {i : Fin n} {B : Finset (Fin n)}
+    (h : Cut O C i) (hb : B ∈ blocks O C i) :
+    2 ≤ (insert i B).card ∧ (insert i B).card < n := by
+  have hu : B.Nonempty := by
+    obtain ⟨j,hj,rfl⟩ := block_rep hb
+    exact ⟨j,mem_self hj⟩
+  have pos := card_pos.mpr hu
+  have k : insert i B ⊂ univ := by
+    refine ⟨subset_univ _,?_⟩
+    intro hh
+    obtain ⟨j,k,hj,hk,hn⟩ := h
+    have aj := (mem_insert.mp (hh (mem_univ j))).resolve_left hj
+    have ak := (mem_insert.mp (hh (mem_univ k))).resolve_left hk
+    rw [← eq_block hb aj] at ak
+    exact hn (mem_block.mp ak).2
+  have t := card_lt_card k
+  rw [card_univ,Fintype.card_fin] at t
+  exact ⟨by rw [card_insert_of_notMem (avoids hb)]; omega,t⟩
+
+theorem split_bound {n : ℕ} {O : AUSO n} {C : Set (Cube n)}
+    (hc : Closed O C) (i : Fin n) {x : Cube n} (hx : x ∈ C)
+    (f : Finset (Fin n) → ℝ) (hn : ∀ B ∈ blocks O C i, 0 ≤ f B)
+    (hf : ∀ B ∈ blocks O C i, ∀ y ∈ C, OnFace (insert i B) (root O C i B) y →
+      value O (insert i B) (root O C i B) y ≤ f B) :
+    expSteps O x + penalty O C i x ≤ ∑ B ∈ blocks O C i, f B := by
+  apply (split_mean hc i hx).trans
+  apply sum_le_sum
+  intro B hb
+  exact budget_le hx (hn B hb) (fun z hz => hf B hb z hz.1 hz.2.1)
+
+/-- If the only move anywhere in C is the chosen coordinate, the walk
+either has stopped or has exactly one step left. -/
+theorem no_side {n : ℕ} {O : AUSO n} {C : Set (Cube n)} {i : Fin n}
+    (hc : Closed O C) (hs : ¬HasSide O C i) {x : Cube n} (hx : x ∈ C) :
+    expSteps O x ≤ 1 := by
+  have hn (y : Cube n) (hy : y ∈ C) : ¬∃ j ≠ i, j ∈ outIdx O y := fun h => hs ⟨y,hy,h⟩
+  by_cases he : (outIdx O x).card = 0
+  · rw [expSteps_eq_zero_of_card_zero O he]
+    exact zero_le_one
+  obtain ⟨j,hj⟩ := card_pos.mp (Nat.pos_of_ne_zero he)
+  have hi : i ∈ outIdx O x := only_pivot (hn x hx) j hj ▸ hj
+  have hout := pivot_end (hn _ (hc hx hi)) hi
+  have eq : outIdx O x = {i} := eq_singleton_iff_unique_mem.mpr ⟨hi,only_pivot (hn x hx)⟩
+  rw [expSteps_bellman O he,eq,sum_singleton,
+    expSteps_eq_zero_of_card_zero O (card_eq_zero.mpr hout),zero_div,add_zero]
+
+/-- A strict increase of the mean per shifted dimension cannot occur
+across a one-coordinate separator. -/
+theorem shift {n : ℕ} {O : AUSO n} {C : Set (Cube n)} {i : Fin n}
+    (hc : Closed O C) (h : Cut O C i) {x : Cube n} (hx : x ∈ C)
+    (M : ℝ) (hp : 1 ≤ M)
+    (low : ∀ d : ℕ, 2 ≤ d → d < n → ∀ P : AUSO d, ∀ y : Cube d,
+      expSteps P y ≤ M * ((d - 1 : ℕ) : ℝ)) :
+    expSteps O x ≤ M * ((n - 1 : ℕ) : ℝ) := by
+  have hm : 0 ≤ M := zero_le_one.trans hp
+  by_cases hs : HasSide O C i
+  · have r := split_bound hc i hx (fun B => M * (B.card : ℝ))
+      (fun _ _ => mul_nonneg hm (Nat.cast_nonneg _)) (by
+        intro B hb y _ _
+        have ⟨h2,hl⟩ := smaller h hb
+        have t := low _ h2 hl (part O _ (root O C i B)) (get _ y)
+        have eq : (insert i B).card - 1 = B.card := by
+          rw [card_insert_of_notMem (avoids hb),Nat.add_sub_cancel]
+        rw [eq] at t
+        exact t)
+    rw [← mul_sum, ← Nat.cast_sum,count] at r
+    exact (le_add_of_nonneg_right (penalty_nn hc hs hx)).trans r
+  obtain ⟨j,_,hj,_,_⟩ := (show ∃ j k, j ≠ i ∧ k ≠ i ∧ ¬ Linked O C i j k from h)
+  have ⟨h2,hl⟩ := smaller (O := O) (C := C) (i := i)
+    h (block_mem hj)
+  apply (no_side hc hs hx).trans
+  have h1 : (1 : ℝ) ≤ ((n-1 : ℕ) : ℝ) := by exact_mod_cast (show 1 ≤ n-1 by omega)
+  exact one_le_mul_of_one_le_of_one_le hp h1
+
+end
+end AxisCut
+
+/-! ### Reduction to starts that remain connected after any one deletion. -/
+namespace AxisCut
+open Bio.RandomEdgeAUSO CutCore Finset
+noncomputable section
+
+
+inductive Visit {n : ℕ} (O : AUSO n) (s : Cube n) : Cube n → Prop
+  | start : Visit O s s
+  | move {v : Cube n} {j : Fin n} :
+      Visit O s v → j ∈ outIdx O v → Visit O s (flipAt v j)
+
+def reach {n : ℕ} (O : AUSO n) (s : Cube n) : Set (Cube n) := {v | Visit O s v}
+
+theorem visit_closed {n : ℕ} (O : AUSO n) (s : Cube n) : Closed O (reach O s) :=
+  fun _ hv _ hj => Visit.move hv hj
+
+def Robust {n : ℕ} (O : AUSO n) (s : Cube n) : Prop := ∀ i, ¬Cut O (reach O s) i
+
+/-- Test the shifted record through N on robust starts alone. -/
+theorem transfer {N : ℕ} {M : ℝ} (hp : 1 ≤ M)
+    (test : ∀ d : ℕ, 2 ≤ d → d ≤ N → ∀ P : AUSO d, ∀ s : Cube d, Robust P s →
+      expSteps P s ≤ M * ((d-1 : ℕ) : ℝ)) :
+    ∀ d : ℕ, 2 ≤ d → d ≤ N → ∀ P : AUSO d, ∀ s : Cube d,
+      expSteps P s ≤ M * ((d-1 : ℕ) : ℝ) := by
+  intro d
+  induction d using Nat.strong_induction_on with
+  | h d ih =>
+    intro hd hN P s
+    by_cases h : Robust P s
+    · exact test d hd hN P s h
+    unfold Robust at h
+    push Not at h
+    obtain ⟨i,hi⟩ := h
+    exact shift (visit_closed P s) hi (show s ∈ reach P s from Visit.start) M hp
+      (fun k hk hl => ih k hl hk (hl.le.trans hN))
+
+theorem record_iff (N : ℕ) (M : ℝ) (hp : 1 ≤ M) :
+    (∀ d : ℕ, 2 ≤ d → d ≤ N → ∀ P : AUSO d, ∀ s : Cube d,
+      expSteps P s ≤ M * ((d-1 : ℕ) : ℝ)) ↔
+    (∀ d : ℕ, 2 ≤ d → d ≤ N → ∀ P : AUSO d, ∀ s : Cube d, Robust P s →
+      expSteps P s ≤ M * ((d-1 : ℕ) : ℝ)) :=
+  ⟨fun h d h2 hn P s _ => h d h2 hn P s,transfer hp⟩
+
+/-- Every start that strictly beats the preceding rate must be robust. -/
+theorem strict_record {n : ℕ} (O : AUSO n) (s : Cube n) (M : ℝ) (hp : 1 ≤ M)
+    (low : ∀ d : ℕ, 2 ≤ d → d < n → ∀ P : AUSO d, ∀ y : Cube d,
+        expSteps P y ≤ M * ((d-1 : ℕ) : ℝ))
+    (high : M * ((n-1 : ℕ) : ℝ) < expSteps O s) : Robust O s := by
+  intro i h
+  exact high.not_ge (shift (visit_closed O s) h (show s ∈ reach O s from Visit.start) M hp low)
+
+end
+end AxisCut
+
+/-! ### Preserve the base even when the exponential estimate is only
+known with an unspecified constant. -/
+namespace AxisCut
+open Bio.RandomEdgeAUSO CutCore Finset
+noncomputable section
+
+
+def rate (A b δ : ℝ) (d : ℕ) := A * b^d / (1 + δ * ((d-2 : ℕ) : ℝ))
+
+theorem rate_mono {A b δ : ℝ} (ha : 1 ≤ A) (hp : 0 < δ) (hb : 1 + δ ≤ b) :
+    Monotone (rate A b δ) := by
+  have hA : 0 < A := by linarith
+  have hB : 0 < b := by linarith
+  apply monotone_nat_of_le_succ
+  intro d
+  unfold rate
+  have step : ((d+1-2 : ℕ) : ℝ) ≤ ((d-2 : ℕ) : ℝ) + 1 := by
+    exact_mod_cast (show d+1-2 ≤ d-2+1 by omega)
+  have h : 1 + δ * ((d+1-2 : ℕ) : ℝ) ≤ b * (1 + δ * ((d-2 : ℕ) : ℝ)) := by
+    calc
+      _ ≤ 1 + δ * (((d-2 : ℕ) : ℝ) + 1) :=
+        add_le_add_right (mul_le_mul_of_nonneg_left step hp.le) _
+      _ ≤ (1 + δ) * (1 + δ * ((d-2 : ℕ) : ℝ)) := by
+        nlinarith only [show 0 ≤ δ * δ * ((d-2 : ℕ) : ℝ) by positivity]
+      _ ≤ _ := mul_le_mul_of_nonneg_right hb (by positivity)
+  apply (div_le_div_iff₀ (by positivity) (by positivity)).mpr
+  rw [pow_succ,← mul_assoc,mul_assoc (A * b^d) b]
+  exact mul_le_mul_of_nonneg_left h (by positivity)
+
+theorem rate_one {A b δ : ℝ} (ha : 1 ≤ A) (hp : 0 < δ) (hb : 1 + δ ≤ b) (d : ℕ) :
+    1 ≤ rate A b δ d := by
+  apply le_trans _ (rate_mono ha hp hb (Nat.zero_le d))
+  simpa [rate] using ha
+
+theorem rate_sandwich {A b δ : ℝ} (ha : 1 ≤ A) (hp : 0 < δ) (hu : δ ≤ 1)
+    (hb : 1 + δ ≤ b) {d : ℕ} (hd : 2 ≤ d) :
+    A * b^d ≤ rate A b δ d * ((d-1 : ℕ) : ℝ) ∧
+      rate A b δ d * ((d-1 : ℕ) : ℝ) ≤ (A/δ) * b^d := by
+  have hA : 0 < A := by linarith
+  have hB : 0 < b := by linarith
+  have ht : ((d-1 : ℕ) : ℝ) = ((d-2 : ℕ) : ℝ) + 1 := by
+    exact_mod_cast (show d-1 = d-2+1 by omega)
+  have h := mul_le_mul_of_nonneg_right hu (Nat.cast_nonneg (α := ℝ) (d-2))
+  rw [ht,rate,div_mul_eq_mul_div,div_mul_eq_mul_div]
+  constructor
+  · rw [le_div_iff₀ (by positivity)]
+    exact mul_le_mul_of_nonneg_left (by linarith only [h]) (by positivity)
+  rw [div_le_div_iff₀ (by positivity) hp, mul_assoc]
+  exact mul_le_mul_of_nonneg_left (by linarith only [hu]) (by positivity)
+
+/-- Transfer A b^n on robust starts to (A/δ) b^n on all starts, with
+0 < δ ≤ min(1,b-1). In particular there is no polynomial loss. -/
+theorem preserve_base {n : ℕ} (O : AUSO n) {A b δ : ℝ} (ha : 1 ≤ A) (hp : 0 < δ) (hu : δ ≤ 1)
+    (hb : 1 + δ ≤ b) (test : ∀ d : ℕ, ∀ P : AUSO d, ∀ s : Cube d, Robust P s →
+      expSteps P s ≤ A * b^d) (s : Cube n) :
+    expSteps O s ≤ (A/δ) * b^n := by
+  by_cases hn : 2 ≤ n
+  · apply le_trans _ (rate_sandwich ha hp hu hb hn).2
+    apply transfer (N := n) (rate_one ha hp hb n) _ n hn le_rfl O s
+    intro d hd hl P y hy
+    exact (test d P y hy).trans ((rate_sandwich ha hp hu hb hd).1.trans
+      (mul_le_mul_of_nonneg_right (rate_mono ha hp hb hl) (Nat.cast_nonneg _)))
+  have h : (2 : ℕ)^n - 1 ≤ 1 := by
+    have : n = 0 ∨ n = 1 := by omega
+    rcases this with rfl|rfl <;> norm_num
+  apply (expSteps_le_pow_sub_one O s).trans
+  apply le_trans (show (((2 : ℕ)^n - 1 : ℕ) : ℝ) ≤ 1 by exact_mod_cast h)
+  exact one_le_mul_of_one_le_of_one_le ((one_le_div hp).mpr (hu.trans ha))
+    (one_le_pow₀ (by linarith))
+
+def Base (b : ℝ) : Prop := ∃ A : ℝ, 1 ≤ A ∧
+  ∀ d : ℕ, ∀ P : AUSO d, ∀ s : Cube d, expSteps P s ≤ A * b^d
+
+def RobustBase (b : ℝ) : Prop := ∃ A : ℝ, 1 ≤ A ∧
+  ∀ d : ℕ, ∀ P : AUSO d, ∀ s : Cube d, Robust P s → expSteps P s ≤ A * b^d
+
+theorem base_iff {b : ℝ} (hb : 1 < b) : Base b ↔ RobustBase b := by
+  constructor
+  · rintro ⟨A,ha,h⟩
+    exact ⟨A,ha,fun d P s _ => h d P s⟩
+  rintro ⟨A,ha,h⟩
+  let δ := min 1 (b-1)
+  have hp : 0 < δ := lt_min zero_lt_one (sub_pos.mpr hb)
+  have hu : δ ≤ 1 := min_le_left _ _
+  have ht : 1 + δ ≤ b := by linarith only [show δ ≤ b-1 from min_le_right _ _]
+  exact ⟨A/δ,(one_le_div hp).mpr (hu.trans ha),fun _ P => preserve_base P ha hp hu ht h⟩
+
+theorem subexponential_iff :
+    (∀ b : ℝ, 1 < b → Base b) ↔ (∀ b : ℝ, 1 < b → RobustBase b) :=
+  ⟨fun h b hb => (base_iff hb).mp (h b hb),fun h b hb => (base_iff hb).mpr (h b hb)⟩
+
+end
+end AxisCut
+
+/-! ## Separating several directions at once -/
+namespace Gates
+open AxisCut Bio.RandomEdgeAUSO CutCore Finset
+noncomputable section
+
+
+open scoped Classical in
+def due {n : ℕ} (O : AUSO n) (D : Finset (Fin n)) (a x : Cube n) := if OnFace D a x then value O D a x else 0
+
+def Cover {n : ℕ} {ι : Type} (I : Finset ι) (d : ι → Finset (Fin n))
+    (a₀ : ι → Cube n) (O : AUSO n) (C : Set (Cube n)) : Prop :=
+  ∀ x ∈ C, ∀ j ∈ outIdx O x, ∃ b ∈ I, OnFace (d b) (a₀ b) x ∧ j ∈ d b
+
+end
+end Gates
+
+namespace Gates
+open AxisCut Bio.RandomEdgeAUSO CutCore Finset
+noncomputable section
+
+
+
+
+/-- Connectivity by simultaneous outgoing choices after deleting S.
+The definition tests all properties preserved by one link. -/
+def Joined {n : ℕ} (O : AUSO n) (C : Set (Cube n)) (S : Finset (Fin n)) (j k : Fin n) : Prop :=
+  ∀ P : Fin n → Prop,
+    (∀ b c, b ∉ S → c ∉ S → Pair O C b c → P b → P c) → P j → P k
+
+open scoped Classical in
+def piece {n : ℕ} (O : AUSO n) (C : Set (Cube n)) (S : Finset (Fin n)) (j : Fin n) : Finset (Fin n) :=
+  (Sᶜ).filter (Joined O C S j)
+
+def pieces {n : ℕ} (O : AUSO n) (C : Set (Cube n)) (S : Finset (Fin n)) := (Sᶜ).image (piece O C S)
+
+
+theorem joined_refl {n : ℕ} {O : AUSO n} {C : Set (Cube n)} {j : Fin n} {S : Finset (Fin n)} : Joined O C S j j := fun _ _ h => h
+
+theorem joined_symm {n : ℕ} {O : AUSO n} {C : Set (Cube n)} {j : Fin n} {S : Finset (Fin n)} {k : Fin n}
+    (h : Joined O C S j k) : Joined O C S k j := by
+  intro P hp pk
+  exact h (fun b => P b → P j) (by
+    intro b c hb hc he hbj pc
+    obtain ⟨x,hx,eb,ec⟩ := he
+    exact hbj (hp c b hc hb ⟨x,hx,ec,eb⟩ pc)) (fun t => t) pk
+
+theorem joined_trans {n : ℕ} {O : AUSO n} {C : Set (Cube n)} {j : Fin n} {S : Finset (Fin n)} {k : Fin n}
+    {l : Fin n} (h : Joined O C S j k) (g : Joined O C S k l) :
+    Joined O C S j l := fun P hp hj => g P hp (h P hp hj)
+
+theorem mem_piece {n : ℕ} {O : AUSO n} {C : Set (Cube n)} {j : Fin n} {S : Finset (Fin n)} {k : Fin n} : k ∈ piece O C S j ↔ k ∉ S ∧ Joined O C S j k := by
+  classical
+  simp [piece]
+
+theorem in_own {n : ℕ} {O : AUSO n} {C : Set (Cube n)} {j : Fin n} {S : Finset (Fin n)}
+    (h : j ∉ S) : j ∈ piece O C S j := mem_piece.mpr ⟨h,joined_refl⟩
+
+theorem piece_mem {n : ℕ} {O : AUSO n} {C : Set (Cube n)} {j : Fin n} {S : Finset (Fin n)}
+    (h : j ∉ S) : piece O C S j ∈ pieces O C S :=
+  mem_image.mpr ⟨j,mem_compl.mpr h,rfl⟩
+
+
+theorem piece_rep {n : ℕ} {O : AUSO n} {C : Set (Cube n)} {S B : Finset (Fin n)}
+    (h : B ∈ pieces O C S) : ∃ b, b ∉ S ∧ piece O C S b = B := by
+  obtain ⟨b,hb,rfl⟩ := mem_image.mp h
+  exact ⟨b,mem_compl.mp hb,rfl⟩
+
+theorem away {n : ℕ} {O : AUSO n} {C : Set (Cube n)} {S B : Finset (Fin n)}
+    (h : B ∈ pieces O C S) {j : Fin n} (hj : j ∈ B) : j ∉ S := by
+  obtain ⟨_,_,rfl⟩ := piece_rep h
+  exact (mem_piece.mp hj).1
+
+theorem eq_piece {n : ℕ} {O : AUSO n} {C : Set (Cube n)} {j : Fin n} {S B : Finset (Fin n)}
+    (h : B ∈ pieces O C S) (hj : j ∈ B) : piece O C S j = B := by
+  obtain ⟨b,_,rfl⟩ := piece_rep h
+  have e := (mem_piece.mp hj).2
+  ext l
+  rw [mem_piece,mem_piece]
+  exact and_congr_right fun _ => ⟨joined_trans e,joined_trans (joined_symm e)⟩
+
+theorem cooccur {n : ℕ} {O : AUSO n} {C : Set (Cube n)} {j : Fin n} {S : Finset (Fin n)} {k : Fin n} {B : Finset (Fin n)}
+    (h : B ∈ pieces O C S) (hj : j ∈ B)
+    (hk : k ∉ S) (hp : Pair O C j k) : k ∈ B := by
+  have hn : j ∉ S := away h hj
+  rw [← eq_piece h hj]
+  exact mem_piece.mpr ⟨hk,fun _ step => step _ _ hn hk hp⟩
+
+/-- All sources of B-edges agree in every coordinate external to B and S. -/
+theorem same_outside {n : ℕ} {O : AUSO n} {C : Set (Cube n)} {j : Fin n} {S : Finset (Fin n)} {k : Fin n} {u v : Cube n} {B : Finset (Fin n)}
+    (hc : AxisCut.Closed O C) (h : B ∈ pieces O C S) (hj : j ∈ B) (hk : k ∈ B)
+    (hu : u ∈ C) (hv : v ∈ C) (eu : j ∈ outIdx O u) (ev : k ∈ outIdx O v)
+    (l : Fin n) (hl : l ∉ (S ∪ B)) : u l = v l := by
+  have hli : l ∉ S := fun e => hl (mem_union.mpr (.inl e))
+  have aux (b : Fin n) (hb : b ∈ B) : ¬Pair O C b l :=
+    fun hp => hl (mem_union.mpr (.inr (cooccur h hb hli hp)))
+  have hk' := hk
+  rw [← eq_piece h hj] at hk'
+  let P := fun b => b ∈ B ∧ ∀ x ∈ C, b ∈ outIdx O x → u l = x l
+  have start : P j := ⟨hj,fun _ hx ex => parallel hc (aux j hj) hu hx eu ex⟩
+  have step : ∀ b c, b ∉ S → c ∉ S → Pair O C b c → P b → P c := by
+    intro b c _ hc' hp hb
+    have hcb := cooccur h hb.1 hc' hp
+    obtain ⟨x,hx,eb,ec⟩ := hp
+    exact ⟨hcb,fun _ hy ey =>
+      (hb.2 x hx eb).trans (parallel hc (aux c hcb) hx hy ec ey)⟩
+  exact ((mem_piece.mp hk').2 P step start).2 v hv ev
+
+def Anchored {n : ℕ} (O : AUSO n) (C : Set (Cube n)) (S : Finset (Fin n)) (B : Finset (Fin n)) (a : Cube n) :=
+  ∀ ⦃x⦄, x ∈ C → ∀ ⦃b⦄, b ∈ B → b ∈ outIdx O x → OnFace (S ∪ B) a x
+
+theorem anchor_exists {n : ℕ} {O : AUSO n} {C : Set (Cube n)} {S B : Finset (Fin n)}
+    (hc : AxisCut.Closed O C) (h : B ∈ pieces O C S) :
+    ∃ a, Anchored O C S B a := by
+  by_cases ha : ∃ x ∈ C, ∃ j ∈ B, j ∈ outIdx O x
+  · obtain ⟨x,hx,j,hj,ex⟩ := ha
+    exact ⟨x, fun _ hy _ hk ey => same_outside hc h hk hj hy hx ey ex⟩
+  exact ⟨fun _ => false,fun y hy k hk ey => (ha ⟨y,hy,k,hk,ey⟩).elim⟩
+
+
+open scoped Classical in
+def anchor {n : ℕ} (O : AUSO n) (C : Set (Cube n)) (S : Finset (Fin n)) (B : Finset (Fin n)) : Cube n :=
+  if h : ∃ a, Anchored O C S B a then Classical.choose h else fun _ => false
+
+
+theorem anchored {n : ℕ} {O : AUSO n} {C : Set (Cube n)} {S B : Finset (Fin n)}
+    (hc : AxisCut.Closed O C) (h : B ∈ pieces O C S) :
+    Anchored O C S B (anchor O C S B) := by
+  have h' := anchor_exists hc h
+  rw [anchor,dif_pos h']
+  exact h'.choose_spec
+
+theorem distinct {n : ℕ} {O : AUSO n} {C : Set (Cube n)} {j : Fin n} {S B K : Finset (Fin n)}
+    (hb : B ∈ pieces O C S) (hk : K ∈ (pieces O C S).erase B) (hj : j ∈ B) :
+    j ∉ K := by
+  intro h
+  have ⟨ne,mem⟩ := mem_erase.mp hk
+  exact ne ((eq_piece mem h).symm.trans (eq_piece hb hj))
+
+end
+end Gates
+
+namespace Gates
+open AxisCut Bio.RandomEdgeAUSO CutCore Finset
+noncomputable section
+
+
+def Live {n : ℕ} (O : AUSO n) (C : Set (Cube n)) (S : Finset (Fin n)) (x : Cube n) :=
+  ∃ B ∈ pieces O C S, OnFace (S ∪ B) (anchor O C S B) x
+
+theorem lives {n : ℕ} {O : AUSO n} {C : Set (Cube n)} {x : Cube n} {j : Fin n} {S : Finset (Fin n)}
+    (hc : AxisCut.Closed O C) (hx : x ∈ C)
+    (hj : j ∈ outIdx O x) (ho : j ∉ S) :
+    OnFace (S ∪ piece O C S j) (anchor O C S (piece O C S j)) x :=
+  anchored hc (piece_mem ho) hx (in_own ho) hj
+
+theorem live_step {n : ℕ} {O : AUSO n} {C : Set (Cube n)} {x : Cube n} {j : Fin n} {S : Finset (Fin n)}
+    (hc : AxisCut.Closed O C) (hx : x ∈ C) (hj : j ∈ outIdx O x) :
+    Live O C S (flipAt x j) ↔ Live O C S x := by
+  by_cases ho : j ∈ S
+  · constructor
+    · rintro ⟨B,hb,h⟩
+      have h' := flip_inside h (mem_union.mpr (.inl ho))
+      rw [flipAt_involutive] at h'
+      exact ⟨B,hb,h'⟩
+    rintro ⟨B,hb,h⟩
+    exact ⟨B,hb,flip_inside h (mem_union.mpr (.inl ho))⟩
+  have h := lives hc hx hj ho
+  exact ⟨fun _ => ⟨_,piece_mem ho,h⟩,
+    fun _ => ⟨_,piece_mem ho,flip_inside h (mem_union.mpr (.inr (in_own ho)))⟩⟩
+
+theorem live_reach {n : ℕ} {O : AUSO n} {x : Cube n} {S : Finset (Fin n)} {s : Cube n}
+    (hx : x ∈ reach O s) : Live O (reach O s) S x ↔ Live O (reach O s) S s := by
+  change Visit O s x at hx
+  induction hx with
+  | start => exact Iff.rfl
+  | move hv hj ih => exact (live_step (visit_closed O s) hv hj).trans ih
+
+theorem live_cover {n : ℕ} {O : AUSO n} {S : Finset (Fin n)} {s : Cube n} (h : Live O (reach O s) S s) :
+    Cover (pieces O (reach O s) S) (S ∪ ·) (anchor O (reach O s) S) O (reach O s) := by
+  intro x hx j hj
+  by_cases ho : j ∈ S
+  · obtain ⟨B,hb,hf⟩ := (live_reach hx).mpr h
+    exact ⟨B,hb,hf,mem_union.mpr (.inl ho)⟩
+  exact ⟨_,piece_mem ho,lives (visit_closed O s) hx hj ho,mem_union.mpr (.inr (in_own ho))⟩
+
+theorem confined {n : ℕ} {O : AUSO n} {x : Cube n} {S : Finset (Fin n)} {s : Cube n}
+    (h : ¬Live O (reach O s) S s) (hx : x ∈ reach O s) :
+    outIdx O x ⊆ S := by
+  intro j hj
+  by_contra ho
+  exact h ((live_reach hx).mp ⟨_,piece_mem ho,lives (visit_closed O s) hx hj ho⟩)
+
+end
+end Gates
+
+/-! ### One joint reserve for all faces
+
+At a visited vertex one containing face has already paid for entry.
+Pay at most one restart for each of the other incidences, even if
+that vertex has possible predecessors from several different pieces. -/
+namespace Gates
+open AxisCut Bio.RandomEdgeAUSO CutCore Finset
+noncomputable section
+
+
+
+open scoped Classical in
+def present {n : ℕ} {ι : Type} (I : Finset ι) (d : ι → Finset (Fin n)) (p : ι → Cube n)
+    (x : Cube n) := I.filter fun i => OnFace (d i) (p i) x
+
+def mass {n : ℕ} {ι : Type} (I : Finset ι) (d : ι → Finset (Fin n)) (p : ι → Cube n)
+    (O : AUSO n) (x : Cube n) := ∑ i ∈ present I d p x, value O (d i) (p i) x
+
+def extra {n : ℕ} {ι : Type} (I : Finset ι) (d : ι → Finset (Fin n)) (p : ι → Cube n)
+    (x : Cube n) : ℝ := ((present I d p x).card : ℝ) - 1
+
+open scoped Classical in
+def price {n : ℕ} {ι : Type} (d : ι → Finset (Fin n)) (p : ι → Cube n)
+    (O : AUSO n) (x : Cube n) (j : Fin n) (i : ι) : ℝ :=
+  if OnFace (d i) (p i) x ∧ j ∈ d i then value O (d i) (p i) (flipAt x j) + 1 else 0
+
+theorem present_iff {n : ℕ} {ι : Type} (I : Finset ι) (d : ι → Finset (Fin n)) (p : ι → Cube n)
+    (x : Cube n) (i : ι) :
+    i ∈ present I d p x ↔ i ∈ I ∧ OnFace (d i) (p i) x := by
+  classical
+  exact mem_filter
+
+theorem extra_nn {n : ℕ} {x : Cube n} {ι : Type} (I : Finset ι) (d : ι → Finset (Fin n)) (p : ι → Cube n)
+    (g : (present I d p x).Nonempty) : 0 ≤ extra I d p x := by
+  have t : 1 ≤ (present I d p x).card := card_pos.mpr g
+  exact sub_nonneg.mpr (by exact_mod_cast t)
+
+theorem mass_nn {n : ℕ} {ι : Type} (I : Finset ι) (d : ι → Finset (Fin n)) (p : ι → Cube n)
+    (O : AUSO n) (x : Cube n) : 0 ≤ mass I d p O x :=
+  sum_nonneg fun _ _ => value_nn _ _ _ _
+
+theorem mass_at {n : ℕ} {O : AUSO n} {x : Cube n} {M : ℝ} {ι : Type} (I : Finset ι) (d : ι → Finset (Fin n)) (p : ι → Cube n)
+    (i : ι) (hi : i ∈ present I d p x)
+    (h : ∀ i ∈ I, ∀ v, value O (d i) (p i) v ≤ M) :
+    mass I d p O x ≤ value O (d i) (p i) x + extra I d p x * M := by
+  classical
+  unfold mass
+  rw [← add_sum_erase _ _ hi]
+  apply add_le_add le_rfl
+  calc
+    _ ≤ ∑ _j ∈ (present I d p x).erase i, M :=
+      sum_le_sum fun j hj => h j ((present_iff _ _ _ _ _).mp (mem_erase.mp hj).2).1 x
+    _ = _ := by
+      rw [sum_const,nsmul_eq_mul,card_erase_of_mem hi,Nat.cast_sub (card_pos.mpr ⟨i,hi⟩),
+        Nat.cast_one,extra]
+
+theorem price_nn {n : ℕ} {ι : Type} (d : ι → Finset (Fin n)) (p : ι → Cube n)
+    (O : AUSO n) (x : Cube n) (j : Fin n) (i : ι) : 0 ≤ price d p O x j i := by
+  classical
+  rw [price]
+  split
+  · exact add_nonneg (value_nn _ _ _ _) zero_le_one
+  exact le_rfl
+
+theorem arrival {n : ℕ} {O : AUSO n} {C : Set (Cube n)} {x : Cube n} {j : Fin n} {M : ℝ} {ι : Type} (I : Finset ι) (d : ι → Finset (Fin n)) (p : ι → Cube n)
+    (hc : Cover I d p O C) (hx : x ∈ C) (hj : j ∈ outIdx O x)
+    (h : ∀ i ∈ I, ∀ v, value O (d i) (p i) v ≤ M) :
+    mass I d p O (flipAt x j) + 1 ≤
+      (∑ i ∈ I, price d p O x j i) + extra I d p (flipAt x j) * M := by
+  classical
+  obtain ⟨i,hi,hf,hd⟩ := hc _ hx _ hj
+  have hg := (present_iff I d p (flipAt x j) i).mpr ⟨hi,flip_inside hf hd⟩
+  have lo := single_le_sum (s := I) (f := price d p O x j)
+    (fun k _ => price_nn d p O x j k) hi
+  rw [price,if_pos ⟨hf,hd⟩] at lo
+  linarith only [lo,mass_at I d p i hg h]
+
+theorem price_balance {n : ℕ} {ι : Type} (d : ι → Finset (Fin n)) (p : ι → Cube n)
+    (O : AUSO n) (x : Cube n) (i : ι) :
+    (∑ j ∈ outIdx O x, price d p O x j i) ≤ (outIdx O x).card * due O (d i) (p i) x := by
+  classical
+  by_cases hf : OnFace (d i) (p i) x
+  · have e : (outIdx O x).filter (fun j => j ∈ d i) = outIdx O x ∩ d i := by
+      ext j
+      simp
+    simp only [price,hf,true_and,due,if_true]
+    rw [← sum_filter,e]
+    by_cases hn : (outIdx O x ∩ d i).Nonempty
+    · rw [sum_add_distrib,← value_rec O _ _ hf hn,sum_const,nsmul_eq_mul]
+      have ht := mul_le_mul_of_nonneg_right
+        (Nat.cast_le (α := ℝ) |>.mpr (card_le_card (show outIdx O x ∩ d i ⊆ outIdx O x from inter_subset_left)))
+        (value_nn O (d i) (p i) x)
+      linarith only [ht]
+    rw [not_nonempty_iff_eq_empty.mp hn,sum_empty]
+    exact mul_nonneg (Nat.cast_nonneg _) (value_nn _ _ _ _)
+  simp [price,due,hf]
+
+theorem balance {n : ℕ} {ι : Type} (I : Finset ι) (d : ι → Finset (Fin n)) (p : ι → Cube n)
+    (O : AUSO n) (x : Cube n) :
+    (∑ j ∈ outIdx O x, ∑ i ∈ I, price d p O x j i) ≤
+      (outIdx O x).card * mass I d p O x := by
+  classical
+  rw [sum_comm,mass,present,sum_filter,mul_sum]
+  exact sum_le_sum fun i _ => price_balance d p O x i
+
+end
+end Gates
+
+namespace Gates
+open AxisCut Bio.RandomEdgeAUSO CutCore Finset
+noncomputable section
+
+
+
+open scoped Classical in
+def later {n : ℕ} (O : AUSO n) (C : Set (Cube n)) (x : Cube n) :=
+  univ.filter fun y => y ∈ C ∧ O.rank x < O.rank y
+
+def reserve {n : ℕ} {ι : Type} (I : Finset ι) (d : ι → Finset (Fin n)) (p : ι → Cube n)
+    (O : AUSO n) (C : Set (Cube n)) (M : ℝ) (x : Cube n) :=
+  ∑ y ∈ later O C x, extra I d p y * M
+
+def balanceDue {n : ℕ} {ι : Type} (I : Finset ι) (d : ι → Finset (Fin n)) (p : ι → Cube n)
+    (O : AUSO n) (C : Set (Cube n)) (M : ℝ) (x : Cube n) :=
+  mass I d p O x + reserve I d p O C M x
+
+theorem paid_step {n : ℕ} {O : AUSO n} {C : Set (Cube n)} {x : Cube n} {j : Fin n} {M : ℝ} {ι : Type} (I : Finset ι) (d : ι → Finset (Fin n)) (p : ι → Cube n)
+    (hc : Cover I d p O C) (hx : x ∈ C) (hj : j ∈ outIdx O x)
+    (h : ∀ i ∈ I, ∀ v, value O (d i) (p i) v ≤ M)
+    (hcl : AxisCut.Closed O C) (hn : 0 ≤ M)
+    (g : ∀ v ∈ C, (present I d p v).Nonempty) :
+    balanceDue I d p O C M (flipAt x j) + 1 ≤
+        (∑ i ∈ I, price d p O x j i) + reserve I d p O C M x := by
+  classical
+  let z := flipAt x j
+  have hr : O.rank x < O.rank z := O.rank_mono _ _ ((mem_outIdx_iff _ _ _).mp hj)
+  have he : z ∉ later O C z := fun t => (lt_irrefl _) (mem_filter.mp t).2.2
+  have hs : insert z (later O C z) ⊆ later O C x := by
+    intro y hy
+    rcases mem_insert.mp hy with h'|h'
+    · subst y
+      exact mem_filter.mpr ⟨mem_univ _,hcl hx hj,hr⟩
+    have hy' := (mem_filter.mp h').2
+    exact mem_filter.mpr ⟨mem_univ _,hy'.1,hr.trans hy'.2⟩
+  have hsum : extra I d p z * M + reserve I d p O C M z ≤ reserve I d p O C M x := by
+    rw [reserve,reserve,← sum_insert (f := fun y => extra I d p y * M) he]
+    exact sum_le_sum_of_subset_of_nonneg hs
+      (fun v hv _ => mul_nonneg (extra_nn I d p (g v (mem_filter.mp hv).2.1)) hn)
+  dsimp [z] at hsum
+  rw [balanceDue]
+  linarith only [arrival I d p hc hx hj h,hsum]
+
+theorem amortized {n : ℕ} {O : AUSO n} {C : Set (Cube n)} {x : Cube n} {M : ℝ} {ι : Type} (I : Finset ι) (d : ι → Finset (Fin n)) (p : ι → Cube n)
+    (hc : Cover I d p O C) (hx : x ∈ C)
+    (h : ∀ i ∈ I, ∀ v, value O (d i) (p i) v ≤ M)
+    (hcl : AxisCut.Closed O C) (hn : 0 ≤ M)
+    (g : ∀ v ∈ C, (present I d p v).Nonempty) (k : ℕ) :
+    expAux O k x ≤ balanceDue I d p O C M x := by
+  classical
+  have nn (y : Cube n) : 0 ≤ balanceDue I d p O C M y :=
+    add_nonneg (mass_nn _ _ _ _ _) (sum_nonneg fun v hv =>
+      mul_nonneg (extra_nn I d p (g v (mem_filter.mp hv).2.1)) hn)
+  induction k generalizing x with
+  | zero => exact nn x
+  | succ k ih =>
+    rw [expAux]
+    split
+    · exact nn x
+    rename_i he
+    have hp : (0 : ℝ) < (outIdx O x).card := Nat.cast_pos.mpr (Nat.pos_of_ne_zero he)
+    have hs := sum_le_sum (s := outIdx O x) (fun j hj =>
+      (add_le_add (ih (hcl hx hj)) (le_refl (1 : ℝ))).trans
+        (paid_step I d p hc hx hj h hcl hn g))
+    rw [sum_add_distrib,sum_add_distrib,sum_const,sum_const,nsmul_eq_mul,nsmul_eq_mul] at hs
+    rw [add_comm,← le_sub_iff_add_le,div_le_iff₀ hp,balanceDue]
+    linarith only [hs,balance I d p O x]
+
+open scoped Classical in
+def states {n : ℕ} (C : Set (Cube n)) := univ.filter fun x => x ∈ C
+
+theorem shared_bound {n : ℕ} {O : AUSO n} {C : Set (Cube n)} {x : Cube n} {M : ℝ} {ι : Type} (I : Finset ι) (d : ι → Finset (Fin n)) (p : ι → Cube n)
+    (hc : Cover I d p O C) (hx : x ∈ C)
+    (h : ∀ i ∈ I, ∀ v, value O (d i) (p i) v ≤ M)
+    (hcl : AxisCut.Closed O C) (hn : 0 ≤ M)
+    (g : ∀ v ∈ C, (present I d p v).Nonempty) :
+    expSteps O x ≤ (1 + ∑ v ∈ states C, extra I d p v) * M := by
+  classical
+  have hsub : insert x (later O C x) ⊆ states C := by
+    intro y hy
+    rcases mem_insert.mp hy with h'|h'
+    · subst y
+      exact mem_filter.mpr ⟨mem_univ _,hx⟩
+    exact mem_filter.mpr ⟨mem_univ _,(mem_filter.mp h').2.1⟩
+  have hle : extra I d p x * M + reserve I d p O C M x ≤ ∑ v ∈ states C, extra I d p v * M := by
+    have hx' : x ∉ later O C x := fun t => (lt_irrefl _) (mem_filter.mp t).2.2
+    rw [reserve,← sum_insert (f := fun y => extra I d p y * M) hx']
+    exact sum_le_sum_of_subset_of_nonneg hsub
+      (fun v hv _ => mul_nonneg (extra_nn I d p (g v (mem_filter.mp hv).2)) hn)
+  obtain ⟨i,hi⟩ := g _ hx
+  have hi' := ((present_iff _ _ _ _ _).mp hi).1
+  apply (amortized I d p hc hx h hcl hn g (2^n)).trans
+  rw [balanceDue,add_mul,one_mul,sum_mul]
+  linarith only [mass_at I d p i hi h,h i hi' x,hle]
+
+end
+end Gates
+
+namespace Gates
+open AxisCut Bio.RandomEdgeAUSO CutCore Finset
+noncomputable section
+
+
+
+def Fixed {n : ℕ} (s : Cube n) (B : Finset (Fin n)) (x : Cube n) := ∀ j ∈ B, x j = s j
+
+def Touch {n : ℕ} (O : AUSO n) (s : Cube n) (S : Finset (Fin n)) (x : Cube n) :=
+  present (pieces O (reach O s) S) (S ∪ ·) (anchor O (reach O s) S) x
+
+theorem touching {n : ℕ} {O : AUSO n} {x : Cube n} {S B : Finset (Fin n)} {s : Cube n} : B ∈ Touch O s S x ↔ B ∈ pieces O (reach O s) S ∧
+    OnFace (S ∪ B) (anchor O (reach O s) S B) x :=
+  present_iff _ _ _ _ _
+
+theorem fixed_by_other {n : ℕ} {O : AUSO n} {x y : Cube n} {S B : Finset (Fin n)} {s : Cube n} {K : Finset (Fin n)}
+    (hb : B ∈ pieces O (reach O s) S)
+    (hk : K ∈ Touch O s S x) (ne : K ≠ B)
+    (hy : OnFace (S ∪ K) (anchor O (reach O s) S K) y)
+    (h : Fixed s B y) : Fixed s B x := by
+  obtain ⟨hm,hf⟩ := touching.mp hk
+  intro j hj
+  have hn : j ∉ S ∪ K := by
+    simp [away hb hj,distinct hb (mem_erase.mpr ⟨ne,hm⟩) hj]
+  exact (hf j hn).trans ((hy j hn).symm.trans (h j hj))
+
+/-- If neither of two touching pieces has its initial internal bits at
+the meeting point, neither could have been the first one to move. -/
+theorem unique_change {n : ℕ} {O : AUSO n} {x : Cube n} {S B : Finset (Fin n)} {s : Cube n} {K : Finset (Fin n)}
+    (hx : x ∈ reach O s)
+    (hb : B ∈ Touch O s S x) (hk : K ∈ Touch O s S x) (ne : K ≠ B) :
+    Fixed s B x ∨ Fixed s K x := by
+  by_contra! h
+  have hb' := (touching.mp hb).1
+  have hk' := (touching.mp hk).1
+  have aux (y : Cube n) (hy : y ∈ reach O s) : Fixed s B y ∧ Fixed s K y := by
+    change Visit O s y at hy
+    induction hy with
+    | start => exact ⟨fun _ _ => rfl,fun _ _ => rfl⟩
+    | @move y j hv hj ih =>
+      have hnB : j ∉ B := by
+        intro he
+        have hf := anchored (visit_closed O s) hb' hv he hj
+        exact h.2 (fixed_by_other hk' hb ne.symm hf ih.2)
+      have hnK : j ∉ K := by
+        intro he
+        have hf := anchored (visit_closed O s) hk' hv he hj
+        exact h.1 (fixed_by_other hb' hk ne hf ih.1)
+      constructor
+      · intro l hl
+        rw [flipAt_ne_coord _ (show l ≠ j from fun e => hnB (e ▸ hl)),ih.1 _ hl]
+      intro l hl
+      rw [flipAt_ne_coord _ (show l ≠ j from fun e => hnK (e ▸ hl)),ih.2 _ hl]
+  exact h.1 (aux _ hx).1
+
+open scoped Classical in
+def ticket {n : ℕ} (O : AUSO n) (s : Cube n) (S B : Finset (Fin n)) (x : Cube n) : ℝ :=
+  if B ∈ Touch O s S x ∧ Fixed s B x then 1 else 0
+
+theorem chargeable {n : ℕ} {O : AUSO n} {x : Cube n} {S : Finset (Fin n)} {s : Cube n} {R : Finset (Fin n)}
+    (hx : x ∈ reach O s) (hr : R ∈ Touch O s S s) (ht : (Touch O s S x).Nonempty) :
+    ∃ B ∈ Touch O s S x, ∀ K ∈ (Touch O s S x).erase B, K ≠ R ∧ Fixed s K x := by
+  classical
+  by_cases h : R ∈ Touch O s S x
+  · refine ⟨R,h,?_⟩
+    intro K hk
+    obtain ⟨ne,hm⟩ := mem_erase.mp hk
+    exact ⟨ne,fixed_by_other (touching.mp hm).1 h ne.symm (touching.mp hr).2 (fun _ _ => rfl)⟩
+  by_cases t : ∃ B ∈ Touch O s S x, ¬Fixed s B x
+  · obtain ⟨B,hb,hn⟩ := t
+    refine ⟨B,hb,?_⟩
+    intro K hk
+    obtain ⟨ne,hm⟩ := mem_erase.mp hk
+    exact ⟨fun e => h (e ▸ hm),(unique_change hx hb hm ne).resolve_left hn⟩
+  obtain ⟨B,hb⟩ := ht
+  refine ⟨B,hb,?_⟩
+  intro K hk
+  have hm := (mem_erase.mp hk).2
+  exact ⟨fun e => h (e ▸ hm), Classical.byContradiction fun hn => t ⟨K,hm,hn⟩⟩
+
+end
+end Gates
+
+namespace Gates
+open AxisCut Bio.RandomEdgeAUSO CutCore Finset
+noncomputable section
+
+
+
+theorem ticket_total {n : ℕ} (O : AUSO n) (s : Cube n) (S B : Finset (Fin n)) :
+    ∑ x ∈ states (reach O s), ticket O s S B x ≤ (2 : ℝ)^S.card := by
+  classical
+  unfold ticket
+  rw [← sum_filter,sum_const,nsmul_eq_mul,mul_one]
+  let F := (states (reach O s)).filter fun x => B ∈ Touch O s S x ∧ Fixed s B x
+  have hinj : Set.InjOn (get S) F := by
+    intro x hx y hy he
+    obtain ⟨hxb,fx⟩ := (mem_filter.mp hx).2
+    obtain ⟨hyb,fy⟩ := (mem_filter.mp hy).2
+    funext j
+    by_cases hj : j ∈ S
+    · obtain ⟨k,rfl⟩ := axis_onto S hj
+      exact congrFun he k
+    by_cases hb : j ∈ B
+    · exact (fx j hb).trans (fy j hb).symm
+    have hn : j ∉ S ∪ B := by simp [hj,hb]
+    exact ((touching.mp hxb).2 j hn).trans ((touching.mp hyb).2 j hn).symm
+  have t : F.card ≤ 2^S.card := by
+    rw [← card_image_of_injOn hinj]
+    simpa [Cube] using card_le_univ (F.image (get S))
+  exact_mod_cast t
+
+theorem ticket_cover {n : ℕ} {O : AUSO n} {x : Cube n} {S : Finset (Fin n)} {s : Cube n} {R : Finset (Fin n)}
+    (hx : x ∈ reach O s) (hr : R ∈ Touch O s S s) (ht : (Touch O s S x).Nonempty) :
+    extra (pieces O (reach O s) S) (S ∪ ·) (anchor O (reach O s) S) x ≤
+      ∑ K ∈ (pieces O (reach O s) S).erase R, ticket O s S K x := by
+  classical
+  obtain ⟨B,hb,he⟩ := chargeable hx hr ht
+  have sub : (Touch O s S x).erase B ⊆ (pieces O (reach O s) S).erase R := by
+    intro K hk
+    exact mem_erase.mpr ⟨(he K hk).1,(touching.mp (mem_erase.mp hk).2).1⟩
+  refine le_trans ?_ (sum_le_sum_of_subset_of_nonneg sub (by
+    intros;unfold ticket;split <;> norm_num))
+  have e : (∑ K ∈ (Touch O s S x).erase B, ticket O s S K x) =
+      ∑ _K ∈ (Touch O s S x).erase B, (1 : ℝ) := by
+    apply sum_congr rfl
+    intro K hk
+    exact if_pos ⟨(mem_erase.mp hk).2,(he K hk).2⟩
+  rw [e,sum_const,nsmul_eq_mul,mul_one,card_erase_of_mem hb,
+    Nat.cast_sub (card_pos.mpr ht),Nat.cast_one]
+  exact le_rfl
+
+theorem total_extra {n : ℕ} {O : AUSO n} {S : Finset (Fin n)} {s : Cube n} (hl : Live O (reach O s) S s) :
+    (∑ x ∈ states (reach O s), extra (pieces O (reach O s) S) (S ∪ ·) (anchor O (reach O s) S) x) ≤
+      ((((pieces O (reach O s) S).card - 1) * 2^S.card : ℕ) : ℝ) := by
+  classical
+  obtain ⟨R,hr,hf⟩ := hl
+  have hroot : R ∈ Touch O s S s := touching.mpr ⟨hr,hf⟩
+  have ht (x : Cube n) (hx : x ∈ reach O s) : (Touch O s S x).Nonempty := by
+    obtain ⟨B,hb,hg⟩ := (live_reach hx).mpr (show Live O (reach O s) S s from ⟨R,hr,hf⟩)
+    exact ⟨B,touching.mpr ⟨hb,hg⟩⟩
+  apply le_trans (sum_le_sum (s := states (reach O s)) (fun x hx =>
+    ticket_cover (mem_filter.mp hx).2 hroot (ht x (mem_filter.mp hx).2)))
+  rw [sum_comm]
+  apply le_trans (sum_le_sum (fun B _ => ticket_total O s S B))
+  rw [sum_const,nsmul_eq_mul,card_erase_of_mem hr,Nat.cast_mul,Nat.cast_pow,Nat.cast_ofNat]
+
+/-- Only one initial allowance and at most 2^|S| additional allowances
+per other component, including all departures and returns. -/
+theorem sharp_split {n : ℕ} {O : AUSO n} {M : ℝ} {S : Finset (Fin n)} {s : Cube n}
+    (hl : Live O (reach O s) S s) (hn : 0 ≤ M)
+    (bound : ∀ B ∈ pieces O (reach O s) S, ∀ y,
+      value O (S ∪ B) (anchor O (reach O s) S B) y ≤ M) :
+    expSteps O s ≤
+      (1 + ((((pieces O (reach O s) S).card - 1) * 2^S.card : ℕ) : ℝ)) * M := by
+  have ht (x : Cube n) (hx : x ∈ reach O s) : (Touch O s S x).Nonempty := by
+    obtain ⟨B,hb,hg⟩ := (live_reach hx).mpr hl
+    exact ⟨B,touching.mpr ⟨hb,hg⟩⟩
+  apply (shared_bound _ _ _ (live_cover hl) (show s ∈ reach O s from Visit.start)
+    bound (visit_closed O s) hn ht).trans
+  exact mul_le_mul_of_nonneg_right (add_le_add le_rfl (total_extra hl)) hn
+
+end
+end Gates
+namespace Gates
+open AxisCut Bio.RandomEdgeAUSO CutCore Finset
+noncomputable section
+
+
+theorem confined_bound {n : ℕ} {O : AUSO n} {M : ℝ} {S : Finset (Fin n)} {s : Cube n}
+    (h : ¬Live O (reach O s) S s)
+    (hn : 0 ≤ M) (bound : ∀ y, value O S s y ≤ M) : expSteps O s ≤ M := by
+  classical
+  have hx : s ∈ reach O s := Visit.start
+  have inside (v : Cube n) (hv : v ∈ reach O s) : OnFace S s v := by
+    change Visit O s v at hv
+    induction hv with
+    | start => exact fun _ _ => rfl
+    | move hw hj ih => exact flip_inside ih (confined h hw hj)
+  have cov : Cover ({()} : Finset Unit) (fun _ => S) (fun _ => s) O (reach O s) :=
+    fun v hv _ hj => ⟨(),mem_singleton_self _,inside v hv,confined h hv hj⟩
+  have only (v : Cube n) (hv : v ∈ reach O s) :
+      present ({()} : Finset Unit) (fun _ => S) (fun _ => s) v = {()} := by
+    ext i
+    rw [present_iff]
+    simp [inside v hv]
+  have t := shared_bound _ _ _ cov hx (fun _ _ => bound) (visit_closed O s) hn
+    (by intro v hv;rw [only v hv];exact singleton_nonempty _)
+  have eq : (∑ v ∈ states (reach O s),
+      extra ({()} : Finset Unit) (fun _ => S) (fun _ => s) v) = 0 := by
+    apply sum_eq_zero
+    intro v hv
+    rw [extra,only v (mem_filter.mp hv).2,card_singleton,Nat.cast_one,sub_self]
+  rwa [eq,add_zero,one_mul] at t
+
+end
+end Gates
+
+/-! ### A necessary separator test for an exponential record. -/
+
+namespace Gates
+open AxisCut Bio.RandomEdgeAUSO CutCore Finset
+noncomputable section
+
+
+def factor (r t : ℕ) : ℕ := 1 + (r-1) * 2^t
+
+theorem pieces_pos {n : ℕ} {S : Finset (Fin n)} (O : AUSO n) (C : Set (Cube n)) (h : S ≠ univ) :
+    0 < (pieces O C S).card := by
+  have t : ∃ j, j ∉ S := by
+    by_contra! e
+    exact h (eq_univ_of_forall e)
+  obtain ⟨j,hj⟩ := t
+  exact card_pos.mpr ⟨_,piece_mem hj⟩
+
+theorem piece_count {n : ℕ} {O : AUSO n} {C : Set (Cube n)} {S B : Finset (Fin n)} (hb : B ∈ pieces O C S) :
+    (pieces O C S).card ≤ (n - (S ∪ B).card) + 1 := by
+  have h : (pieces O C S).erase B ⊆ ((S ∪ B)ᶜ).image (piece O C S) := by
+    intro K hk
+    obtain ⟨j,hj,e⟩ := piece_rep (mem_erase.mp hk).2
+    have hn : j ∉ B := fun m => (mem_erase.mp hk).1 (e.symm.trans (eq_piece hb m))
+    exact mem_image.mpr ⟨j,by simp [hj,hn],e⟩
+  have t := (card_le_card h).trans card_image_le
+  rw [card_erase_of_mem hb,card_compl,Fintype.card_fin] at t
+  omega
+
+theorem factor_pos (r t : ℕ) : 1 ≤ factor r t := by unfold factor; omega
+
+/-- For every proper deletion, some remaining component must leave few
+coordinates outside it and the deleted set. Uses all axes as vertices. -/
+def Test {n : ℕ} (O : AUSO n) (s : Cube n) (b : ℝ) : Prop :=
+  ∀ S : Finset (Fin n), S ≠ univ → ∃ B ∈ pieces O (reach O s) S,
+      b^(n - (S ∪ B).card) ≤ (factor (pieces O (reach O s) S).card S.card : ℝ)
+
+/-- The scalar estimate shared by every component. -/
+theorem shrink {n : ℕ} {b : ℝ} {d : ℕ}
+    (f : ℕ → ℝ) (hf : 0 ≤ f d) (hg : f d * b^(n-d) ≤ f n)
+    {r : ℕ} (hr : 1 ≤ r) (ht : (r : ℝ) < b^(n-d)) :
+    d < n ∧ f d ≤ f n / r := by
+  have hr' : (1 : ℝ) ≤ r := by exact_mod_cast hr
+  refine ⟨?_,(le_div_iff₀ (zero_lt_one.trans_le hr')).mpr
+    ((mul_le_mul_of_nonneg_left ht.le hf).trans hg)⟩
+  by_contra! e
+  rw [Nat.sub_eq_zero_of_le e,pow_zero] at ht
+  exact ht.not_ge hr'
+
+theorem gate_induction {n : ℕ} {O : AUSO n} {s : Cube n} {b : ℝ} (hb : 1 < b) (f : ℕ → ℝ) (hf : ∀ d, 0 ≤ f d)
+    (hg : ∀ d ≤ n, f d * b^(n-d) ≤ f n)
+    (low : ∀ d < n, ∀ P : AUSO d, ∀ y : Cube d, expSteps P y ≤ f d)
+    (bad : ¬Test O s b) : expSteps O s ≤ f n := by
+  classical
+  unfold Test at bad
+  push Not at bad
+  obtain ⟨S,hs,ht⟩ := bad
+  let I := pieces O (reach O s) S
+  let R := factor I.card S.card
+  have hi : 0 < I.card := pieces_pos O (reach O s) hs
+  have hr : 1 ≤ R := factor_pos _ _
+  have hr' : (1 : ℝ) ≤ R := by exact_mod_cast hr
+  have hr0 := zero_lt_one.trans_le hr'
+  have aux (D : Finset (Fin n)) (hd : (R : ℝ) < b^(n-D.card)) (a y : Cube n) :
+      value O D a y ≤ f n / R := by
+    have hD : D.card ≤ n := by simpa using card_le_univ D
+    have ⟨hlt,hf'⟩ := shrink f (hf D.card) (hg D.card hD) hr hd
+    exact (low _ hlt (part O D a) (get D y)).trans hf'
+  have nn : 0 ≤ f n / R := div_nonneg (hf n) hr0.le
+  by_cases hl : Live O (reach O s) S s
+  · have t := sharp_split hl nn (fun B hm => aux (S ∪ B) (ht B hm) _)
+    have he : (1 + (((I.card - 1) * 2^S.card : ℕ) : ℝ)) = (R : ℝ) := by
+      unfold R factor
+      rw [Nat.cast_add,Nat.cast_one]
+    rwa [he,mul_div_cancel₀ _ hr0.ne'] at t
+  obtain ⟨B,hB⟩ := card_pos.mp hi
+  have hle : S.card ≤ (S ∪ B).card := card_le_card subset_union_left
+  have hS : (R : ℝ) < b^(n-S.card) :=
+    (ht B hB).trans_le (pow_le_pow_right₀ hb.le (Nat.sub_le_sub_left hle n))
+  exact (confined_bound hl nn (aux S hS s)).trans (div_le_self (hf n) hr')
+
+theorem test_transfer {b : ℝ} (hb : 1 < b) {A : ℝ} (ha : 0 ≤ A)
+    (h : ∀ d : ℕ, ∀ P : AUSO d, ∀ y : Cube d, Test P y b → expSteps P y ≤ A * b^d) :
+    ∀ d : ℕ, ∀ P : AUSO d, ∀ y : Cube d, expSteps P y ≤ A * b^d := by
+  have hp : 0 < b := zero_lt_one.trans hb
+  intro d
+  induction d using Nat.strong_induction_on with
+  | h d ih =>
+    intro P y
+    by_cases ht : Test P y b
+    · exact h d P y ht
+    refine gate_induction hb (fun k => A * b^k) (fun _ => by positivity) ?_ ih ht
+    intro k hk
+    rw [mul_assoc,← pow_add,Nat.add_sub_of_le hk]
+
+end
+end Gates
+
+/-! ### Combine the one-axis and many-axis reductions without changing
+the exponential base. -/
+
+namespace Gates
+open AxisCut Bio.RandomEdgeAUSO CutCore Finset
+noncomputable section
+
+
+def envelope (A b δ : ℝ) (d : ℕ) := if 2 ≤ d then
+  rate A b δ d * ((d-1 : ℕ) : ℝ) else A * b^d
+
+theorem sandwich {A b δ : ℝ} (ha : 1 ≤ A) (hp : 0 < δ) (hu : δ ≤ 1)
+    (hb : 1 + δ ≤ b) (d : ℕ) :
+    A * b^d ≤ envelope A b δ d ∧ envelope A b δ d ≤ A/δ * b^d := by
+  rw [envelope]
+  split
+  · exact rate_sandwich ha hp hu hb (by assumption)
+  have h : A ≤ A/δ := (le_div_iff₀ hp).mpr (mul_le_of_le_one_right (by linarith) hu)
+  exact ⟨le_rfl,mul_le_mul_of_nonneg_right h (pow_nonneg (by linarith) d)⟩
+
+theorem envelope_grows {n : ℕ} {A b δ : ℝ} (ha : 1 ≤ A) (hp : 0 < δ) (hu : δ ≤ 1)
+    (hb : 1 + δ ≤ b) (d : ℕ) (hd : d ≤ n) :
+    envelope A b δ d * b^(n-d) ≤ envelope A b δ n := by
+  have hA : 0 < A := by linarith
+  have hB : 0 < b := by linarith
+  by_cases ht : 2 ≤ d
+  · have hN := ht.trans hd
+    rw [envelope,if_pos ht,envelope,if_pos hN,rate,rate,div_mul_eq_mul_div,
+      div_mul_eq_mul_div,div_mul_eq_mul_div]
+    rw [mul_right_comm (A * b^d),mul_assoc A,← pow_add,Nat.add_sub_of_le hd]
+    apply (div_le_div_iff₀ (by positivity) (by positivity)).mpr
+    rw [mul_assoc,mul_assoc (A * b^n)]
+    apply mul_le_mul_of_nonneg_left _ (by positivity)
+    have e (k : ℕ) (hk : 2 ≤ k) : ((k-1 : ℕ) : ℝ) = ((k-2 : ℕ) : ℝ)+1 := by
+      exact_mod_cast (show k-1 = k-2+1 by omega)
+    rw [e d ht,e n hN]
+    have hl : ((d-2 : ℕ) : ℝ) ≤ ((n-2 : ℕ) : ℝ) :=
+      Nat.cast_le.mpr (Nat.sub_le_sub_right hd _)
+    nlinarith only [mul_nonneg (sub_nonneg.mpr hl) (sub_nonneg.mpr hu)]
+  rw [envelope,if_neg ht,mul_assoc,← pow_add,Nat.add_sub_of_le hd]
+  exact (sandwich ha hp hu hb n).1
+
+theorem combined {A b δ : ℝ} (ha : 1 ≤ A) (hp : 0 < δ) (hu : δ ≤ 1)
+    (hb : 1 + δ ≤ b) (test : ∀ d : ℕ, 3 ≤ d → ∀ P : AUSO d, ∀ y : Cube d,
+      Robust P y → Test P y b → expSteps P y ≤ A * b^d)
+    (small : ∀ d : ℕ, d < 3 → ∀ P : AUSO d, ∀ y : Cube d, expSteps P y ≤ A * b^d) :
+    ∀ d : ℕ, ∀ P : AUSO d, ∀ y : Cube d, expSteps P y ≤ envelope A b δ d := by
+  have hA : 0 < A := by linarith
+  have hB : 1 < b := by linarith
+  have nn (k : ℕ) : 0 ≤ envelope A b δ k :=
+    (mul_nonneg hA.le (pow_nonneg (zero_le_one.trans hB.le) k)).trans (sandwich ha hp hu hb k).1
+  intro d
+  induction d using Nat.strong_induction_on with
+  | h d ih =>
+    intro P y
+    by_cases hd : d < 3
+    · exact (small d hd P y).trans (sandwich ha hp hu hb d).1
+    by_cases ht : Test P y b
+    · by_cases hr : Robust P y
+      · exact (test d (by omega) P y hr ht).trans (sandwich ha hp hu hb d).1
+      unfold Robust at hr
+      push Not at hr
+      obtain ⟨i,hi⟩ := hr
+      rw [envelope,if_pos (show 2 ≤ d by omega)]
+      apply shift (visit_closed P y) hi (show y ∈ reach P y from Visit.start)
+        _ (rate_one ha hp hb d)
+      intro k hk hl Q z
+      apply (ih k hl Q z).trans
+      rw [envelope,if_pos hk]
+      exact mul_le_mul_of_nonneg_right (rate_mono ha hp hb hl.le) (Nat.cast_nonneg _)
+    exact gate_induction hB _ nn (envelope_grows ha hp hu hb) ih ht
+
+end
+end Gates
+
+/-! ### Quantitative expansion at a specified exponential base. -/
+namespace Gates
+open AxisCut Bio.RandomEdgeAUSO CutCore Finset
+noncomputable section
+
+
+theorem choose_scale {b : ℝ} (hb : 1 < b) :
+    ∃ L : ℕ, 2 ≤ L ∧ 1 + 2 * (L : ℝ) < b^L ∧ (L : ℝ) + 1 ≤ b * L := by
+  have h := tendsto_pow_const_div_const_pow_of_one_lt 1 hb
+  have ev := h.eventually (gt_mem_nhds (show (0 : ℝ) < 1/3 by norm_num))
+  obtain ⟨m,hm⟩ := exists_nat_gt (1 / (b-1))
+  obtain ⟨L,hL,hl⟩ := ((Filter.eventually_ge_atTop (m+2)).and ev).exists
+  change (L : ℝ)^1 / b^L < 1/3 at hl
+  rw [pow_one,div_lt_iff₀ (pow_pos (zero_lt_one.trans hb) _)] at hl
+  have h1 : (1 : ℝ) ≤ L := by exact_mod_cast (show 1 ≤ L by omega)
+  have h2 := hm.trans_le (show (m : ℝ) ≤ L by exact_mod_cast (show m ≤ L by omega))
+  rw [div_lt_iff₀ (sub_pos.mpr hb)] at h2
+  exact ⟨L,by omega,by linarith,by linarith⟩
+
+theorem linear_to_power {L t : ℕ} (hp : 2 ≤ L) (ht : 1 ≤ t) :
+    1 + L * t * 2^t ≤ (1+2*L)^t := by
+  have e : t ≤ L^(t-1) := by
+    have hs : t-1 < 2^(t-1) := Nat.lt_two_pow_self
+    have hl := Nat.pow_le_pow_left hp (t-1)
+    omega
+  have h : L*t ≤ L^t := by
+    calc
+      _ ≤ L * L^(t-1) := Nat.mul_le_mul_left _ e
+      _ = L^t := by rw [← pow_succ',Nat.sub_add_cancel ht]
+  have aux : ∀ m : ℕ, 1 ≤ m → 1+(2*L)^m ≤ (1+2*L)^m := by
+    intro m hm
+    induction m, hm using Nat.le_induction with
+    | base => simp
+    | succ m _ ih =>
+      rw [pow_succ,pow_succ]
+      apply le_trans _ (Nat.mul_le_mul_right _ ih)
+      nlinarith only [Nat.zero_le (2*L),Nat.zero_le ((2*L)^m)]
+  apply le_trans _ (aux t ht)
+  rw [mul_pow]
+  exact Nat.add_le_add_left (by rw [mul_comm];exact Nat.mul_le_mul_left _ h) _
+
+theorem beats {b : ℝ} (hb : 1 < b) {L k t : ℕ} (hp : 2 ≤ L)
+    (hL : 1 + 2 * (L : ℝ) < b^L) (hg : (L : ℝ) + 1 ≤ b * L)
+    (ht : 1 ≤ t) (hk : L * t ≤ k) :
+    1 + (k : ℝ) * 2^t < b^k := by
+  induction k, hk using Nat.le_induction with
+  | base =>
+    have h : 1 + ((L*t : ℕ) : ℝ) * 2^t ≤ (1 + 2*(L : ℝ))^t := by
+      exact_mod_cast linear_to_power hp ht
+    rw [pow_mul]
+    exact h.trans_lt (pow_lt_pow_left₀ hL (by positivity) (by omega))
+  | succ k hkl ih =>
+    have he : (L : ℝ) ≤ k :=
+      Nat.cast_le.mpr (le_trans (Nat.le_mul_of_pos_right _ ht) hkl)
+    have ha : (k : ℝ)+1 ≤ b*k := by
+      nlinarith only [hg,mul_nonneg (sub_nonneg.mpr he) (sub_nonneg.mpr hb.le)]
+    rw [Nat.cast_succ,pow_succ]
+    apply lt_of_le_of_lt _ (mul_lt_mul_of_pos_right ih (zero_lt_one.trans hb))
+    linarith only [hb,mul_le_mul_of_nonneg_right ha (show (0 : ℝ) ≤ 2^t by positivity)]
+
+theorem dominant {n : ℕ} {O : AUSO n} {S : Finset (Fin n)} {s : Cube n} {b : ℝ} (hb : 1 < b) {L : ℕ} (hp : 2 ≤ L)
+    (hL : 1 + 2 * (L : ℝ) < b^L) (hg : (L : ℝ) + 1 ≤ b * L)
+    (h : Test O s b) (hs : S ≠ univ) (ht : 1 ≤ S.card) :
+    ∃ B ∈ pieces O (reach O s) S, n - (S ∪ B).card < L * S.card := by
+  obtain ⟨B,hm,he⟩ := h S hs
+  refine ⟨B,hm,?_⟩
+  by_contra! hk
+  apply (beats hb hp hL hg ht hk).not_ge
+  apply he.trans
+  unfold factor
+  rw [Nat.cast_add,Nat.cast_one,Nat.cast_mul,Nat.cast_pow,Nat.cast_ofNat]
+  have ht' := piece_count hm
+  exact add_le_add le_rfl (mul_le_mul_of_nonneg_right (Nat.cast_le.mpr (by omega)) (by positivity))
+
+end
+end Gates
+
+/-! ### Expansion of the direction graph. -/
+
+namespace Gates
+open AxisCut Bio.RandomEdgeAUSO CutCore Finset
+noncomputable section
+
+
+
+/-- S contains the external vertex boundary of A. -/
+def Fence {n : ℕ} (O : AUSO n) (s : Cube n) (A S : Finset (Fin n)) : Prop :=
+  Disjoint A S ∧ ∀ j ∈ A, ∀ k, Pair O (reach O s) j k → k ∈ A ∨ k ∈ S
+
+/-- Vertex expansion at least 1/K, tested against every superset of
+the external boundary that is disjoint from the set. -/
+def Expands {n : ℕ} (O : AUSO n) (s : Cube n) (K : ℕ) : Prop :=
+  ∀ A S : Finset (Fin n), 2*A.card ≤ n → Fence O s A S → A.card ≤ K * S.card
+
+theorem connected_fence {n : ℕ} {O : AUSO n} {S : Finset (Fin n)} {s : Cube n} {A : Finset (Fin n)}
+    (hn : 3 ≤ n) (hr : Robust O s)
+    (ha : A.Nonempty) (ht : 2*A.card ≤ n) (hf : Fence O s A S) :
+    0 < S.card := by
+  by_contra! e
+  have h0 := card_eq_zero.mp (Nat.eq_zero_of_le_zero e)
+  subst S
+  obtain ⟨j,hj⟩ := ha
+  have hlt : A.card < (univ : Finset (Fin n)).card := by simp; omega
+  have t : ¬(univ : Finset (Fin n)) ⊆ A :=
+    fun g => hlt.not_ge (card_le_card g)
+  obtain ⟨k,_,hk⟩ := not_subset.mp t
+  have hlt' : ({j,k} : Finset (Fin n)).card < (univ : Finset (Fin n)).card := by
+    rw [card_univ,Fintype.card_fin]
+    have h2 := card_insert_le j ({k} : Finset (Fin n))
+    rw [card_singleton] at h2
+    omega
+  have t' : ¬(univ : Finset (Fin n)) ⊆ {j,k} :=
+    fun g => hlt'.not_ge (card_le_card g)
+  obtain ⟨i,_,hi⟩ := not_subset.mp t'
+  have hji : j ≠ i := fun e => hi (mem_insert.mpr (.inl e.symm))
+  have hki : k ≠ i := fun e => hi (mem_insert.mpr (.inr (mem_singleton.mpr e.symm)))
+  apply hr i
+  refine ⟨j,k,hji,hki,fun he => hk (he (· ∈ A) ?_ hj)⟩
+  intro b c _ _ h hb
+  exact (hf.2 b hb c h).resolve_right (notMem_empty _)
+
+theorem fence_le {n : ℕ} {O : AUSO n} {S B : Finset (Fin n)} {s : Cube n} {A : Finset (Fin n)}
+    (hf : Fence O s A S) (ht : 2*A.card ≤ n)
+    (hb : B ∈ pieces O (reach O s) S) :
+    A.card ≤ (n - (S ∪ B).card) + S.card := by
+  have hle := card_union_le S B
+  by_cases h : ∃ j ∈ A, j ∈ B
+  · obtain ⟨j,hj,hjb⟩ := h
+    have sub : B ⊆ A := by
+      intro k hk
+      rw [← eq_piece hb hjb] at hk
+      apply (mem_piece.mp hk).2 (· ∈ A) _ hj
+      intro b c _ hc hp hb'
+      exact (hf.2 b hb' c hp).resolve_right hc
+    have := card_le_card sub
+    omega
+  have hd : Disjoint A B := disjoint_left.mpr fun j hj hj' => h ⟨j,hj,hj'⟩
+  have hl := card_le_univ (A ∪ B)
+  rw [card_union_of_disjoint hd,Fintype.card_fin] at hl
+  omega
+
+theorem expansion {n : ℕ} {O : AUSO n} {s : Cube n} {b : ℝ} (hb : 1 < b) {L : ℕ} (hp : 2 ≤ L)
+    (hL : 1 + 2 * (L : ℝ) < b^L) (hg : (L : ℝ) + 1 ≤ b * L)
+    (hn : 3 ≤ n) (hr : Robust O s) (h : Test O s b) : Expands O s (L+1) := by
+  intro A S ht hf
+  by_cases ha : A.Nonempty
+  · have hu := connected_fence hn hr ha ht hf
+    have hs : S ≠ univ := by
+      obtain ⟨j,hj⟩ := ha
+      intro he
+      exact disjoint_left.mp hf.1 hj (he.symm ▸ mem_univ j)
+    obtain ⟨B,hm,hsize⟩ := dominant hb hp hL hg h hs hu
+    have ht' := fence_le hf ht hm
+    rw [add_mul,one_mul]
+    omega
+  simp [not_nonempty_iff_eq_empty.mp ha]
+
+/-- It suffices to test vertex expanders with a constant depending
+only on the desired base. -/
+def ExpanderBase (b : ℝ) (K : ℕ) : Prop :=
+  ∃ M : ℝ, 1 ≤ M ∧ ∀ d : ℕ, 3 ≤ d → ∀ P : AUSO d, ∀ y : Cube d,
+    Robust P y → Expands P y K → expSteps P y ≤ M * b^d
+
+theorem expansion_iff {b : ℝ} (hb : 1 < b) {L : ℕ} (hp : 2 ≤ L)
+    (hL : 1 + 2 * (L : ℝ) < b^L) (hg : (L : ℝ) + 1 ≤ b * L) : Base b ↔ ExpanderBase b (L+1) := by
+  constructor
+  · rintro ⟨M,hM,h⟩
+    exact ⟨M,hM,fun d _ P y _ _ => h d P y⟩
+  rintro ⟨M,_,h⟩
+  let Z := max M 3
+  let δ := min 1 (b-1)
+  have hZ : 3 ≤ Z := le_max_right _ _
+  have h1 : 1 ≤ Z := by linarith
+  have hδ : 0 < δ := lt_min zero_lt_one (sub_pos.mpr hb)
+  have hδ' : δ ≤ 1 := min_le_left _ _
+  have ht : 1 + δ ≤ b := by linarith only [show δ ≤ b-1 from min_le_right _ _]
+  have test (d : ℕ) (hd : 3 ≤ d) (P : AUSO d) (y : Cube d) (hr : Robust P y)
+      (he : Test P y b) : expSteps P y ≤ Z * b^d := by
+    exact (h d hd P y hr (expansion hb hp hL hg hd hr he)).trans
+      (mul_le_mul_of_nonneg_right (le_max_left _ _) (pow_nonneg (by linarith) _))
+  have small (d : ℕ) (hd : d < 3) (P : AUSO d) (y : Cube d) :
+      expSteps P y ≤ Z * b^d := by
+    have hx : (((2 : ℕ)^d - 1 : ℕ) : ℝ) ≤ 3 := by interval_cases d <;> norm_num
+    exact (expSteps_le_pow_sub_one P y).trans (hx.trans
+      (hZ.trans (le_mul_of_one_le_right (by linarith) (one_le_pow₀ hb.le))))
+  exact ⟨Z/δ,(one_le_div hδ).mpr (hδ'.trans h1),fun d P y =>
+    (combined h1 hδ hδ' ht test small d P y).trans (sandwich h1 hδ hδ' ht d).2⟩
+
+theorem subexponential_reduction :
+    (∀ b : ℝ, 1 < b → Base b) ↔
+    (∀ K : ℕ, ∀ b : ℝ, 1 < b → ExpanderBase b K) := by
+  constructor
+  · intro h K b hb
+    obtain ⟨M,hm,g⟩ := h b hb
+    exact ⟨M,hm,fun d _ P y _ _ => g d P y⟩
+  intro h b hb
+  obtain ⟨L,hp,hL,hg⟩ := choose_scale hb
+  exact (expansion_iff hb hp hL hg).mpr (h _ b hb)
+
+end
+end Gates
+
+/-! ### Exponential estimates without a leading constant. -/
+namespace Gates
+open AxisCut Bio.RandomEdgeAUSO CutCore Finset
+noncomputable section
+
+
+theorem slope {b : ℝ} (hb : 3/2 ≤ b) {k d : ℕ} (hk : 3 ≤ k) (hd : k ≤ d) :
+    b^k * ((d-1 : ℕ) : ℝ) ≤ b^d * ((k-1 : ℕ) : ℝ) := by
+  have h1 : 0 < b := by linarith
+  induction d, hd using Nat.le_induction with
+  | base => exact le_rfl
+  | succ d h ih =>
+    have hd3 : (3 : ℝ) ≤ d := by exact_mod_cast hk.trans h
+    have he : ((d+1-1 : ℕ) : ℝ) ≤ b * ((d-1 : ℕ) : ℝ) := by
+      rw [Nat.add_sub_cancel,Nat.cast_sub (show 1 ≤ d by omega),Nat.cast_one]
+      nlinarith
+    calc
+      _ ≤ b^k * (b * ((d-1 : ℕ) : ℝ)) := mul_le_mul_of_nonneg_left he (by positivity)
+      _ = b * (b^k * ((d-1 : ℕ) : ℝ)) := by ring
+      _ ≤ b * (b^d * ((k-1 : ℕ) : ℝ)) := mul_le_mul_of_nonneg_left ih h1.le
+      _ = _ := by rw [pow_succ]; ring
+
+theorem slope_two {b : ℝ} (hb : 3/2 ≤ b) {d : ℕ} (hd : 6 ≤ d) :
+    b^2 * ((d-1 : ℕ) : ℝ) ≤ b^d := by
+  have h := slope hb (show 3 ≤ 6 by decide) hd
+  have t : (5 : ℝ) ≤ b^4 :=
+    le_trans (by norm_num : (5 : ℝ) ≤ (3/2 : ℝ)^4)
+      (pow_le_pow_left₀ (by norm_num) hb _)
+  have g := mul_le_mul_of_nonneg_left t
+    (show 0 ≤ b^2 * ((d-1 : ℕ) : ℝ) by positivity)
+  norm_num at h
+  linarith only [g,h]
+
+theorem exact_test {b : ℝ} (hb : 3/2 ≤ b)
+    (small : ∀ d : ℕ, d ≤ 5 → ∀ P : AUSO d, ∀ y : Cube d, expSteps P y ≤ b^d)
+    (test : ∀ d : ℕ, 6 ≤ d → ∀ P : AUSO d, ∀ y : Cube d,
+      Robust P y → Test P y b → expSteps P y ≤ b^d) :
+    ∀ d : ℕ, ∀ P : AUSO d, ∀ y : Cube d, expSteps P y ≤ b^d := by
+  have h1 : 1 < b := by linarith
+  have hp : 0 < b := by linarith
+  intro d
+  induction d using Nat.strong_induction_on with
+  | h d ih =>
+    intro P y
+    by_cases hd : d ≤ 5
+    · exact small d hd P y
+    have hd' : 6 ≤ d := by omega
+    by_cases ht : Test P y b
+    · by_cases hr : Robust P y
+      · exact test d hd' P y hr ht
+      unfold Robust at hr
+      push Not at hr
+      obtain ⟨i,hi⟩ := hr
+      have e : (0 : ℝ) < ((d-1 : ℕ) : ℝ) := by exact_mod_cast (show 0 < d-1 by omega)
+      have hs : 1 ≤ b^d / ((d-1 : ℕ) : ℝ) := by
+        rw [le_div_iff₀ e]
+        exact (mul_le_mul_of_nonneg_right (one_le_pow₀ h1.le) e.le).trans (slope_two hb hd')
+      have lo : ∀ k : ℕ, 2 ≤ k → k < d → ∀ Q : AUSO k, ∀ z : Cube k,
+          expSteps Q z ≤ b^d / ((d-1 : ℕ) : ℝ) * ((k-1 : ℕ) : ℝ) := by
+        intro k hk hl Q z
+        apply (ih k hl Q z).trans
+        rw [div_mul_eq_mul_div,le_div_iff₀ e]
+        rcases hk.eq_or_lt with h|h
+        · subst k
+          simpa using slope_two hb hd'
+        exact slope hb h hl.le
+      have t := shift (visit_closed P y) hi (show y ∈ reach P y from Visit.start) _ hs lo
+      rwa [div_mul_cancel₀ _ e.ne'] at t
+    refine gate_induction h1 (fun k => b^k) (fun _ => by positivity) ?_ ih ht
+    intro k hk
+    rw [← pow_add,Nat.add_sub_of_le hk]
+
+/-- A failure of a base b ≥ 3/2, once checked through dimension five,
+requires a robust start of vertex expansion at least 1/8. -/
+theorem one_eighth {b : ℝ} (hb : 3/2 ≤ b)
+    (small : ∀ d : ℕ, d ≤ 5 → ∀ P : AUSO d, ∀ y : Cube d, expSteps P y ≤ b^d)
+    (test : ∀ d : ℕ, 6 ≤ d → ∀ P : AUSO d, ∀ y : Cube d,
+      Robust P y → Test P y b → Expands P y 8 → expSteps P y ≤ b^d) :
+    ∀ d : ℕ, ∀ P : AUSO d, ∀ y : Cube d, expSteps P y ≤ b^d := by
+  apply exact_test hb small
+  intro d hd P y hr ht
+  have hL : 1 + 2 * ((7 : ℕ) : ℝ) < b^7 :=
+    lt_of_lt_of_le (by norm_num : 1 + 2 * ((7 : ℕ) : ℝ) < (3/2 : ℝ)^7)
+      (pow_le_pow_left₀ (by norm_num) hb _)
+  have hg : ((7 : ℕ) : ℝ) + 1 ≤ b * ((7 : ℕ) : ℝ) := by norm_num;linarith
+  exact test d hd P y hr ht
+    (expansion (by linarith : 1 < b) (by decide : 2 ≤ 7) hL hg (by omega) hr ht)
+
+theorem five_fourths : Base (5/4) ↔ ExpanderBase (5/4) 17 :=
+  expansion_iff (by norm_num) (by decide : 2 ≤ 16) (by norm_num) (by norm_num)
+
+end
+end Gates
+
+/-! ### A stronger expansion threshold for bases at least 3/2. -/
+
+namespace Gates
+open AxisCut Bio.RandomEdgeAUSO Finset
+noncomputable section
+
+theorem over_four {b : ℝ} (hb : 3/2 ≤ b) {t : ℕ} (ht : 2 ≤ t) :
+    1 + ((4*t+1 : ℕ) : ℝ) * 2^t < b^(4*t+1) := by
+  have hp : 0 < b := by linarith
+  induction t, ht using Nat.le_induction with
+  | base =>
+    exact lt_of_lt_of_le (by norm_num : 1 + ((4*2+1 : ℕ) : ℝ) * 2^2 < (3/2 : ℝ)^(4*2+1))
+      (pow_le_pow_left₀ (by norm_num) hb _)
+  | succ t ht ih =>
+    have g : (4 : ℝ) ≤ b^4 :=
+      le_trans (by norm_num : (4 : ℝ) ≤ (3/2 : ℝ)^4) (pow_le_pow_left₀ (by norm_num) hb _)
+    have he : (2 : ℝ) ≤ t := by exact_mod_cast ht
+    rw [show 4*(t+1)+1 = 4*t+1+4 by omega,pow_add b,pow_succ (2 : ℝ) t]
+    apply lt_of_le_of_lt _ (mul_lt_mul_of_pos_right ih (pow_pos hp 4))
+    apply le_trans _ (mul_le_mul_of_nonneg_left g (by positivity))
+    push_cast
+    linarith only [mul_le_mul_of_nonneg_right he (show (0 : ℝ) ≤ 2^t by positivity),
+      show (0 : ℝ) ≤ 2^t by positivity]
+
+theorem over_four_tail {b : ℝ} (hb : 3/2 ≤ b) {t k : ℕ} (ht : 2 ≤ t) (hk : 4*t+1 ≤ k) :
+    1 + (k : ℝ) * 2^t < b^k := by
+  induction k, hk using Nat.le_induction with
+  | base => exact over_four hb ht
+  | succ k h ih =>
+    have e : (2 : ℝ) ≤ k := by exact_mod_cast (show 2 ≤ k by omega)
+    have hg : (k : ℝ)+1 ≤ b*k := by nlinarith
+    rw [Nat.cast_succ,pow_succ b k]
+    apply lt_of_le_of_lt _ (mul_lt_mul_of_pos_right ih (by linarith : 0 < b))
+    linarith only [hb,mul_le_mul_of_nonneg_right hg (show (0 : ℝ) ≤ 2^t by positivity)]
+
+theorem small_fence {n : ℕ} {O : AUSO n} {s : Cube n} {A S : Finset (Fin n)}
+    (hn : 3 ≤ n) (hr : Robust O s) (ha : A.Nonempty)
+    (ht : 2*A.card ≤ n) (hf : Fence O s A S) (h : S.card < 2) :
+    A.card ≤ S.card := by
+  have h1 := connected_fence hn hr ha ht hf
+  obtain ⟨i,rfl⟩ := card_eq_one.mp (show S.card = 1 by omega)
+  obtain ⟨j,hj⟩ := ha
+  have hji : j ≠ i := fun e => disjoint_left.mp hf.1 hj (mem_singleton.mpr e)
+  have eq : A ∪ {i} = univ := by
+    apply eq_univ_of_forall
+    intro k
+    by_cases hk : k = i
+    · exact mem_union.mpr (.inr (mem_singleton.mpr hk))
+    apply mem_union.mpr
+    left
+    by_contra he
+    apply hr i
+    refine ⟨j,k,hji,hk,fun hl => he (hl (· ∈ A) ?_ hj)⟩
+    intro u v _ hv hp hu
+    exact (hf.2 u hu v hp).resolve_right (fun hg => hv (mem_singleton.mp hg))
+  have hl := card_union_le A {i}
+  rw [eq,card_univ,Fintype.card_fin] at hl
+  omega
+
+theorem expansion_five {n : ℕ} {O : AUSO n} {s : Cube n} {b : ℝ}
+    (hb : 3/2 ≤ b) (hn : 3 ≤ n) (hr : Robust O s) (h : Test O s b) :
+    Expands O s 5 := by
+  intro A S ht hf
+  by_cases ha : A.Nonempty
+  · by_cases hs : S.card < 2
+    · have hu := small_fence hn hr ha ht hf hs
+      omega
+    have hu : S ≠ univ := by
+      obtain ⟨j,hj⟩ := ha
+      intro e
+      exact disjoint_left.mp hf.1 hj (e.symm ▸ mem_univ j)
+    obtain ⟨B,hm,he⟩ := h S hu
+    have hg := fence_le hf ht hm
+    by_contra! ha'
+    apply (over_four_tail hb (show 2 ≤ S.card by omega)
+      (show 4*S.card+1 ≤ n-(S ∪ B).card by omega)).not_ge
+    apply he.trans
+    unfold factor
+    rw [Nat.cast_add,Nat.cast_one,Nat.cast_mul,Nat.cast_pow,Nat.cast_ofNat]
+    have ht' := piece_count hm
+    exact add_le_add le_rfl (mul_le_mul_of_nonneg_right (Nat.cast_le.mpr (by omega)) (by positivity))
+  simp [not_nonempty_iff_eq_empty.mp ha]
+
+/-- Through dimension five use any sound small-case proof. In larger
+dimensions, just test robust starts of external expansion ≥ 1/5. -/
+theorem one_fifth {b : ℝ} (hb : 3/2 ≤ b)
+    (small : ∀ d : ℕ, d ≤ 5 → ∀ P : AUSO d, ∀ y : Cube d, expSteps P y ≤ b^d)
+    (test : ∀ d : ℕ, 6 ≤ d → ∀ P : AUSO d, ∀ y : Cube d,
+      Robust P y → Expands P y 5 → expSteps P y ≤ b^d) :
+    ∀ d : ℕ, ∀ P : AUSO d, ∀ y : Cube d, expSteps P y ≤ b^d := by
+  apply exact_test hb small
+  intro d hd P y hr ht
+  exact test d hd P y hr (expansion_five hb (by omega) hr ht)
+
+end
+end Gates
+
+/-! ### Compare with the actual entry values rather than maxima. -/
+namespace AxisCut
+open Bio.RandomEdgeAUSO Finset
+noncomputable section
+
+/- Expected value at the first visit to the face, zero for no visit.
+The final point at the fuel boundary is included. -/
+open scoped Classical in
+def entryValue {n : ℕ} (O : AUSO n) (D : Finset (Fin n)) (a : Cube n) :
+    ℕ → Cube n → ℝ
+  | 0, x => if OnFace D a x then value O D a x else 0
+  | k+1, x => if OnFace D a x then value O D a x
+      else if (outIdx O x).card = 0 then 0
+      else (∑ j ∈ outIdx O x, entryValue O D a k (flipAt x j)) / ((outIdx O x).card : ℝ)
+
+theorem block_earned {n : ℕ} {O : AUSO n} {C : Set (Cube n)} {x a : Cube n}
+    {i : Fin n} {B : Finset (Fin n)}
+    (hc : Closed O C) (hb : B ∈ blocks O C i) (hl : Local O C i B a)
+    (hx : x ∈ C) (k : ℕ) : earned O (toll O i B a) k x ≤ budget O C i B a x := by
+  induction k generalizing x with
+  | zero => exact budget_nn _ _ _ _ _ _
+  | succ k ih =>
+    rw [earned]
+    split
+    · exact budget_nn _ _ _ _ _ _
+    rename_i h
+    have hp : (0 : ℝ) < (outIdx O x).card := Nat.cast_pos.mpr (Nat.pos_of_ne_zero h)
+    have t := (sum_le_sum (s := outIdx O x) (fun j hj => ih (hc hx hj))).trans
+      (one_block hc hb hl hx)
+    rw [add_comm,← le_sub_iff_add_le,div_le_iff₀ hp,mul_comm _ ((outIdx O x).card : ℝ)]
+    exact t
+
+theorem entry_bound {n : ℕ} {O : AUSO n} {C : Set (Cube n)} {x a : Cube n}
+    {i : Fin n} {B : Finset (Fin n)}
+    (hc : Closed O C) (hb : B ∈ blocks O C i) (hl : Local O C i B a)
+    (hx : x ∈ C) (k : ℕ) :
+    earned O (toll O i B a) k x ≤ entryValue O (insert i B) a k x := by
+  classical
+  induction k generalizing x with
+  | zero =>
+    simp only [earned,entryValue]
+    split
+    · exact value_nn _ _ _ _
+    exact le_rfl
+  | succ k ih =>
+    rw [entryValue]
+    by_cases hf : OnFace (insert i B) a x
+    · rw [if_pos hf,← budget_eq O C hf]
+      exact block_earned hc hb hl hx _
+    have ht : toll O i B a x = 0 :=
+      if_neg (show ¬Active O i B a x from fun h => hf h.1)
+    rw [if_neg hf,earned,ht,zero_add]
+    split
+    · exact le_rfl
+    exact div_le_div_of_nonneg_right (sum_le_sum fun _ hj => ih (hc hx hj)) (Nat.cast_nonneg _)
+
+theorem paid_identity {n : ℕ} (O : AUSO n) (C : Set (Cube n)) (i : Fin n)
+    (x : Cube n) (k : ℕ) :
+    expAux O k x + earned O (fun y => charge O C i y - 1) k x =
+      ∑ B ∈ blocks O C i, earned O (toll O i B (root O C i B)) k x := by
+  induction k generalizing x with
+  | zero => simp [expAux,earned]
+  | succ k ih =>
+    by_cases hn : (outIdx O x).card = 0
+    · simp [expAux,earned,hn]
+    simp only [expAux,earned,if_neg hn]
+    rw [sum_add_distrib,← sum_div,sum_comm (s := blocks O C i)]
+    have eq := sum_congr (show outIdx O x = outIdx O x from rfl) (fun j _ => ih (flipAt x j))
+    rw [← eq,sum_add_distrib,add_div]
+    unfold charge
+    ring
+
+/-- Expected total charges are at most the sum of the expected
+first-entry values, including zero for each unvisited block. -/
+theorem entry_split {n : ℕ} {O : AUSO n} {C : Set (Cube n)} {x : Cube n}
+    (hc : Closed O C) (i : Fin n) (hx : x ∈ C) :
+    expSteps O x + penalty O C i x ≤
+      ∑ B ∈ blocks O C i, entryValue O (insert i B) (root O C i B) (2^n) x := by
+  rw [expSteps,penalty,paid_identity]
+  exact sum_le_sum fun _ hb => entry_bound hc hb (localized hc hb) hx _
+
+end
+end AxisCut
+
+#print axioms AxisCut.split_bound
+#print axioms AxisCut.penalty_nn
+#print axioms AxisCut.record_iff
+#print axioms AxisCut.base_iff
+#print axioms Gates.shared_bound
+#print axioms Gates.total_extra
+#print axioms Gates.sharp_split
+#print axioms Gates.test_transfer
+#print axioms Gates.expansion_iff
+#print axioms Gates.subexponential_reduction
+#print axioms Gates.one_eighth
+#print axioms Gates.five_fourths
+#print axioms Gates.one_fifth
+#print axioms AxisCut.entry_split
+```
+
+</details>
+
+### SeparatorAudit.py
+
+<details>
+<summary>Expand the exact four-dimensional audit</summary>
+
+```python
+"""Joint separator diagnostic for Random Edge, Python 3.10+.
+Adapted from FullFour22.py of the earlier Random Edge note by jamesl34j.
+Build the two opposite 3-faces by all rankings with a fixed sink, and
+test all ways of orienting the matching between them. No external inputs.
+"""
+from itertools import permutations, product
+from fractions import Fraction
+if not __debug__:
+    raise RuntimeError("Enable assertions")
+V=range(8)
+F=[tuple(v for v in V if all(v>>i&1==a for i,a in enumerate(f) if a!=2))
+   for f in product(range(3),repeat=3)]
+assert len(F)==27
+
+def facesinks(out):
+    sinks=[]
+    for face in F:
+        s=[x for x in face if not any(y in face for y in out[x])]
+        if len(s)!=1:return None
+        sinks.append(s[0])
+    return tuple(sinks)
+
+def cubes():
+    a={}
+    for rest in permutations(range(1,8)):
+        r=(0,)+rest
+        out=tuple(tuple(v^i for i in [1,2,4] if r.index(v^i)<r.index(v)) for v in V)
+        if out in a:continue
+        s=facesinks(out)
+        if s:a[out]=s
+    assert len(a)==91
+    return a
+
+def crossings(s,t):
+    # A vertical bit is 1 iff the lower vertex points up.
+    # A crossing face has exactly one sink iff these two bits agree.
+    cls=[1<<i for i in V]
+    for i,j in zip(s,t):
+        if cls[i]!=cls[j]:
+            both=cls[i]|cls[j]
+            for k in V:
+                if both>>k&1:cls[k]=both
+    masks=[0]
+    for block in sorted(set(cls)):
+        if block&1==0: # lower vertex 0 is the whole sink
+            masks += [m|block for m in masks]
+    return masks
+
+# A path has at most 15 edges. A product of 15 factors from 1,...,4
+# divides 12**15. Python uses arbitrary precision integers.
+UNIT=12**15
+
+from collections import Counter
+
+BITS = (1,2,4,8)
+V4 = range(16)
+bits = [[i for i in BITS if x&i] for x in V4]
+verts = [[v for v in V4 if v&m == 0] for m in V4]
+pairs = [(i,j,15^i^j) for i in BITS for j in BITS if i<j]
+pairmask = [sum(1<<k for k,(i,j,_) in enumerate(pairs) if i&x and j&x) for x in V4]
+def partition(mask, deleted):
+    axes=15^deleted
+    groups=[i for i in BITS if i&axes]
+    for k,(i,j,_) in enumerate(pairs):
+        if i&axes and j&axes and mask>>k&1:
+            a=next(v for v in groups if v&i)
+            b=next(v for v in groups if v&j)
+            if a!=b:
+                groups.remove(a)
+                groups.remove(b)
+                groups.append(a|b)
+    return tuple(groups)
+
+cuts=[]
+for g in range(64):
+    cuts.append([(d,partition(g,d)) for d in range(1,15)
+                 if d.bit_count()<=2 and len(partition(g,d))>1])
+stats=Counter()
+peaks={}
+sample={}
+def audit(top, edges, order, value, out, reachable, sep, groups):
+    points = [v for v in order if reachable>>v&1]
+    faces=[]
+    maxima=[]
+    for group in groups:
+        fixed=15^group^sep
+        constants={x&fixed for x in points if out[x]&group}
+        assert len(constants)==1
+        anchor=constants.pop()
+        face={x for x in points if x&fixed==anchor}
+        faces.append(face)
+        f={}
+        for x in points:
+            if x in face:
+                dest=[y for y in edges[x] if y in face]
+                if dest:
+                    num=sum(f[y] for y in dest)
+                    assert num%len(dest)==0
+                    f[x]=UNIT+num//len(dest)
+                else:
+                    f[x]=0
+        maxima.append(max(f.values()))
+    inc={v:[k for k,a in enumerate(faces) if v in a] for v in points}
+    excess=sum(len(l)-1 for l in inc.values())
+    assert excess<=(len(groups)-1)*(1<<sep.bit_count())
+    counts=[0]*len(groups)
+    first=inc[top][0]
+    for v in points:
+        touched=inc[v]
+        assert touched
+        for w in edges[v]:
+            assert any(w in faces[k] for k in touched)
+        charged=[k for k in touched if k!=first and not (v^top)&groups[k]]
+        assert len(charged)>=len(touched)-1
+        for k in charged:
+            counts[k]+=1
+    assert max(counts)<=(1<<sep.bit_count())
+    target=(1+excess)*max(maxima)
+    assert value[top]<=target
+    key=(sep.bit_count(),len(groups))
+    stats[key]+=1
+    old=peaks.get(key)
+    if not old or value[top]*old[1]>target*old[0]:
+        peaks[key]=(value[top],target,tuple(out),top,sep,excess,tuple(maxima))
+    if sep.bit_count()==1:
+        # Expected charge, and probability of each permanent departure
+        # with an internal step available, accumulated using backward recursion.
+        charge={}
+        loss={}
+        missed={}
+        for v in points:
+            dest=edges[v]
+            if not dest:
+                charge[v]=loss[v]=0
+                for k,a in enumerate(faces):
+                    missed[v,k]=0 if v in a else UNIT
+                continue
+            d=len(dest)
+            for k,a in enumerate(faces):
+                z=sum(missed[w,k] for w in dest)
+                assert z%d==0
+                missed[v,k]=0 if v in a else z//d
+            act=[k for k in inc[v] if out[v]&(groups[k]|sep)]
+            assert act
+            z=sum(charge[w] for w in dest)
+            assert z%d==0
+            charge[v]=UNIT*len(act)+z//d
+            z=sum(loss[w]+sum(missed[w,k] for k in act) for w in dest)
+            assert z%d==0
+            loss[v]=z//d
+        assert value[top]+loss[top]<=charge[top]<=sum(maxima)
+        if loss[top]:
+            stats["permanent"]+=1
+            if not sample or loss[top]>sample["loss"]:
+                sample.update(loss=loss[top],mean=value[top],paid=charge[top],masks=tuple(out),
+                              start=top,sep=sep,maxima=tuple(maxima))
+        if charge[top]==sum(maxima):
+            stats["tight"]+=1
+    if excess==(len(groups)-1)*(1<<sep.bit_count()):
+        stats[("overlap tight",key)]+=1
+
+def check(lo,hi,m):
+    edges=[lo[x]+((8+x,) if m>>x&1 else ()) for x in V]+[
+         hi[x]+(() if m>>x&1 else (x,)) for x in V]
+    value=[None]*16
+    order=[]
+    todo=list(range(16))
+    while todo:
+        rest=[]
+        for v in todo:
+            u=edges[v]
+            if any(value[w] is None for w in u):rest.append(v);continue
+            order.append(v)
+            if not u:
+                assert v==0
+                value[v]=0
+            else:
+                total=sum(value[w] for w in u)
+                assert total%len(u)==0
+                value[v]=UNIT+total//len(u)
+        if len(rest)==len(todo):return False
+        todo=rest
+
+    out=[sum(v^w for w in edges[v]) for v in V4]
+    reach=[0]*16
+    graph=[0]*16
+    axes=[0]*16
+    for v in order:
+        q=1<<v
+        g=pairmask[out[v]]
+        a=out[v]
+        for w in edges[v]:
+            q|=reach[w]
+            g|=graph[w]
+            a|=axes[w]
+        reach[v]=q
+        graph[v]=g
+        axes[v]=a
+        if a==15:
+            stats["all active"]+=1
+            for sep,groups in cuts[g]:
+                audit(v,edges,order,value,out,q,sep,groups)
+    return True
+
+a=cubes()
+upper=[]
+for out,s in a.items():
+    for h in V:
+        b=tuple(tuple(8+(y^h) for y in out[x^h]) for x in V)
+        t=facesinks(tuple(tuple(y-8 for y in row) for row in b))
+        assert t is not None
+        upper.append((b,t))
+assert len(upper)==728
+visited=valid=0
+for idx,(lo,s) in enumerate(a.items()):
+    if idx%10==0: print('lower face',idx,'of',len(a),'acyclic',valid,flush=True)
+    for hi,t in upper:
+        for mask in crossings(s,t):
+            visited+=1
+            valid+=check(lo,hi,mask)
+print("Facet pairs",len(a)*len(upper),"unique-sink candidates",visited,"acyclic",valid)
+
+assert (visited,valid)==(334845,299511)
+print(stats)
+for key,(mean,bound,o,x,sep,ex,mx) in sorted(peaks.items()):
+    print(key,'max mean/(observed joint bound)',Fraction(mean,bound),'mean',Fraction(mean,UNIT),
+          'bound',Fraction(bound,UNIT),'out',o,'start',x,'separator',sep,'extra',ex,
+          'maxima',[str(Fraction(m,UNIT)) for m in mx])
+if sample:
+    print('Largest permanent-departure gain',sample['masks'],sample['start'],sample['sep'])
+    print('mean, charged, gain',*[Fraction(sample[k],UNIT) for k in ('mean','paid','loss')])
+    print('maxima',*[Fraction(k,UNIT) for k in sample['maxima']])
+```
+
+</details>
